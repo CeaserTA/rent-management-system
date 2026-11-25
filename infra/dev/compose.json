@@ -1,0 +1,89 @@
+{
+  "services": {
+    "redis": {
+      "image": "${RENTAL_REDIS_IMAGE:?Resolve service image digests first}",
+      "command": [
+        "redis-server",
+        "/run/secrets/redis.conf"
+      ],
+      "ports": [
+        "127.0.0.1:56379:6379"
+      ],
+      "volumes": [
+        "redis-data:/data",
+        "${RENTAL_SERVICE_ROOT:?Prepare service files}/redis.conf:/run/secrets/redis.conf:ro"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "REDISCLI_AUTH=$$(cat /run/secrets/redis-password) redis-cli ping | grep -q PONG"
+        ],
+        "interval": "5s",
+        "timeout": "3s",
+        "retries": 12
+      },
+      "secrets": [
+        "redis-password"
+      ]
+    },
+    "storage": {
+      "image": "${RENTAL_STORAGE_IMAGE:?Resolve service image digests first}",
+      "command": [
+        "mini",
+        "-dir=/data",
+        "-ip.bind=0.0.0.0",
+        "-s3.config=/run/secrets/s3.json",
+        "-s3.iam.config=/run/secrets/iam.json",
+        "-bucket=rental-phase1-private"
+      ],
+      "ports": [
+        "127.0.0.1:58333:8333"
+      ],
+      "volumes": [
+        "storage-data:/data",
+        "${RENTAL_SERVICE_ROOT}/s3.json:/run/secrets/s3.json:ro",
+        "${RENTAL_SERVICE_ROOT}/iam.json:/run/secrets/iam.json:ro"
+      ]
+    },
+    "scanner": {
+      "image": "${RENTAL_SCANNER_IMAGE:?Resolve service image digests first}",
+      "ports": [
+        "127.0.0.1:53310:3310"
+      ],
+      "volumes": [
+        "scanner-signatures:/var/lib/clamav"
+      ]
+    },
+    "mail": {
+      "image": "${RENTAL_MAIL_IMAGE:?Resolve service image digests first}",
+      "ports": [
+        "127.0.0.1:51025:1025",
+        "127.0.0.1:58025:8025"
+      ],
+      "environment": {
+        "MP_SMTP_TLS_CERT": "/run/secrets/smtp.cert.pem",
+        "MP_SMTP_TLS_KEY": "/run/secrets/smtp.key.pem",
+        "MP_SMTP_REQUIRE_STARTTLS": "true",
+        "MP_SMTP_AUTH_FILE": "/run/secrets/smtp-auth",
+        "MP_DATA_FILE": "/data/messages.db"
+      },
+      "volumes": [
+        "mail-data:/data",
+        "${RENTAL_SERVICE_ROOT}/smtp.cert.pem:/run/secrets/smtp.cert.pem:ro",
+        "${RENTAL_SERVICE_ROOT}/smtp.key.pem:/run/secrets/smtp.key.pem:ro",
+        "${RENTAL_SERVICE_ROOT}/smtp-auth:/run/secrets/smtp-auth:ro"
+      ]
+    }
+  },
+  "secrets": {
+    "redis-password": {
+      "file": "${RENTAL_SERVICE_ROOT}/redis-password"
+    }
+  },
+  "volumes": {
+    "redis-data": {},
+    "storage-data": {},
+    "scanner-signatures": {},
+    "mail-data": {}
+  }
+}

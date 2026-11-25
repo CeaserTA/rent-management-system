@@ -1,0 +1,459 @@
+import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import type { Database } from './database.js';
+import type { Config } from './config.js';
+import {
+  accessToken,
+  opaque,
+  passwordHash,
+  verifyPassword,
+  tokenHash,
+  verifyAccess,
+  encrypt,
+  decrypt,
+  type Claims,
+} from './crypto.js';
+import { unauthorized, missing, Problem } from './errors.js';
+import type { RecoveryDelivery } from './recovery.js';
+export type Context = {
+  userId: string;
+  familyId: string;
+  authVersion: number;
+  accountId?: string;
+  contextId?: string;
+  contextType?: 'membership' | 'tenant';
+  role?: string;
+  grantVersion?: number;
+};
+export class AuthService {
+  constructor(
+    readonly db: Database,
+    readonly c: Config,
+    readonly delivery: RecoveryDelivery,
+  ) {}
+  async limit(kind: string, identity: string, ip: string, identityMax = 10) {
+    await this.db
+      .tx(async (tx) => {
+        for (const [part, max] of [
+          [ip, 60],
+          [identity, identityMax],
+        ] as const) {
+          const key = tokenHash(kind + ':' + part, this.c),
+            r = await tx.query(
+              `INSERT INTO auth_rate_limits(key_hash,window_start,hits) VALUES($1,now(),1)
+   ON CONFLICT(key_hash) DO UPDATE SET window_start=CASE WHEN auth_rate_limits.window_start<now()-interval '5 minutes' THEN now() ELSE auth_rate_limits.window_start END,
+   hits=CASE WHEN auth_rate_limits.window_start<now()-interval '5 minutes' THEN 1 ELSE auth_rate_limits.hits+1 END RETURNING hits`,
+              [key],
+            );
+          // Commit the counter, then reject outside the transaction.
+          if (r.rows[0].hits > max) return true;
+        }
+        return false;
+      })
+      .then((blocked) => {
+        if (blocked) throw new Problem(429, 'RATE_LIMITED', 'Too many attempts. Try again later.');
+      });
+  }
+  async lock(tx: PoolClient, userId: string) {
+    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,92371))', [userId]);
+  }
+  async login(email: string, password: string, ip: string, requestId: string) {
+    await this.limit('login', email, ip);
+    const user = await this.db.prisma.user.findUnique({ where: { normalizedLogin: email } });
+    const valid = await verifyPassword(password, user?.passwordHash);
+    if (!valid || !user || user.status !== 'active' || user.credentialState !== 'ready')
+      throw unauthorized();
+    const familyId = randomUUID(),
+      raw = opaque(),
+      expires = new Date(Date.now() + this.c.REFRESH_TTL_DAYS * 86400000);
+    await this.db.tx(async (tx) => {
+      await this.lock(tx, user.id);
+      const current = await tx.query(
+        'SELECT password_hash,status FROM users WHERE id=$1 FOR UPDATE',
+        [user.id],
+      );
+      if (
+        current.rows[0]?.password_hash !== user.passwordHash ||
+        current.rows[0]?.status !== 'active'
+      )
+        throw unauthorized();
+      await tx.query('INSERT INTO session_families(id,user_id,expires_at) VALUES($1,$2,$3)', [
+        familyId,
+        user.id,
+        expires,
+      ]);
+      await tx.query(
+        'INSERT INTO refresh_sessions(family_id,token_hash,expires_at) VALUES($1,$2,$3)',
+        [familyId, tokenHash(raw, this.c), expires],
+      );
+      await tx.query(
+        'INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
+        [user.id, 'auth.login', familyId, requestId],
+      );
+    });
+    return {
+      raw,
+      expires,
+      data: {
+        accessToken: await accessToken(
+          { sub: user.id, sid: familyId, uv: user.authVersion },
+          this.c,
+        ),
+        expiresIn: this.c.ACCESS_TTL_SECONDS,
+        user: { id: user.id, displayName: user.displayName },
+        contexts: await this.contexts(user.id),
+        activeContext: null,
+      },
+    };
+  }
+  async authenticate(raw: string): Promise<Context> {
+    return this.validateClaims(await verifyAccess(raw, this.c));
+  }
+  async validateClaims(claims: Claims): Promise<Context> {
+    const [user, family] = await Promise.all([
+      this.db.prisma.user.findUnique({ where: { id: claims.sub } }),
+      this.db.prisma.sessionFamily.findUnique({ where: { id: claims.sid } }),
+    ]);
+    if (
+      !user ||
+      user.status !== 'active' ||
+      user.credentialState !== 'ready' ||
+      user.authVersion !== claims.uv ||
+      !family ||
+      family.userId !== user.id ||
+      family.revokedAt ||
+      family.expiresAt.getTime() <= Date.now()
+    )
+      throw unauthorized();
+    const ctx: Context = { userId: user.id, familyId: family.id, authVersion: user.authVersion };
+    if (claims.accountId) {
+      const context = await this.currentContext(
+        user.id,
+        claims.accountId,
+        claims.contextType!,
+        claims.contextId!,
+      );
+      if (!context || context.grant_version !== claims.gv || context.role !== claims.role)
+        throw unauthorized();
+      Object.assign(ctx, {
+        accountId: claims.accountId.toLowerCase(),
+        contextType: claims.contextType,
+        contextId: claims.contextId!.toLowerCase(),
+        role: context.role,
+        grantVersion: context.grant_version,
+      });
+    }
+    return ctx;
+  }
+  async contexts(userId: string) {
+    const result = await this.db.query(
+      `SELECT a.id AS "accountId",a.name AS "accountName",m.id AS "contextId",'membership' AS "contextType",m.role_code AS role,NULL::uuid AS "tenantId"
+   FROM memberships m JOIN landlord_accounts a ON a.id=m.account_id WHERE m.user_id=$1 AND m.state='active' AND a.state='active'
+   UNION ALL SELECT a.id,a.name,t.id,'tenant','tenant',t.tenant_id FROM tenant_links t JOIN landlord_accounts a ON a.id=t.account_id WHERE t.user_id=$1 AND t.state='active' AND a.state='active' ORDER BY "accountName",role`,
+      [userId],
+    );
+    return result.rows;
+  }
+  async currentContext(userId: string, accountId: string, type: string, contextId: string) {
+    if (type === 'membership') {
+      const r = await this.db.query(
+        `SELECT m.role_code AS role,m.grant_version FROM memberships m JOIN landlord_accounts a ON a.id=m.account_id WHERE m.account_id=$1 AND m.id=$2 AND m.user_id=$3 AND m.state='active' AND a.state='active'`,
+        [accountId, contextId, userId],
+      );
+      return r.rows[0];
+    }
+    if (type === 'tenant') {
+      const r = await this.db.query(
+        `SELECT 'tenant' AS role,t.grant_version FROM tenant_links t JOIN landlord_accounts a ON a.id=t.account_id WHERE t.account_id=$1 AND t.id=$2 AND t.user_id=$3 AND t.state='active' AND a.state='active'`,
+        [accountId, contextId, userId],
+      );
+      return r.rows[0];
+    }
+    return undefined;
+  }
+  async select(
+    ctx: Context,
+    input: { accountId: string; contextType: 'membership' | 'tenant'; contextId: string },
+    requestId: string,
+  ) {
+    input = {
+      ...input,
+      accountId: input.accountId.toLowerCase(),
+      contextId: input.contextId.toLowerCase(),
+    };
+    const current = await this.currentContext(
+      ctx.userId,
+      input.accountId,
+      input.contextType,
+      input.contextId,
+    );
+    if (!current) throw missing();
+    const claims: Claims = {
+      sub: ctx.userId,
+      sid: ctx.familyId,
+      uv: ctx.authVersion,
+      accountId: input.accountId,
+      contextId: input.contextId,
+      contextType: input.contextType,
+      role: current.role,
+      gv: current.grant_version,
+    };
+    await this.db.tx(async (tx) => {
+      await tx.query(
+        'INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id) VALUES($1,$2,$3,$4,$5,$6)',
+        [
+          input.accountId,
+          ctx.userId,
+          'auth.account_selected',
+          'membership',
+          input.contextId,
+          requestId,
+        ],
+      );
+    }, input.accountId);
+    return {
+      accessToken: await accessToken(claims, this.c),
+      expiresIn: this.c.ACCESS_TTL_SECONDS,
+      activeContext: input,
+    };
+  }
+  async refresh(raw: string | undefined, requestId: string) {
+    if (!raw || raw.length > 200) throw unauthorized();
+    const next = opaque(),
+      newId = randomUUID();
+    const result = await this.db.tx(async (tx) => {
+      const lookup = await tx.query(
+        'SELECT f.user_id FROM refresh_sessions r JOIN session_families f ON f.id=r.family_id WHERE r.token_hash=$1',
+        [tokenHash(raw, this.c)],
+      );
+      if (!lookup.rowCount) return null;
+      const userId = lookup.rows[0].user_id;
+      await this.lock(tx, userId);
+      const r = await tx.query(
+        `SELECT r.id,r.used_at,r.family_id,r.expires_at,f.revoked_at,u.auth_version,u.status,u.display_name FROM refresh_sessions r JOIN session_families f ON f.id=r.family_id JOIN users u ON u.id=f.user_id WHERE r.token_hash=$1 FOR UPDATE OF r,f,u`,
+        [tokenHash(raw, this.c)],
+      );
+      const row = r.rows[0];
+      if (row.used_at) {
+        await tx.query(
+          "UPDATE session_families SET revoked_at=now(),revoke_reason='refresh_reuse' WHERE id=$1",
+          [row.family_id],
+        );
+        await tx.query(
+          'INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
+          [userId, 'auth.refresh_reuse', row.family_id, requestId],
+        );
+        return { reuse: true };
+      }
+      if (
+        row.revoked_at ||
+        row.status !== 'active' ||
+        new Date(row.expires_at).getTime() <= Date.now()
+      )
+        return null;
+      await tx.query(
+        'INSERT INTO refresh_sessions(id,family_id,token_hash,expires_at) VALUES($1,$2,$3,$4)',
+        [newId, row.family_id, tokenHash(next, this.c), row.expires_at],
+      );
+      await tx.query('UPDATE refresh_sessions SET used_at=now(),replaced_by_id=$2 WHERE id=$1', [
+        row.id,
+        newId,
+      ]);
+      return {
+        reuse: false,
+        userId,
+        familyId: row.family_id,
+        version: row.auth_version,
+        displayName: row.display_name,
+        expires: row.expires_at,
+      };
+    });
+    if (!result || result.reuse) throw unauthorized();
+    return {
+      raw: next,
+      expires: new Date(result.expires),
+      data: {
+        accessToken: await accessToken(
+          { sub: result.userId, sid: result.familyId, uv: result.version },
+          this.c,
+        ),
+        expiresIn: this.c.ACCESS_TTL_SECONDS,
+        user: { id: result.userId, displayName: result.displayName },
+        contexts: await this.contexts(result.userId),
+        activeContext: null,
+      },
+    };
+  }
+  async logout(raw: string | undefined, requestId: string) {
+    if (!raw) return;
+    await this.db.tx(async (tx) => {
+      const r = await tx.query(
+        'SELECT f.id,f.user_id FROM session_families f JOIN refresh_sessions r ON r.family_id=f.id WHERE r.token_hash=$1',
+        [tokenHash(raw, this.c)],
+      );
+      if (r.rowCount) {
+        await this.lock(tx, r.rows[0].user_id);
+        await tx.query(
+          "UPDATE session_families SET revoked_at=COALESCE(revoked_at,now()),revoke_reason='logout' WHERE id=$1",
+          [r.rows[0].id],
+        );
+        await tx.query(
+          'INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
+          [r.rows[0].user_id, 'auth.logout', r.rows[0].id, requestId],
+        );
+      }
+    });
+  }
+  async me(ctx: Context) {
+    const user = await this.db.prisma.user.findUnique({
+      where: { id: ctx.userId },
+      select: { id: true, displayName: true, normalizedLogin: true },
+    });
+    return {
+      user,
+      contexts: await this.contexts(ctx.userId),
+      platformPermissions: (
+        await this.db.query(
+          "SELECT permission_code FROM platform_operator_grants WHERE user_id=$1 AND state='active'",
+          [ctx.userId],
+        )
+      ).rows.map((row) => row.permission_code),
+      activeContext: ctx.accountId
+        ? {
+            accountId: ctx.accountId,
+            contextId: ctx.contextId,
+            contextType: ctx.contextType,
+            role: ctx.role,
+          }
+        : null,
+    };
+  }
+  async sessions(ctx: Context) {
+    return (
+      await this.db.query(
+        'SELECT id,created_at AS "createdAt",expires_at AS "expiresAt",revoked_at AS "revokedAt" FROM session_families WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100',
+        [ctx.userId],
+      )
+    ).rows.map((s) => ({ ...s, current: s.id === ctx.familyId }));
+  }
+  async revoke(ctx: Context, id: string, requestId: string) {
+    await this.db.tx(async (tx) => {
+      await this.lock(tx, ctx.userId);
+      const r = await tx.query(
+        "UPDATE session_families SET revoked_at=COALESCE(revoked_at,now()),revoke_reason='user_revoked' WHERE id=$1 AND user_id=$2 RETURNING id",
+        [id, ctx.userId],
+      );
+      if (!r.rowCount) throw missing();
+      await tx.query(
+        'INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
+        [ctx.userId, 'auth.session_revoked', id, requestId],
+      );
+    });
+  }
+  async requestRecovery(email: string, ip: string, requestId: string) {
+    await this.limit('recovery', email, ip, 5);
+    const user = await this.db.prisma.user.findUnique({ where: { normalizedLogin: email } });
+    if (user?.status === 'active' && user.credentialState === 'ready') {
+      const raw = opaque(),
+        expires = new Date(Date.now() + this.c.RECOVERY_TTL_MINUTES * 60000);
+      await this.db.tx(async (tx) => {
+        await this.lock(tx, user.id);
+        await tx.query(
+          'UPDATE recovery_tokens SET consumed_at=now() WHERE user_id=$1 AND consumed_at IS NULL',
+          [user.id],
+        );
+        const r = await tx.query(
+          'INSERT INTO recovery_tokens(user_id,token_hash,expires_at) VALUES($1,$2,$3) RETURNING id',
+          [user.id, tokenHash(raw, this.c), expires],
+        );
+        await tx.query(
+          'INSERT INTO recovery_deliveries(user_id,token_id,encrypted_token) VALUES($1,$2,$3)',
+          [user.id, r.rows[0].id, encrypt(raw, this.c)],
+        );
+        await tx.query(
+          'INSERT INTO identity_audit_events(actor_user_id,action_code,request_id) VALUES($1,$2,$3)',
+          [user.id, 'auth.recovery_requested', requestId],
+        );
+      });
+      setImmediate(() => void this.deliverRecovery().catch(() => {}));
+    }
+    return { message: 'If an active account matches, recovery instructions will be delivered.' };
+  }
+  async deliverRecovery() {
+    const rows = await this.db.tx(
+      async (tx) =>
+        (
+          await tx.query(
+            `UPDATE recovery_deliveries d SET attempts=d.attempts+1,leased_until=now()+interval '60 seconds' FROM (SELECT id FROM recovery_deliveries WHERE state='queued' AND (leased_until IS NULL OR leased_until<now()) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 10) picked WHERE d.id=picked.id RETURNING d.*`,
+          )
+        ).rows,
+    );
+    for (const row of rows) {
+      const t = await this.db.query(
+        'SELECT t.expires_at,t.consumed_at,u.normalized_login FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.id=$1',
+        [row.token_id],
+      );
+      const token = t.rows[0];
+      if (!token || token.consumed_at || new Date(token.expires_at).getTime() <= Date.now()) {
+        await this.db.query(
+          "UPDATE recovery_deliveries SET state='expired',encrypted_token='' WHERE id=$1",
+          [row.id],
+        );
+        continue;
+      }
+      try {
+        await this.delivery.send({
+          id: row.id,
+          to: token.normalized_login,
+          url: this.c.WEB_ORIGIN + '/reset-password#token=' + decrypt(row.encrypted_token, this.c),
+        });
+        await this.db.query(
+          "UPDATE recovery_deliveries SET state='delivered',delivered_at=now(),encrypted_token='' WHERE id=$1",
+          [row.id],
+        );
+      } catch {
+        await this.db.query(
+          "UPDATE recovery_deliveries SET last_error_code='delivery_unavailable' WHERE id=$1",
+          [row.id],
+        );
+      }
+    }
+  }
+  async completeRecovery(raw: string, password: string, requestId: string) {
+    const hash = await passwordHash(password);
+    await this.db.tx(async (tx) => {
+      const known = await tx.query('SELECT user_id FROM recovery_tokens WHERE token_hash=$1', [
+        tokenHash(raw, this.c),
+      ]);
+      if (!known.rowCount)
+        throw new Problem(422, 'INVALID_RECOVERY', 'Recovery link is invalid or expired.');
+      const uid = known.rows[0].user_id;
+      await this.lock(tx, uid);
+      const r = await tx.query('SELECT * FROM recovery_tokens WHERE token_hash=$1 FOR UPDATE', [
+        tokenHash(raw, this.c),
+      ]);
+      const t = r.rows[0];
+      if (t.consumed_at || new Date(t.expires_at).getTime() <= Date.now())
+        throw new Problem(422, 'INVALID_RECOVERY', 'Recovery link is invalid or expired.');
+      const updated = await tx.query(
+        "UPDATE users SET password_hash=$2,auth_version=auth_version+1 WHERE id=$1 AND status='active'",
+        [uid, hash],
+      );
+      if (!updated.rowCount)
+        throw new Problem(422, 'INVALID_RECOVERY', 'Recovery link is invalid or expired.');
+      await tx.query(
+        'UPDATE recovery_tokens SET consumed_at=now() WHERE user_id=$1 AND consumed_at IS NULL',
+        [uid],
+      );
+      await tx.query(
+        "UPDATE session_families SET revoked_at=COALESCE(revoked_at,now()),revoke_reason='password_reset' WHERE user_id=$1",
+        [uid],
+      );
+      await tx.query(
+        'INSERT INTO identity_audit_events(actor_user_id,action_code,request_id) VALUES($1,$2,$3)',
+        [uid, 'auth.password_reset', requestId],
+      );
+    });
+    return { message: 'Password changed. Sign in with your new password.' };
+  }
+}

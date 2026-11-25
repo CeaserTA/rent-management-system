@@ -1,0 +1,1181 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import type { PoolClient } from 'pg';
+import type { z } from 'zod';
+import type { Config } from './config.js';
+import { Database } from './database.js';
+import { AuthService, type Context } from './auth.js';
+import { SmtpRecovery } from './recovery.js';
+import { Policy } from './policy.js';
+import { Commands } from './commands.js';
+import { opaque, tokenHash, passwordHash, encrypt, decrypt, canonical, digest } from './crypto.js';
+import { bad, conflict, denied, missing, unauthorized, dependency, Problem } from './errors.js';
+import {
+  provisionInput,
+  accountProfile,
+  invitationInput,
+  partyInput,
+  partyUpdate,
+  type Grant,
+} from './account-contracts.js';
+type Provision = z.infer<typeof provisionInput>;
+type Profile = z.infer<typeof accountProfile>;
+type Invite = z.infer<typeof invitationInput>;
+type Party = z.infer<typeof partyInput>;
+type PartyEdit = z.infer<typeof partyUpdate>;
+export class AccountsService {
+  readonly database?: Database;
+  readonly commands?: Commands;
+  readonly policy = new Policy();
+  constructor(
+    readonly c: Config,
+    readonly auth: AuthService,
+  ) {
+    if (c.ACCOUNTS_DATABASE_URL) {
+      this.database = new Database({ DATABASE_URL: c.ACCOUNTS_DATABASE_URL });
+      this.commands = new Commands(this.database);
+    }
+  }
+  private get db() {
+    if (!this.database) throw dependency('Account administration is not configured.');
+    return this.database;
+  }
+  private get cmd() {
+    if (!this.commands) throw dependency('Account administration is not configured.');
+    return this.commands;
+  }
+  async close() {
+    await this.database?.close();
+  }
+  private async actor(tx: PoolClient, ctx: Context) {
+    const r = await tx.query(
+      "SELECT u.id FROM users u JOIN session_families f ON f.user_id=u.id WHERE u.id=$1 AND u.status='active' AND u.credential_state='ready' AND u.auth_version=$2 AND f.id=$3 AND f.revoked_at IS NULL AND f.expires_at>now() FOR SHARE OF u,f",
+      [ctx.userId, ctx.authVersion, ctx.familyId],
+    );
+    if (!r.rowCount) throw unauthorized();
+  }
+  private async operator(tx: PoolClient, ctx: Context) {
+    await this.actor(tx, ctx);
+    if (
+      !(
+        await tx.query(
+          "SELECT user_id FROM platform_operator_grants WHERE user_id=$1 AND permission_code='accounts.provision' AND state='active'",
+          [ctx.userId],
+        )
+      ).rowCount
+    )
+      throw denied();
+  }
+  private async root(tx: PoolClient, ctx: Context, write = false) {
+    if (!ctx.accountId) throw denied();
+    const a = (
+      await tx.query(
+        "SELECT * FROM landlord_accounts WHERE id=$1 AND state='active'" +
+          (write ? ' FOR UPDATE' : ' FOR SHARE'),
+        [ctx.accountId],
+      )
+    ).rows[0];
+    if (!a) throw missing();
+    await this.actor(tx, ctx);
+    await this.policy.principal(tx, ctx);
+    return a;
+  }
+  private async landlord(tx: PoolClient, ctx: Context) {
+    const a = await this.root(tx, ctx, true);
+    if (
+      ctx.contextType !== 'membership' ||
+      ctx.role !== 'landlord' ||
+      a.principal_user_id !== ctx.userId
+    )
+      throw denied();
+    return a;
+  }
+  private async partiesAllowed(tx: PoolClient, ctx: Context, write = false) {
+    const a = await this.root(tx, ctx, write);
+    if (ctx.role === 'landlord' && a.principal_user_id === ctx.userId) return a;
+    if (
+      ctx.contextType !== 'membership' ||
+      !(await tx
+        .query(
+          'SELECT 1 FROM membership_grants WHERE account_id=$1 AND membership_id=$2 AND resource_id IS NULL AND permission_code=ANY($3::text[])',
+          [
+            ctx.accountId,
+            ctx.contextId,
+            write ? ['ownership.manage'] : ['ownership.read', 'ownership.manage'],
+          ],
+        )
+        .then((r) => r.rowCount))
+    )
+      throw denied();
+    return a;
+  }
+  private version(actual: number, expected: number) {
+    if (actual !== expected)
+      throw new Problem(412, 'STALE_VERSION', 'Reload the record before making this change.');
+  }
+  async identity(tx: PoolClient, email: string, name: string, hash: string) {
+    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,92371))', [
+      'account-identity:' + email,
+    ]);
+    const old = (
+      await tx.query('SELECT id,credential_state,status FROM users WHERE normalized_login=$1', [
+        email,
+      ])
+    ).rows[0];
+    if (old) {
+      if (old.status !== 'active')
+        throw conflict('The intended recipient cannot currently accept an invitation.');
+      return old;
+    }
+    return (
+      await tx.query(
+        "INSERT INTO users(normalized_login,display_name,password_hash,credential_state) VALUES($1,$2,$3,'invited') RETURNING id,credential_state,status",
+        [email, name, hash],
+      )
+    ).rows[0];
+  }
+  private async validateGrants(
+    tx: PoolClient,
+    account: string,
+    role: string,
+    grants: Grant[],
+    partyId: string | null = null,
+  ) {
+    const seen = new Set<string>();
+    if (role === 'coowner') {
+      if (!partyId || !grants.length)
+        throw bad('Co-owner access requires an ownership party and explicit property permissions.');
+      if (
+        !(
+          await tx.query(
+            "SELECT id FROM ownership_parties WHERE account_id=$1 AND id=$2 AND state='active' FOR SHARE",
+            [account, partyId],
+          )
+        ).rowCount
+      )
+        throw missing();
+    } else if (partyId)
+      throw bad('An ownership-party access link is only used for an explicitly invited co-owner.');
+    for (const grant of grants) {
+      const key = grant.permission + ':' + grant.resourceId;
+      if (seen.has(key)) throw bad('Duplicate permissions are not allowed.');
+      seen.add(key);
+      if (
+        (grant.permission.startsWith('tenants.') ||
+          grant.permission.startsWith('leases.') ||
+          grant.permission.startsWith('invoices.') ||
+          grant.permission === 'moveouts.manage') &&
+        role === 'coowner'
+      )
+        throw bad('Co-owners cannot receive tenant record or identity permissions.');
+      if (grant.resourceId) {
+        const parent = (
+          await tx.query(
+            "SELECT parent_kind FROM protected_resources WHERE account_id=$1 AND id=$2 AND state='active' FOR SHARE",
+            [account, grant.resourceId],
+          )
+        ).rows[0];
+        if (!parent) throw missing();
+        if (
+          role === 'coowner' &&
+          (parent.parent_kind !== 'property' ||
+            !['files.read', 'properties.read', 'reports.read', 'reports.export'].includes(
+              grant.permission,
+            ))
+        )
+          throw bad(
+            'Co-owner access must be read-only and restricted to explicitly selected properties.',
+          );
+        if (
+          ['properties.read', 'properties.manage', 'ownership.activate'].includes(
+            grant.permission,
+          ) &&
+          (parent.parent_kind !== 'property' ||
+            !(
+              await tx.query(
+                "SELECT id FROM properties WHERE account_id=$1 AND id=$2 AND state<>'archived'",
+                [account, grant.resourceId],
+              )
+            ).rowCount)
+        )
+          throw bad('Select an actual active or draft property.');
+        if (
+          grant.permission.startsWith('tenants.') &&
+          (parent.parent_kind !== 'tenant' ||
+            !(
+              await tx.query(
+                'SELECT id FROM tenants WHERE account_id=$1 AND id=$2 AND archived_at IS NULL',
+                [account, grant.resourceId],
+              )
+            ).rowCount)
+        )
+          throw bad('Select an actual tenant record.');
+        if (
+          (grant.permission.startsWith('leases.') || grant.permission === 'moveouts.manage') &&
+          !(
+            (parent.parent_kind === 'property' &&
+              (
+                await tx.query(
+                  "SELECT 1 FROM properties WHERE account_id=$1 AND id=$2 AND state<>'archived'",
+                  [account, grant.resourceId],
+                )
+              ).rowCount) ||
+            (parent.parent_kind === 'lease' &&
+              (
+                await tx.query(
+                  "SELECT 1 FROM leases WHERE account_id=$1 AND id=$2 AND state<>'cancelled'",
+                  [account, grant.resourceId],
+                )
+              ).rowCount)
+          )
+        )
+          throw bad('Select an actual property or lease for lease permissions.');
+        if (
+          grant.permission.startsWith('invoices.') &&
+          !(
+            (parent.parent_kind === 'property' &&
+              (
+                await tx.query(
+                  "SELECT 1 FROM properties WHERE account_id=$1 AND id=$2 AND state<>'archived'",
+                  [account, grant.resourceId],
+                )
+              ).rowCount) ||
+            (parent.parent_kind === 'lease' &&
+              (
+                await tx.query(
+                  "SELECT 1 FROM leases WHERE account_id=$1 AND id=$2 AND state='active'",
+                  [account, grant.resourceId],
+                )
+              ).rowCount)
+          )
+        )
+          throw bad('Invoice permissions require an actual property or committed lease.');
+        if (['audit.read', 'ownership.read', 'ownership.manage'].includes(grant.permission))
+          throw bad('This permission is account-scoped.');
+      } else if (
+        role !== 'landlord' &&
+        ['files.read', 'files.upload', 'files.identity'].includes(grant.permission)
+      )
+        throw bad('Select a parent record for staff file permissions.');
+      if (role === 'coowner' && !grant.resourceId)
+        throw bad('Co-owner access cannot cover the entire account.');
+    }
+  }
+  private async installGrants(tx: PoolClient, account: string, member: string, grants: Grant[]) {
+    await tx.query('DELETE FROM membership_grants WHERE account_id=$1 AND membership_id=$2', [
+      account,
+      member,
+    ]);
+    for (const g of grants)
+      await tx.query(
+        'INSERT INTO membership_grants(account_id,membership_id,permission_code,resource_id) VALUES($1,$2,$3,$4)',
+        [account, member, g.permission, g.resourceId],
+      );
+  }
+  private async invitation(
+    tx: PoolClient,
+    account: string,
+    member: string,
+    to: string,
+    email: string,
+    role: string,
+    grants: Grant[],
+    by: string,
+    raw: string,
+  ) {
+    await tx.query(
+      "UPDATE account_invitations SET state='revoked',revoked_at=now(),version=version+1 WHERE account_id=$1 AND to_user_id=$2 AND state='pending'",
+      [account, to],
+    );
+    const id = randomUUID(),
+      expires = new Date(Date.now() + this.c.INVITATION_TTL_HOURS * 3600000);
+    await tx.query(
+      'INSERT INTO account_invitations(id,account_id,membership_id,to_user_id,role_code,email_ciphertext,recipient_lookup,token_hash,grants,expires_at,invited_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+      [
+        id,
+        account,
+        member,
+        to,
+        role,
+        encrypt(email, this.c),
+        tokenHash('recipient:' + email, this.c),
+        tokenHash('invitation:' + raw, this.c),
+        JSON.stringify(grants),
+        expires,
+        by,
+      ],
+    );
+    await tx.query(
+      'INSERT INTO invitation_deliveries(account_id,invitation_id,encrypted_payload,transport_code) VALUES($1,$2,$3,$4)',
+      [
+        account,
+        id,
+        encrypt(JSON.stringify({ email, token: raw, invitationId: id }), this.c),
+        this.c.INVITATION_TRANSPORT,
+      ],
+    );
+    return { id, state: 'pending', expiresAt: expires.toISOString() };
+  }
+  async platformList(ctx: Context, after?: string) {
+    return this.db.tx(async (tx) => {
+      await this.operator(tx, ctx);
+      return (
+        await tx.query(
+          'SELECT a.id,a.name,a.state,a.version,u.display_name AS "principalName",u.normalized_login AS "principalEmail",a.default_currency AS currency,a.timezone FROM landlord_accounts a JOIN users u ON u.id=a.principal_user_id WHERE ($1::uuid IS NULL OR a.id>$1::uuid) ORDER BY a.id LIMIT 100',
+          [after ?? null],
+        )
+      ).rows;
+    });
+  }
+  async provision(ctx: Context, input: Provision, key: string, requestId: string) {
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) throw bad('A valid Idempotency-Key is required.');
+    const secretHash = await passwordHash(opaque()),
+      raw = opaque();
+    const result = await this.db.tx(async (tx) => {
+      await this.operator(tx, ctx);
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,67415))', [
+        'provision:' + ctx.userId + ':' + key,
+      ]);
+      const ledgerKey = digest('platform.accounts.create:' + key);
+      const prior = (
+        await tx.query(
+          'SELECT request_hash,protected_result FROM provisioning_requests WHERE actor_user_id=$1 AND client_key=$2',
+          [ctx.userId, ledgerKey],
+        )
+      ).rows[0];
+      const hash = digest(canonical(input));
+      if (prior) {
+        if (prior.request_hash !== hash)
+          throw conflict('This provisioning key has different input.');
+        return prior.protected_result;
+      }
+      if (
+        !(await tx.query('SELECT code FROM currencies WHERE code=$1', [input.defaultCurrency]))
+          .rowCount
+      )
+        throw bad('Choose a configured currency.');
+      const user = await this.identity(tx, input.principalEmail, input.principalName, secretHash),
+        account = randomUUID(),
+        member = randomUUID(),
+        party = randomUUID();
+      await tx.query(
+        "INSERT INTO landlord_accounts(id,principal_user_id,name,state,default_currency,timezone,locale) VALUES($1,$2,$3,'draft',$4,$5,$6)",
+        [account, user.id, input.name, input.defaultCurrency, input.timezone, input.locale],
+      );
+      await tx.query("SELECT set_config('app.account_id',$1,true)", [account]);
+      await tx.query(
+        'INSERT INTO ownership_parties(id,account_id,party_type,legal_name,email) VALUES($1,$2,$3,$4,$5)',
+        [party, account, input.partyType, input.landlordLegalName, input.principalEmail],
+      );
+      await tx.query('UPDATE landlord_accounts SET landlord_party_id=$2 WHERE id=$1', [
+        account,
+        party,
+      ]);
+      await tx.query(
+        "INSERT INTO memberships(id,account_id,user_id,role_code,state) VALUES($1,$2,$3,'landlord','invited')",
+        [member, account, user.id],
+      );
+      for (const [policy, value] of [
+        ['R-02', { landlordOwnConfirmation: true, reasonRequired: true, staffSelfApproval: false }],
+        ['R-04', { staffApproval: 'landlord', delegationEnabled: false }],
+      ] as const)
+        await tx.query(
+          'INSERT INTO account_policy_versions(account_id,policy_key,value) VALUES($1,$2,$3)',
+          [account, policy, JSON.stringify(value)],
+        );
+      const grants = [
+        'foundation.read',
+        'files.read',
+        'files.upload',
+        'files.identity',
+        'audit.read',
+        'ownership.read',
+        'ownership.manage',
+      ].map((permission) => ({ permission, resourceId: null })) as Grant[];
+      const invite = await this.invitation(
+        tx,
+        account,
+        member,
+        user.id,
+        input.principalEmail,
+        'landlord',
+        grants,
+        ctx.userId,
+        raw,
+      );
+      await tx.query(
+        'INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
+        [ctx.userId, 'account.provisioned', ctx.familyId, requestId],
+      );
+      await tx.query(
+        'INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [
+          account,
+          ctx.userId,
+          'account.provisioned',
+          'account',
+          account,
+          requestId,
+          JSON.stringify({ state: 'draft', principalAcceptanceRequired: true }),
+        ],
+      );
+      const data = {
+        id: account,
+        name: input.name,
+        state: 'draft',
+        version: 1,
+        invitation: invite,
+      };
+      await tx.query(
+        'INSERT INTO provisioning_requests(actor_user_id,client_key,request_hash,protected_result) VALUES($1,$2,$3,$4)',
+        [ctx.userId, ledgerKey, hash, JSON.stringify(data)],
+      );
+      return data;
+    });
+    await this.deliverInvitations().catch(() => {});
+    return this.principalSetupLink(ctx, result);
+  }
+
+  // Reveal only on an authorized provisioning/reissue response. Keep bearer links
+  // out of account lists, audit events and the persisted idempotency result.
+  private async principalSetupLink(
+    ctx: Context,
+    result: { id: string; invitation: { id: string; expiresAt: string } },
+  ) {
+    return this.db.tx(async (tx) => {
+      await this.operator(tx, ctx);
+      await tx.query("SELECT set_config('app.account_id',$1,true)", [result.id]);
+      const delivery = (await tx.query(
+        "SELECT d.encrypted_payload FROM invitation_deliveries d JOIN account_invitations i ON i.id=d.invitation_id AND i.account_id=d.account_id WHERE i.account_id=$1 AND i.id=$2 AND i.role_code='landlord' AND i.state='pending' AND i.expires_at>now() LIMIT 1",
+        [result.id, result.invitation.id],
+      )).rows[0];
+      const payload = delivery ? JSON.parse(decrypt(delivery.encrypted_payload, this.c)) : null;
+      return {
+        ...result,
+        invitation: {
+          ...result.invitation,
+          setupUrl: payload ? this.c.WEB_ORIGIN + '/invitation#token=' + payload.token : null,
+        },
+      };
+    }, result.id);
+  }
+
+  async capabilities(ctx: Context) {
+    return this.db.tx(async (tx) => {
+      const a = await this.root(tx, ctx);
+      const owner = ctx.role === 'landlord' && a.principal_user_id === ctx.userId;
+      const grants = (
+        await tx.query(
+          'SELECT permission_code AS permission,resource_id AS "resourceId" FROM membership_grants WHERE account_id=$1 AND membership_id=$2',
+          [ctx.accountId, ctx.contextId],
+        )
+      ).rows;
+      return {
+        manageMembers: owner,
+        readParties:
+          owner ||
+          grants.some(
+            (g) => !g.resourceId && ['ownership.read', 'ownership.manage'].includes(g.permission),
+          ),
+        manageParties:
+          owner || grants.some((g) => !g.resourceId && g.permission === 'ownership.manage'),
+        grants,
+      };
+    }, ctx.accountId);
+  }
+  async platformResend(
+    ctx: Context,
+    account: string,
+    version: number,
+    key: string,
+    requestId: string,
+  ) {
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) throw bad('A valid Idempotency-Key is required.');
+    const raw = opaque();
+    const data = await this.db.tx(async (tx) => {
+      await this.operator(tx, ctx);
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,67415))', [
+        'platform-resend:' + ctx.userId + ':' + key,
+      ]);
+      const clientKey = digest('platform.accounts.resend:' + key),
+        hash = digest(canonical({ account, version }));
+      const old = (
+        await tx.query(
+          'SELECT request_hash,protected_result FROM provisioning_requests WHERE actor_user_id=$1 AND client_key=$2',
+          [ctx.userId, clientKey],
+        )
+      ).rows[0];
+      if (old) {
+        if (old.request_hash !== hash) throw conflict('This key has different input.');
+        return old.protected_result;
+      }
+      const root = (
+        await tx.query("SELECT * FROM landlord_accounts WHERE id=$1 AND state='draft' FOR UPDATE", [
+          account,
+        ])
+      ).rows[0];
+      if (!root) throw missing();
+      this.version(root.version, version);
+      await tx.query("SELECT set_config('app.account_id',$1,true)", [account]);
+      const invitation = (
+        await tx.query(
+          "SELECT * FROM account_invitations WHERE account_id=$1 AND role_code='landlord' AND state='pending' FOR UPDATE",
+          [account],
+        )
+      ).rows[0];
+      if (!invitation) throw missing();
+      const next = await this.invitation(
+        tx,
+        account,
+        invitation.membership_id,
+        invitation.to_user_id,
+        decrypt(invitation.email_ciphertext, this.c),
+        'landlord',
+        invitation.grants,
+        ctx.userId,
+        raw,
+      );
+      await tx.query('UPDATE landlord_accounts SET version=version+1 WHERE id=$1', [account]);
+      await tx.query(
+        'INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
+        [ctx.userId, 'account.principal_invitation_reissued', ctx.familyId, requestId],
+      );
+      const result = { id: account, version: version + 1, invitation: next };
+      await tx.query(
+        'INSERT INTO provisioning_requests(actor_user_id,client_key,request_hash,protected_result) VALUES($1,$2,$3,$4)',
+        [ctx.userId, clientKey, hash, JSON.stringify(result)],
+      );
+      return result;
+    }, account);
+    await this.deliverInvitations().catch(() => {});
+    return this.principalSetupLink(ctx, data);
+  }
+  async profile(ctx: Context) {
+    return this.db.tx(async (tx) => {
+      await this.root(tx, ctx);
+      return (
+        await tx.query(
+          'SELECT id,name,state,default_currency AS "defaultCurrency",timezone,locale,version,landlord_party_id AS "landlordPartyId" FROM landlord_accounts WHERE id=$1',
+          [ctx.accountId],
+        )
+      ).rows[0];
+    }, ctx.accountId);
+  }
+  async updateProfile(
+    ctx: Context,
+    input: Profile,
+    version: number,
+    key: string,
+    requestId: string,
+  ) {
+    return this.cmd.run(
+      ctx,
+      requestId,
+      'account.profile',
+      key,
+      { input, version },
+      (tx) => this.landlord(tx, ctx),
+      async (tx) => {
+        const a = (
+          await tx.query('SELECT version FROM landlord_accounts WHERE id=$1', [ctx.accountId])
+        ).rows[0];
+        this.version(a.version, version);
+        if (
+          !(await tx.query('SELECT code FROM currencies WHERE code=$1', [input.defaultCurrency]))
+            .rowCount
+        )
+          throw bad('Choose a configured currency.');
+        const row = (
+          await tx.query(
+            'UPDATE landlord_accounts SET name=$2,default_currency=$3,timezone=$4,locale=$5,version=version+1 WHERE id=$1 RETURNING id,name,version',
+            [ctx.accountId, input.name, input.defaultCurrency, input.timezone, input.locale],
+          )
+        ).rows[0];
+        return {
+          data: row,
+          action: 'account.profile_updated',
+          targetType: 'account',
+          targetId: row.id,
+          safeChange: { fields: Object.keys(input), previousVersion: version },
+        };
+      },
+    );
+  }
+  async members(ctx: Context, after?: string) {
+    return this.db.tx(async (tx) => {
+      await this.landlord(tx, ctx);
+      const rows = (
+        await tx.query(
+          'SELECT m.id,m.role_code AS role,m.state,m.grant_version AS version,m.ownership_party_id AS "ownershipPartyId",u.display_name AS "displayName",u.normalized_login AS email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.account_id=$1 AND ($2::uuid IS NULL OR m.id>$2::uuid) ORDER BY m.id LIMIT 100',
+          [ctx.accountId, after ?? null],
+        )
+      ).rows;
+      for (const row of rows)
+        row.grants = (
+          await tx.query(
+            'SELECT permission_code AS permission,resource_id AS "resourceId" FROM membership_grants WHERE account_id=$1 AND membership_id=$2 ORDER BY permission_code,resource_id',
+            [ctx.accountId, row.id],
+          )
+        ).rows;
+      return rows;
+    }, ctx.accountId);
+  }
+  async invitations(ctx: Context, after?: string) {
+    return this.db.tx(async (tx) => {
+      await this.landlord(tx, ctx);
+      return (
+        await tx.query(
+          'SELECT id,role_code AS role,state,expires_at AS "expiresAt",email_ciphertext,version FROM account_invitations WHERE account_id=$1 AND ($2::uuid IS NULL OR id>$2::uuid) ORDER BY id LIMIT 100',
+          [ctx.accountId, after ?? null],
+        )
+      ).rows.map((row) => ({
+        id: row.id,
+        role: row.role,
+        state:
+          row.state === 'pending' && new Date(row.expiresAt).getTime() <= Date.now()
+            ? 'expired'
+            : row.state,
+        expiresAt: row.expiresAt,
+        version: row.version,
+        email: decrypt(row.email_ciphertext, this.c),
+      }));
+    }, ctx.accountId);
+  }
+  async invite(ctx: Context, input: Invite, key: string, requestId: string) {
+    const hash = await passwordHash(opaque()),
+      raw = opaque();
+    const result = await this.cmd.run(
+      ctx,
+      requestId,
+      'account.invite',
+      key,
+      input,
+      (tx) => this.landlord(tx, ctx),
+      async (tx) => {
+        await this.validateGrants(
+          tx,
+          ctx.accountId!,
+          input.role,
+          input.grants,
+          input.ownershipPartyId,
+        );
+        const user = await this.identity(tx, input.email, input.displayName, hash);
+        if (user.id === ctx.userId) throw bad('The principal landlord already has access.');
+        let m = (
+          await tx.query(
+            'SELECT * FROM memberships WHERE account_id=$1 AND user_id=$2 FOR UPDATE',
+            [ctx.accountId, user.id],
+          )
+        ).rows[0];
+        if (m && m.state !== 'revoked')
+          throw conflict('This person already has an active membership or invitation.');
+        if (m)
+          await tx.query(
+            "UPDATE memberships SET role_code=$3,state='invited',grant_version=grant_version+1,revoked_at=NULL,ownership_party_id=$4 WHERE account_id=$1 AND id=$2",
+            [ctx.accountId, m.id, input.role, input.ownershipPartyId],
+          );
+        else
+          m = (
+            await tx.query(
+              "INSERT INTO memberships(account_id,user_id,role_code,state,ownership_party_id) VALUES($1,$2,$3,'invited',$4) RETURNING id",
+              [ctx.accountId, user.id, input.role, input.ownershipPartyId],
+            )
+          ).rows[0];
+        const invitation = await this.invitation(
+          tx,
+          ctx.accountId!,
+          m.id,
+          user.id,
+          input.email,
+          input.role,
+          input.grants,
+          ctx.userId,
+          raw,
+        );
+        return {
+          data: { ...invitation, membershipId: m.id },
+          action: 'membership.invited',
+          targetType: 'membership',
+          targetId: m.id,
+          safeChange: { role: input.role, grantCount: input.grants.length },
+        };
+      },
+      201,
+    );
+    await this.deliverInvitations().catch(() => {});
+    return result;
+  }
+  async memberAccess(
+    ctx: Context,
+    id: string,
+    role: string | undefined,
+    grants: Grant[],
+    partyId: string | null | undefined,
+    version: number,
+    key: string,
+    requestId: string,
+  ) {
+    return this.cmd.run(
+      ctx,
+      requestId,
+      'membership.access:' + id,
+      key,
+      {
+        id,
+        role: role ?? null,
+        grants,
+        partyId: partyId === undefined ? 'unchanged' : partyId,
+        version,
+      },
+      (tx) => this.landlord(tx, ctx),
+      async (tx) => {
+        const member = (
+          await tx.query('SELECT * FROM memberships WHERE account_id=$1 AND id=$2 FOR UPDATE', [
+            ctx.accountId,
+            id,
+          ])
+        ).rows[0];
+        if (!member) throw missing();
+        if (member.role_code === 'landlord') throw denied();
+        if (member.state !== 'active') throw conflict('Only an active membership can be changed.');
+        this.version(member.grant_version, version);
+        const previousGrants = (
+          await tx.query(
+            'SELECT permission_code AS permission,resource_id AS "resourceId" FROM membership_grants WHERE account_id=$1 AND membership_id=$2',
+            [ctx.accountId, id],
+          )
+        ).rows;
+        const nextRole = role ?? member.role_code,
+          nextParty = partyId === undefined ? member.ownership_party_id : partyId;
+        await this.validateGrants(tx, ctx.accountId!, nextRole, grants, nextParty);
+        await this.installGrants(tx, ctx.accountId!, id, grants);
+        const data = (
+          await tx.query(
+            'UPDATE memberships SET role_code=$3,ownership_party_id=$4,grant_version=grant_version+1 WHERE account_id=$1 AND id=$2 RETURNING id,grant_version AS version',
+            [ctx.accountId, id, nextRole, nextParty],
+          )
+        ).rows[0];
+        return {
+          data,
+          action: 'membership.access_changed',
+          targetType: 'membership',
+          targetId: id,
+          safeChange: {
+            previousRole: member.role_code,
+            role: nextRole,
+            previousGrants,
+            grants,
+            previousVersion: version,
+          },
+        };
+      },
+    );
+  }
+  async revoke(
+    ctx: Context,
+    id: string,
+    reason: string,
+    version: number,
+    key: string,
+    requestId: string,
+  ) {
+    return this.cmd.run(
+      ctx,
+      requestId,
+      'membership.revoke:' + id,
+      key,
+      { id, reason, version },
+      (tx) => this.landlord(tx, ctx),
+      async (tx) => {
+        const member = (
+          await tx.query('SELECT * FROM memberships WHERE account_id=$1 AND id=$2 FOR UPDATE', [
+            ctx.accountId,
+            id,
+          ])
+        ).rows[0];
+        if (!member) throw missing();
+        if (member.role_code === 'landlord') throw denied();
+        this.version(member.grant_version, version);
+        if (member.state === 'revoked') throw conflict('This membership is already revoked.');
+        const data = (
+          await tx.query(
+            "UPDATE memberships SET state='revoked',revoked_at=now(),grant_version=grant_version+1 WHERE account_id=$1 AND id=$2 RETURNING id,grant_version AS version",
+            [ctx.accountId, id],
+          )
+        ).rows[0];
+        await tx.query(
+          "UPDATE account_invitations SET state='revoked',revoked_at=now(),version=version+1 WHERE account_id=$1 AND membership_id=$2 AND state='pending'",
+          [ctx.accountId, id],
+        );
+        return {
+          data,
+          action: 'membership.revoked',
+          targetType: 'membership',
+          targetId: id,
+          safeChange: { reason, previousVersion: version },
+        };
+      },
+    );
+  }
+  async resend(ctx: Context, id: string, version: number, key: string, requestId: string) {
+    const raw = opaque();
+    const result = await this.cmd.run(
+      ctx,
+      requestId,
+      'invitation.resend:' + id,
+      key,
+      { id, version },
+      (tx) => this.landlord(tx, ctx),
+      async (tx) => {
+        const invitation = (
+          await tx.query(
+            'SELECT * FROM account_invitations WHERE account_id=$1 AND id=$2 FOR UPDATE',
+            [ctx.accountId, id],
+          )
+        ).rows[0];
+        if (!invitation) throw missing();
+        this.version(invitation.version, version);
+        if (invitation.state !== 'pending')
+          throw conflict('Only a pending invitation can be reissued.');
+        const next = await this.invitation(
+          tx,
+          ctx.accountId!,
+          invitation.membership_id,
+          invitation.to_user_id,
+          decrypt(invitation.email_ciphertext, this.c),
+          invitation.role_code,
+          invitation.grants,
+          ctx.userId,
+          raw,
+        );
+        return {
+          data: next,
+          action: 'membership.invitation_reissued',
+          targetType: 'membership',
+          targetId: invitation.membership_id,
+        };
+      },
+      201,
+    );
+    await this.deliverInvitations().catch(() => {});
+    return result;
+  }
+  private async scopedInvitation(raw: string) {
+    const r = await this.db.query('SELECT invitation_scope($1) AS account', [
+      tokenHash('invitation:' + raw, this.c),
+    ]);
+    if (!r.rows[0]?.account)
+      throw new Problem(422, 'INVALID_INVITATION', 'Invitation is invalid or expired.');
+    return r.rows[0].account as string;
+  }
+  async inspectInvitation(raw: string) {
+    const account = await this.scopedInvitation(raw);
+    return this.db.tx(async (tx) => {
+      const i = (
+        await tx.query(
+          "SELECT i.role_code,u.credential_state,u.normalized_login,a.name FROM account_invitations i JOIN users u ON u.id=i.to_user_id JOIN landlord_accounts a ON a.id=i.account_id WHERE i.account_id=$1 AND i.token_hash=$2 AND i.state='pending' AND i.expires_at>now() AND a.state IN('draft','active')",
+          [account, tokenHash('invitation:' + raw, this.c)],
+        )
+      ).rows[0];
+      if (!i) throw new Problem(422, 'INVALID_INVITATION', 'Invitation is invalid or expired.');
+      const [local, domain] = i.normalized_login.split('@');
+      return {
+        accountName: i.name,
+        role: i.role_code,
+        recipientHint: local.slice(0, 1) + '***@' + domain,
+        requiresSignIn: i.credential_state === 'ready',
+      };
+    }, account);
+  }
+  async accept(
+    raw: string,
+    password: string | undefined,
+    ctx: Context | undefined,
+    requestId: string,
+  ) {
+    const account = await this.scopedInvitation(raw),
+      hash = password ? await passwordHash(password) : null;
+    return this.db.tx(async (tx) => {
+      const a = (
+        await tx.query(
+          "SELECT * FROM landlord_accounts WHERE id=$1 AND state IN('draft','active') FOR UPDATE",
+          [account],
+        )
+      ).rows[0];
+      if (!a) throw missing();
+      const i = (
+        await tx.query(
+          'SELECT * FROM account_invitations WHERE account_id=$1 AND token_hash=$2 FOR UPDATE',
+          [account, tokenHash('invitation:' + raw, this.c)],
+        )
+      ).rows[0];
+      if (!i || i.state !== 'pending' || new Date(i.expires_at).getTime() <= Date.now())
+        throw new Problem(422, 'INVALID_INVITATION', 'Invitation is invalid or expired.');
+      const user = (await tx.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [i.to_user_id]))
+        .rows[0];
+      if (user.status !== 'active') throw denied();
+      if (user.credential_state === 'ready') {
+        if (!ctx || ctx.userId !== user.id) throw unauthorized();
+        await this.actor(tx, ctx);
+        if (password) throw bad('Use your existing password; this invitation cannot reset it.');
+      } else {
+        if (ctx && ctx.userId !== user.id) throw denied();
+        if (!hash) throw bad('Choose a password for your new account.');
+        await tx.query(
+          "UPDATE users SET password_hash=$2,credential_state='ready',auth_version=auth_version+1 WHERE id=$1",
+          [user.id, hash],
+        );
+      }
+      const member = (
+        await tx.query(
+          "SELECT * FROM memberships WHERE account_id=$1 AND id=$2 AND user_id=$3 AND state='invited' FOR UPDATE",
+          [account, i.membership_id, user.id],
+        )
+      ).rows[0];
+      if (!member || member.role_code !== i.role_code)
+        throw conflict('The invitation has been superseded.');
+      await this.validateGrants(tx, account, i.role_code, i.grants, member.ownership_party_id);
+      await this.installGrants(tx, account, member.id, i.grants);
+      await tx.query(
+        "UPDATE memberships SET state='active',grant_version=grant_version+1 WHERE account_id=$1 AND id=$2",
+        [account, member.id],
+      );
+      if (i.role_code === 'landlord') {
+        if (a.principal_user_id !== user.id) throw denied();
+        await tx.query(
+          "UPDATE landlord_accounts SET state='active',version=version+1 WHERE id=$1",
+          [account],
+        );
+      }
+      await tx.query(
+        "UPDATE account_invitations SET state='accepted',accepted_at=now(),version=version+1 WHERE account_id=$1 AND id=$2",
+        [account, i.id],
+      );
+      await tx.query(
+        'INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [
+          account,
+          user.id,
+          'membership.invitation_accepted',
+          'membership',
+          member.id,
+          requestId,
+          JSON.stringify({ role: i.role_code }),
+        ],
+      );
+      await tx.query(
+        'INSERT INTO identity_audit_events(actor_user_id,action_code,request_id) VALUES($1,$2,$3)',
+        [user.id, 'membership.invitation_accepted', requestId],
+      );
+      return {
+        accountId: account,
+        role: i.role_code,
+        message: 'Invitation accepted. Sign in to open your account.',
+      };
+    }, account);
+  }
+  async parties(ctx: Context, after?: string) {
+    return this.db.tx(async (tx) => {
+      await this.partiesAllowed(tx, ctx);
+      return (
+        await tx.query(
+          'SELECT id,party_type AS "partyType",legal_name AS "legalName",email,phone,address,state,version FROM ownership_parties WHERE account_id=$1 AND ($2::uuid IS NULL OR id>$2::uuid) ORDER BY id LIMIT 100',
+          [ctx.accountId, after ?? null],
+        )
+      ).rows;
+    }, ctx.accountId);
+  }
+  async createParty(ctx: Context, input: Party, key: string, requestId: string) {
+    return this.cmd.run(
+      ctx,
+      requestId,
+      'ownership.party_create',
+      key,
+      input,
+      (tx) => this.partiesAllowed(tx, ctx, true),
+      async (tx) => {
+        if (input.operatingLandlord) {
+          const a = await this.landlord(tx, ctx);
+          if (a.landlord_party_id)
+            throw conflict('The operating landlord party is already recorded.');
+        }
+        const row = (
+          await tx.query(
+            'INSERT INTO ownership_parties(account_id,party_type,legal_name,email,phone,address) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,version',
+            [
+              ctx.accountId,
+              input.partyType,
+              input.legalName,
+              input.email || null,
+              input.phone || null,
+              input.address || null,
+            ],
+          )
+        ).rows[0];
+        if (input.operatingLandlord)
+          await tx.query(
+            'UPDATE landlord_accounts SET landlord_party_id=$2,version=version+1 WHERE id=$1',
+            [ctx.accountId, row.id],
+          );
+        return {
+          data: row,
+          action: 'ownership.party_created',
+          targetType: 'ownership_party',
+          targetId: row.id,
+          safeChange: { operatingLandlord: input.operatingLandlord },
+        };
+      },
+      201,
+    );
+  }
+  async updateParty(
+    ctx: Context,
+    id: string,
+    input: PartyEdit,
+    version: number,
+    key: string,
+    requestId: string,
+  ) {
+    return this.cmd.run(
+      ctx,
+      requestId,
+      'ownership.party_update:' + id,
+      key,
+      { id, input, version },
+      (tx) => this.partiesAllowed(tx, ctx, true),
+      async (tx) => {
+        const old = (
+          await tx.query(
+            'SELECT * FROM ownership_parties WHERE account_id=$1 AND id=$2 FOR UPDATE',
+            [ctx.accountId, id],
+          )
+        ).rows[0];
+        if (!old) throw missing();
+        this.version(old.version, version);
+        const a = (
+          await tx.query('SELECT landlord_party_id FROM landlord_accounts WHERE id=$1', [
+            ctx.accountId,
+          ])
+        ).rows[0];
+        if (
+          input.state === 'archived' &&
+          (a.landlord_party_id === id ||
+            (
+              await tx.query(
+                "SELECT 1 FROM memberships WHERE account_id=$1 AND ownership_party_id=$2 AND state IN('active','invited')",
+                [ctx.accountId, id],
+              )
+            ).rowCount)
+        )
+          throw conflict('An operating landlord or linked access party cannot be archived.');
+        if (
+          input.state === 'archived' &&
+          (
+            await tx.query(
+              "SELECT 1 FROM ownership_shares s JOIN ownership_arrangements a ON a.account_id=s.account_id AND a.id=s.arrangement_id WHERE s.account_id=$1 AND s.party_id=$2 AND a.state IN('active','retired') LIMIT 1",
+              [ctx.accountId, id],
+            )
+          ).rowCount
+        )
+          throw conflict('A party with committed ownership history cannot be archived.');
+        if (input.operatingLandlord) {
+          await this.landlord(tx, ctx);
+          if (a.landlord_party_id && a.landlord_party_id !== id)
+            throw conflict('The operating landlord party cannot be replaced here.');
+          await tx.query(
+            'UPDATE landlord_accounts SET landlord_party_id=$2,version=version+1 WHERE id=$1',
+            [ctx.accountId, id],
+          );
+        }
+        const row = (
+          await tx.query(
+            'UPDATE ownership_parties SET party_type=$3,legal_name=$4,email=$5,phone=$6,address=$7,state=$8,version=version+1,updated_at=now() WHERE account_id=$1 AND id=$2 RETURNING id,version',
+            [
+              ctx.accountId,
+              id,
+              input.partyType,
+              input.legalName,
+              input.email || null,
+              input.phone || null,
+              input.address || null,
+              input.state,
+            ],
+          )
+        ).rows[0];
+        return {
+          data: row,
+          action: 'ownership.party_updated',
+          targetType: 'ownership_party',
+          targetId: id,
+          safeChange: { fields: Object.keys(input), previousVersion: version },
+        };
+      },
+    );
+  }
+  async deliverInvitations() {
+    if (!this.database) return;
+    const deliveries = (
+      await this.db.query('SELECT * FROM claim_invitation_deliveries($1,$2)', [
+        10,
+        this.c.INVITATION_TRANSPORT,
+      ])
+    ).rows;
+    for (const item of deliveries) {
+      try {
+        if (this.c.NODE_ENV === 'production' && this.c.INVITATION_TRANSPORT !== 'smtp')
+          throw dependency('Live invitation delivery must be configured at the release gate.');
+        const payload = JSON.parse(decrypt(item.encrypted_payload, this.c)),
+          folder = resolve(this.c.INVITATION_SPOOL_DIR);
+        const body = JSON.stringify({
+          kind: 'LOCAL_DEVELOPMENT_INVITATION_NOT_SENT',
+          to: payload.email,
+          invitationId: payload.invitationId,
+          url: this.c.WEB_ORIGIN + '/invitation#token=' + payload.token,
+        });
+        if (this.c.INVITATION_TRANSPORT === 'smtp') {
+          const transport = new SmtpRecovery(this.c).transport;
+          await transport.sendMail({
+            from: this.c.SMTP_FROM,
+            to: payload.email,
+            subject: 'Invitation to your rental workspace',
+            text:
+              'Accept your account invitation using this single-use link:\n' +
+              this.c.WEB_ORIGIN +
+              '/invitation#token=' +
+              payload.token,
+          });
+        } else {
+          await mkdir(folder, { recursive: true, mode: 0o700 });
+          const file = resolve(folder, item.id + '.json');
+          try {
+            await writeFile(file, body, { mode: 0o600, flag: 'wx' });
+          } catch (error) {
+            if (
+              (error as NodeJS.ErrnoException).code !== 'EEXIST' ||
+              (await readFile(file, 'utf8')) !== body
+            )
+              throw error;
+          }
+        }
+        await this.db.tx(
+          (tx) =>
+            tx.query(
+              "UPDATE invitation_deliveries SET state='delivered',delivered_at=now(),leased_until=NULL,last_error_code=NULL WHERE account_id=$1 AND id=$2",
+              [item.account_id, item.id],
+            ),
+          item.account_id,
+        );
+      } catch {
+        await this.db.tx(
+          (tx) =>
+            tx.query(
+              "UPDATE invitation_deliveries SET leased_until=now()+interval '30 seconds',last_error_code='DELIVERY_UNAVAILABLE' WHERE account_id=$1 AND id=$2",
+              [item.account_id, item.id],
+            ),
+          item.account_id,
+        );
+      }
+    }
+  }
+}

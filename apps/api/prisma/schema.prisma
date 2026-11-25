@@ -1,0 +1,53 @@
+generator client {
+ provider = "prisma-client"
+ output = "../src/generated/prisma"
+ moduleFormat = "cjs"
+ importFileExtension = "js"
+}
+datasource db {
+ provider = "postgresql"
+}
+model User {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ normalizedLogin String @unique @map("normalized_login") @db.VarChar(254)
+ passwordHash String @map("password_hash")
+ displayName String @map("display_name") @db.VarChar(200)
+ credentialState String @default("ready") @map("credential_state")
+ status String @default("active")
+ authVersion Int @default(1) @map("auth_version")
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+ @@map("users")
+}
+model LandlordAccount {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ principalUserId String @map("principal_user_id") @db.Uuid
+ name String @db.VarChar(200)
+ state String @default("draft")
+ defaultCurrency String @map("default_currency") @db.Char(3)
+ timezone String
+ locale String @default("en-UG") @db.VarChar(20)
+ version Int @default(1)
+ @@map("landlord_accounts")
+}
+model Membership {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ accountId String @map("account_id") @db.Uuid
+ userId String @map("user_id") @db.Uuid
+ roleCode String @map("role_code")
+ state String
+ grantVersion Int @default(1) @map("grant_version")
+ revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+ @@unique([accountId,userId])
+ @@unique([accountId,id])
+ @@map("memberships")
+}
+model SessionFamily {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ userId String @map("user_id") @db.Uuid
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+ expiresAt DateTime @map("expires_at") @db.Timestamptz
+ revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+ revokeReason String? @map("revoke_reason")
+ @@map("session_families")
+}
+// Other foundation tables use reviewed SQL for scoped transactions, RLS, row locks and append-only constraints.

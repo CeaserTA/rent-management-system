@@ -1,0 +1,49 @@
+{
+  "name": "rental-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/api"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @rental/web",
+    "build": "npm run build --workspace @rental/web",
+    "start": "npm run start --workspace @rental/web",
+    "typecheck": "npm run typecheck --workspace @rental/web",
+    "test": "npm run test --workspace @rental/web",
+    "test:e2e": "npm run test:e2e --workspace @rental/web --",
+    "build:api": "npm run build --workspace @rental/api",
+    "typecheck:api": "npm run typecheck --workspace @rental/api",
+    "dev:api": "npm run dev --workspace @rental/api",
+    "db:generate": "npm run db:generate --workspace @rental/api",
+    "db:migrate": "npm run db:migrate --workspace @rental/api",
+    "db:seed": "npm run db:seed --workspace @rental/api",
+    "test:api": "npm test --workspace @rental/api",
+    "test:integration": "npm run test:integration --workspace @rental/api",
+    "db:local": "python scripts/services/local-postgres.py",
+    "db:backup:verify": "npm run db:backup:verify --workspace @rental/api",
+    "worker:api": "npm run worker --workspace @rental/api",
+    "test:e2e:foundation": "npm run test:e2e:foundation --workspace @rental/web",
+    "check:all": "npm run typecheck && npm run typecheck:api && npm test && npm run test:api",
+    "services:prepare": "node scripts/services/deferred-services.cjs prepare",
+    "services:doctor": "node scripts/services/deferred-services.cjs doctor",
+    "services:lock": "node scripts/services/deferred-services.cjs lock",
+    "services:up": "node scripts/services/deferred-services.cjs up",
+    "services:status": "node scripts/services/deferred-services.cjs status",
+    "services:stop": "node scripts/services/deferred-services.cjs stop",
+    "services:test": "node scripts/services/deferred-services.cjs test",
+    "dev:api:services": "node scripts/services/deferred-services.cjs api",
+    "worker:api:services": "node scripts/services/deferred-services.cjs worker",
+    "test:services:setup": "python scripts/services/test_service_stack.py",
+    "test:accounts": "npm run test:accounts --workspace @rental/api",
+    "test:properties": "npm run test:properties --workspace @rental/api",
+    "test:tenants": "npm run test:tenants --workspace @rental/api",
+    "test:leases": "npm run test:leases --workspace @rental/api",
+    "test:billing": "npm run test:billing --workspace @rental/api",
+    "test:billing:unit": "npm run test:billing:unit --workspace @rental/api"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

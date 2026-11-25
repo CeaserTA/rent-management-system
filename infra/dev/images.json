@@ -1,0 +1,19 @@
+{
+  "purpose": "Candidate local development service versions; pulls and immutable digests must be resolved before startup. No pull or compatibility success is asserted by this file.",
+  "redis": {
+    "image": "redis:8.2.11-alpine",
+    "source": "https://download.redis.io/releases/"
+  },
+  "storage": {
+    "image": "chrislusf/seaweedfs:4.53",
+    "source": "https://github.com/seaweedfs/seaweedfs/releases/tag/4.53"
+  },
+  "scanner": {
+    "image": "clamav/clamav:1.5.4",
+    "source": "https://github.com/Cisco-Talos/clamav/releases/tag/clamav-1.5.4"
+  },
+  "mail": {
+    "image": "ghcr.io/axllent/mailpit:v1.33.1",
+    "source": "https://github.com/axllent/mailpit/pkgs/container/mailpit"
+  }
+}

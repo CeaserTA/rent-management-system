@@ -1,0 +1,27 @@
+name: Foundation checks
+on:
+  push:
+  pull_request:
+jobs:
+  local-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm run test:services:setup
+      - run: npm run db:generate
+      - run: npm run check:all
+      - run: npm run build:api
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npm run test:e2e
+# Real PostgreSQL/service integration and staging acceptance are separate G1 gates.
+# This workflow has been prepared locally; no remote CI run is asserted.

@@ -1,0 +1,848 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Body,
+  Param,
+  Query,
+  Headers,
+  Req,
+  Res,
+  Inject,
+  SetMetadata,
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  CallHandler,
+  NestInterceptor,
+  ExceptionFilter,
+  Catch,
+  HttpException,
+  Module,
+  type INestApplication,
+} from '@nestjs/common';
+import { NestFactory, Reflector } from '@nestjs/core';
+import { SwaggerModule, DocumentBuilder, ApiTags, ApiBearerAuth, ApiBody } from '@nestjs/swagger';
+import { map } from 'rxjs/operators';
+import { randomUUID } from 'node:crypto';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import helmet from 'helmet';
+import type { Config } from './config.js';
+import { Database } from './database.js';
+import { AuthService, type Context } from './auth.js';
+import { csrf, verifyCsrf } from './crypto.js';
+import {
+  parse,
+  loginInput,
+  recoveryRequest,
+  recoveryComplete,
+  contextInput,
+  fileIntentInput,
+  uuid,
+  expectedVersion,
+} from './contracts.js';
+import { FilesService } from './files.js';
+import { AccountsService } from './accounts.js';
+import { TenantsService } from './tenants.js';
+import { LeasesService } from './leases.js';
+import { BillingService } from './billing.js';
+import { BillingController } from './billing-http.js';
+import { PaymentsService } from './payments.js';
+import {
+  PaymentsController,
+  DepositsController,
+  MoveOutsController,
+} from './payments-http.js';
+import { LeasesController } from './leases-http.js';
+import { NotificationsService } from './notifications.js';
+import { NotificationsController } from './notifications-http.js';
+import { ExpensesService } from './expenses.js';
+import { ReportsService } from './reports.js';
+import { ExpensesController, ReportsController } from './reports-http.js';
+import { TenantsController, TenantPortalController } from './tenants-http.js';
+import { PropertiesService } from './properties.js';
+import { PropertiesController } from './properties-http.js';
+import {
+  provisionInput,
+  accountPageInput,
+  accountProfile,
+  invitationInput,
+  partyInput,
+  partyUpdate,
+  invitationToken,
+  acceptInvitation,
+  memberUpdate,
+  revokeInput,
+} from './account-contracts.js';
+import {
+  LocalObjectStore,
+  S3ObjectStore,
+  ClamScanner,
+  type ObjectStore,
+  type Scanner,
+} from './storage.js';
+import { DevelopmentSpool, SmtpRecovery, type RecoveryDelivery } from './recovery.js';
+import { BullMqTransport, type JobTransport } from './jobs.js';
+import { Policy } from './policy.js';
+import { serviceDeadline } from './service-timeout.js';
+import { bad, missing, unauthorized, Problem } from './errors.js';
+export interface Services {
+  c: Config;
+  db: Database;
+  auth: AuthService;
+  files: FilesService;
+  store: ObjectStore;
+  queue: JobTransport;
+  accounts: AccountsService;
+  tenants: TenantsService;
+  leases: LeasesService;
+  billing: BillingService;
+  properties: PropertiesService;
+  payments: PaymentsService;
+  notifications: NotificationsService;
+  expenses: ExpensesService;
+  reports: ReportsService;
+}
+type HttpRequest = Request & { requestId: string; context: Context };
+const Public = () => SetMetadata('foundation.public', true);
+function cookies(req: Request) {
+  return Object.fromEntries(
+    (req.headers.cookie ?? '')
+      .split(';')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => {
+        const i = s.indexOf('=');
+        return [s.slice(0, i), s.slice(i + 1)];
+      }),
+  );
+}
+function cookieName(c: Config, kind: 'refresh' | 'csrf') {
+  return (c.COOKIE_SECURE ? '__Secure-' : '') + 'rental_' + kind;
+}
+function cookieOptions(c: Config) {
+  return {
+    httpOnly: true,
+    secure: c.COOKIE_SECURE,
+    sameSite: 'strict' as const,
+    path: '/api/v1/auth',
+  };
+}
+@Injectable()
+class Guard implements CanActivate {
+  constructor(
+    readonly svc: Services,
+    readonly reflector: Reflector,
+  ) {}
+  async canActivate(context: ExecutionContext) {
+    if (
+      this.reflector.getAllAndOverride('foundation.public', [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    )
+      return true;
+    const req = context.switchToHttp().getRequest<HttpRequest>(),
+      header = req.headers.authorization;
+    if (!header || !/^Bearer [A-Za-z0-9_.-]+$/.test(header) || header.length > 4096)
+      throw unauthorized();
+    req.context = await this.svc.auth.authenticate(header.slice(7));
+    const target = req.params.accountId;
+    if (target && req.context.accountId !== target) throw missing();
+    const override = req.headers['x-account-id'] ?? req.query.accountId;
+    if (override && override !== req.context.accountId) throw missing();
+    return true;
+  }
+}
+class Envelope implements NestInterceptor {
+  intercept(ctx: ExecutionContext, next: CallHandler) {
+    const req = ctx.switchToHttp().getRequest<HttpRequest>(),
+      res = ctx.switchToHttp().getResponse<Response>();
+    return next
+      .handle()
+      .pipe(map((data) => (res.headersSent ? data : { data, meta: { requestId: req.requestId } })));
+  }
+}
+@Catch()
+class Errors implements ExceptionFilter {
+  catch(error: unknown, host: import('@nestjs/common').ArgumentsHost) {
+    const req = host.switchToHttp().getRequest<HttpRequest>(),
+      res = host.switchToHttp().getResponse<Response>();
+    const status =
+      error instanceof HttpException
+        ? error.getStatus()
+        : (error as { type?: string })?.type === 'entity.too.large'
+          ? 413
+          : 500;
+    let code = 'INTERNAL_ERROR',
+      message = 'The request could not be completed.';
+    if (status === 500)
+      console.error(
+        JSON.stringify({
+          event: 'api_error',
+          requestId: req.requestId,
+          errorCode: (error as { code?: string })?.code ?? 'INTERNAL_ERROR',
+          errorType: error instanceof Error ? error.name : 'unknown',
+          errorMessage: (error as Error)?.message,
+          errorStack: (error as Error)?.stack,
+        }),
+      );
+
+    if (error instanceof Problem) {
+      code = error.code;
+      message = (error.getResponse() as { message: string }).message;
+    } else if (status === 413) {
+      code = 'UPLOAD_TOO_LARGE';
+      message = 'The request exceeds the configured size limit.';
+    } else if (status === 404) {
+      code = 'NOT_FOUND';
+      message = 'Route not found.';
+    } else if ((error as { type?: string })?.type === 'entity.parse.failed') {
+      res.status(400).json({
+        error: { code: 'INVALID_JSON', message: 'Malformed JSON.' },
+        meta: { requestId: req.requestId },
+      });
+      return;
+    }
+    if (!res.headersSent)
+      res
+        .status(status)
+        .setHeader('Cache-Control', 'no-store')
+        .json({ error: { code, message }, meta: { requestId: req.requestId } });
+  }
+}
+@ApiTags('Identity')
+@Controller('auth')
+class AuthController {
+  constructor(@Inject('FOUNDATION') readonly svc: Services) {}
+  private verify(req: Request) {
+    const value = req.headers['x-csrf-token'];
+    if (typeof value !== 'string') throw bad('Request verification token required.');
+    verifyCsrf(value, cookies(req)[cookieName(this.svc.c, 'csrf')] ?? '', this.svc.c);
+  }
+  private session(res: Response, raw: string, expires: Date) {
+    const c = this.svc.c;
+    res.cookie(cookieName(c, 'refresh'), raw, { ...cookieOptions(c), expires });
+  }
+  @Get('csrf') @Public() csrf(@Res({ passthrough: true }) res: Response) {
+    const token = csrf(this.svc.c);
+    res.cookie(cookieName(this.svc.c, 'csrf'), token, cookieOptions(this.svc.c));
+    return { csrfToken: token };
+  }
+  @Post('login')
+  @Public()
+  @ApiBody({
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['email', 'password'],
+      properties: {
+        email: { type: 'string', format: 'email' },
+        password: { type: 'string', format: 'password', maxLength: 128 },
+      },
+    },
+  })
+  async login(
+    @Body() body: unknown,
+    @Req() req: HttpRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const input = parse(loginInput, body),
+      result = await this.svc.auth.login(
+        input.email,
+        input.password,
+        req.ip ?? 'unknown',
+        req.requestId,
+      );
+    this.session(res, result.raw, result.expires);
+    const token = csrf(this.svc.c);
+    res.cookie(cookieName(this.svc.c, 'csrf'), token, cookieOptions(this.svc.c));
+    res.status(200);
+    return { ...result.data, csrfToken: token };
+  }
+  @Post('refresh') @Public() async refresh(
+    @Req() req: HttpRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    this.verify(req);
+    const result = await this.svc.auth.refresh(
+      cookies(req)[cookieName(this.svc.c, 'refresh')],
+      req.requestId,
+    );
+    this.session(res, result.raw, result.expires);
+    res.status(200);
+    return result.data;
+  }
+  @Post('logout') @Public() async logout(
+    @Req() req: HttpRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    this.verify(req);
+    await this.svc.auth.logout(cookies(req)[cookieName(this.svc.c, 'refresh')], req.requestId);
+    res.clearCookie(cookieName(this.svc.c, 'refresh'), cookieOptions(this.svc.c));
+    res.clearCookie(cookieName(this.svc.c, 'csrf'), cookieOptions(this.svc.c));
+    res.status(200);
+    return { signedOut: true };
+  }
+  @Get('me') @ApiBearerAuth() me(@Req() req: HttpRequest) {
+    return this.svc.auth.me(req.context);
+  }
+  @Get('sessions') @ApiBearerAuth() sessions(@Req() req: HttpRequest) {
+    return this.svc.auth.sessions(req.context);
+  }
+  @Post('sessions/:id/revoke') @ApiBearerAuth() async revoke(
+    @Req() req: HttpRequest,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.svc.auth.revoke(req.context, uuid(id), req.requestId);
+    res.status(200);
+    return { revoked: true };
+  }
+  @Post('active-account') @ApiBearerAuth() async select(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.status(200);
+    return this.svc.auth.select(req.context, parse(contextInput, body), req.requestId);
+  }
+  @Post('recovery/request') @Public() async recover(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const input = parse(recoveryRequest, body);
+    res.status(202);
+    return this.svc.auth.requestRecovery(input.email, req.ip ?? 'unknown', req.requestId);
+  }
+  @Post('recovery/complete') @Public() async complete(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const input = parse(recoveryComplete, body);
+    res.clearCookie(cookieName(this.svc.c, 'refresh'), cookieOptions(this.svc.c));
+    res.status(200);
+    return this.svc.auth.completeRecovery(input.token, input.password, req.requestId);
+  }
+}
+@ApiBearerAuth()
+@ApiTags('Foundation')
+@Controller()
+class FoundationController {
+  constructor(@Inject('FOUNDATION') readonly svc: Services) {}
+  @Get('accounts') accounts(@Req() req: HttpRequest) {
+    return this.svc.auth.contexts(req.context.userId);
+  }
+  @Get('accounts/:accountId/foundation') async foundation(
+    @Req() req: HttpRequest,
+    @Param('accountId') accountId: string,
+  ) {
+    uuid(accountId);
+    const result = await this.svc.db.query(
+      'SELECT id,name,default_currency AS currency,timezone,locale FROM landlord_accounts WHERE id=$1',
+      [req.context.accountId],
+    );
+    return {
+      account: result.rows[0],
+      role: req.context.role,
+      backendStage: 'foundation',
+      domainModulesConnected: false,
+      services: {
+        database: true,
+        queue: await this.svc.queue.ready(),
+        storageDriver: this.svc.c.STORAGE_DRIVER,
+        storageAvailable: await this.svc.store.ready(),
+        scannerConfigured: this.svc.c.SCANNER_DRIVER === 'clamav',
+        recoveryTransport: this.svc.c.RECOVERY_TRANSPORT,
+      },
+    };
+  }
+  @Get('accounts/:accountId/foundation/resources') async resources(
+    @Req() req: HttpRequest,
+    @Query() query: unknown,
+  ) {
+    const after = parse(accountPageInput, query).after;
+    return this.svc.db.tx(async (tx) => {
+      const policy = new Policy();
+      await policy.principal(tx, req.context);
+      const rows = (
+          await tx.query(
+            `SELECT r.*,p.id IS NOT NULL AS property_record,t.id IS NOT NULL AS tenant_record,l.id IS NOT NULL AS lease_record,l.state AS lease_state FROM protected_resources r LEFT JOIN properties p ON p.account_id=r.account_id AND p.id=r.id LEFT JOIN tenants t ON t.account_id=r.account_id AND t.id=r.id LEFT JOIN leases l ON l.account_id=r.account_id AND l.id=r.id
+             WHERE r.account_id=$1 AND r.state='active' AND ($2::uuid IS NULL OR r.id>$2::uuid)
+             AND (($3='tenant' AND r.owner_user_id=$4 AND r.access_class='tenant_read') OR ($3='membership' AND ((t.id IS NULL AND EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=r.account_id AND g.membership_id=$5 AND g.permission_code='files.read' AND (g.resource_id IS NULL OR g.resource_id=r.id))) OR
+ (t.id IS NOT NULL AND EXISTS(SELECT 1 FROM memberships m JOIN landlord_accounts a ON a.id=m.account_id WHERE m.account_id=r.account_id AND m.id=$5 AND m.role_code<>'coowner' AND ((m.role_code='landlord' AND a.principal_user_id=$4) OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=r.account_id AND g.membership_id=$5 AND g.permission_code='tenants.identity' AND (g.resource_id IS NULL OR g.resource_id=r.id))))))))
+             ORDER BY r.id LIMIT 100`,
+            [
+              req.context.accountId,
+              after ?? null,
+              req.context.contextType,
+              req.context.userId,
+              req.context.contextId,
+            ],
+          )
+        ).rows,
+        allowed = [];
+      for (const row of rows) {
+        try {
+          await policy.resource(tx, req.context, row.id, 'files.read');
+          allowed.push({
+            id: row.id,
+            name: row.display_name,
+            kind: row.parent_kind,
+            propertyRecord: row.property_record,
+            tenantRecord: row.tenant_record,
+            leaseRecord: row.lease_record,
+            leaseState: row.lease_state,
+          });
+        } catch (e) {
+          if (e instanceof Problem && [403, 404].includes(e.getStatus())) continue;
+          throw e;
+        }
+      }
+      return allowed;
+    }, req.context.accountId);
+  }
+  @Get('accounts/:accountId/audit-events') async audit(@Req() req: HttpRequest) {
+    return this.svc.db.tx(async (tx) => {
+      await new Policy().audit(tx, req.context);
+      return (
+        await tx.query(
+          'SELECT id,actor_user_id AS "actorId",process_identity AS process,action_code AS action,target_type AS "targetType",target_id AS "targetId",occurred_at AS "occurredAt",request_id AS "requestId",reason FROM audit_events WHERE account_id=$1 ORDER BY occurred_at DESC,id LIMIT 25',
+          [req.context.accountId],
+        )
+      ).rows;
+    }, req.context.accountId);
+  }
+}
+@ApiBearerAuth()
+@ApiTags('Private files')
+@Controller('accounts/:accountId/files')
+class FilesController {
+  constructor(@Inject('FOUNDATION') readonly svc: Services) {}
+  @Get() list(@Req() req: HttpRequest) {
+    return this.svc.files.list(req.context);
+  }
+  @Get(':id') inspect(@Req() req: HttpRequest, @Param('id') id: string) {
+    return this.svc.files.inspect(req.context, uuid(id));
+  }
+  @Post('upload-intents') async intent(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string,
+  ) {
+    return this.svc.files.intent(
+      req.context,
+      parse(fileIntentInput, body),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Post(':id/complete') async complete(
+    @Req() req: HttpRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('if-match') version: string,
+    @Headers('idempotency-key') key: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (body && typeof body === 'object' && Object.keys(body).length) throw bad();
+    res.status(200);
+    return this.svc.files.complete(
+      req.context,
+      uuid(id),
+      expectedVersion(version),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Get(':id/download') download(@Req() req: HttpRequest, @Param('id') id: string) {
+    return this.svc.files.download(req.context, uuid(id));
+  }
+  @Put(':id/content') @Public() async upload(
+    @Param('accountId') accountId: string,
+    @Param('id') id: string,
+    @Query('ticket') ticket: string,
+    @Body() body: Buffer,
+  ) {
+    return this.svc.files.upload(uuid(accountId), uuid(id), ticket ?? '', body);
+  }
+  @Get(':id/content') @Public() async content(
+    @Param('accountId') accountId: string,
+    @Param('id') id: string,
+    @Query('ticket') ticket: string,
+    @Res() res: Response,
+  ) {
+    const file = await this.svc.files.content(uuid(accountId), uuid(id), ticket ?? '');
+    res.setHeader('Content-Type', file.type);
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="download"; filename*=UTF-8\'\'' + encodeURIComponent(file.name),
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(file.bytes);
+  }
+}
+@Controller('health')
+class HealthController {
+  constructor(@Inject('FOUNDATION') readonly svc: Services) {}
+  @Get('live') @Public() live() {
+    return { status: 'live' };
+  }
+  @Get('ready') @Public() async ready(@Res({ passthrough: true }) res: Response) {
+    const probes = await Promise.allSettled([
+      serviceDeadline(
+        this.svc.db.query('SELECT 1').then(() => true),
+        this.svc.c.QUEUE_READY_TIMEOUT_MS,
+      ),
+      serviceDeadline(
+        this.svc.accounts.database?.query('SELECT 1').then(() => true) ?? Promise.resolve(false),
+        this.svc.c.QUEUE_READY_TIMEOUT_MS,
+      ),
+      serviceDeadline(this.svc.queue.ready(), this.svc.c.QUEUE_READY_TIMEOUT_MS),
+      serviceDeadline(this.svc.store.ready(), this.svc.c.QUEUE_READY_TIMEOUT_MS),
+      serviceDeadline(
+        this.svc.files.scanner.ready?.() ?? Promise.resolve(false),
+        this.svc.c.QUEUE_READY_TIMEOUT_MS,
+      ),
+    ]);
+    const ready = probes.every((result) => result.status === 'fulfilled' && result.value === true);
+    res.status(ready ? 200 : 503);
+    return { status: ready ? 'ready' : 'dependencies_pending' };
+  }
+}
+
+@ApiBearerAuth()
+@ApiTags('Landlord accounts and access')
+@Controller()
+class AccountsController {
+  constructor(@Inject('FOUNDATION') readonly svc: Services) {}
+  @Get('platform/accounts') list(@Req() req: HttpRequest, @Query() query: unknown) {
+    return this.svc.accounts.platformList(req.context, parse(accountPageInput, query).after);
+  }
+  @Post('platform/accounts') provision(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string,
+  ) {
+    return this.svc.accounts.provision(
+      req.context,
+      parse(provisionInput, body),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Get('accounts/:accountId/capabilities') capabilities(@Req() req: HttpRequest) {
+    return this.svc.accounts.capabilities(req.context);
+  }
+  @Post('platform/accounts/:id/invitation') reissue(
+    @Req() req: HttpRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('if-match') version: string,
+    @Headers('idempotency-key') key: string,
+  ) {
+    if (body && Object.keys(body).length) throw bad();
+    return this.svc.accounts.platformResend(
+      req.context,
+      uuid(id),
+      expectedVersion(version),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Get('accounts/:accountId/profile') profile(@Req() req: HttpRequest) {
+    return this.svc.accounts.profile(req.context);
+  }
+  @Post('accounts/:accountId/profile') async edit(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string,
+    @Headers('if-match') version: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.status(200);
+    return this.svc.accounts.updateProfile(
+      req.context,
+      parse(accountProfile, body),
+      expectedVersion(version),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Get('accounts/:accountId/members') members(@Req() req: HttpRequest, @Query() query: unknown) {
+    return this.svc.accounts.members(req.context, parse(accountPageInput, query).after);
+  }
+  @Get('accounts/:accountId/invitations') invitations(
+    @Req() req: HttpRequest,
+    @Query() query: unknown,
+  ) {
+    return this.svc.accounts.invitations(req.context, parse(accountPageInput, query).after);
+  }
+  @Post('accounts/:accountId/invitations') invite(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string,
+  ) {
+    return this.svc.accounts.invite(
+      req.context,
+      parse(invitationInput, body),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Post('accounts/:accountId/invitations/:id/resend') resend(
+    @Req() req: HttpRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('if-match') version: string,
+    @Headers('idempotency-key') key: string,
+  ) {
+    if (body && Object.keys(body).length) throw bad();
+    return this.svc.accounts.resend(
+      req.context,
+      uuid(id),
+      expectedVersion(version),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Post('accounts/:accountId/members/:id/access') async access(
+    @Req() req: HttpRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('if-match') version: string,
+    @Headers('idempotency-key') key: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.status(200);
+    const input = parse(memberUpdate, body);
+    return this.svc.accounts.memberAccess(
+      req.context,
+      uuid(id),
+      input.role,
+      input.grants,
+      input.ownershipPartyId,
+      expectedVersion(version),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Post('accounts/:accountId/members/:id/revoke') async revoke(
+    @Req() req: HttpRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('if-match') version: string,
+    @Headers('idempotency-key') key: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.status(200);
+    return this.svc.accounts.revoke(
+      req.context,
+      uuid(id),
+      parse(revokeInput, body).reason,
+      expectedVersion(version),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Get('accounts/:accountId/ownership-parties') parties(
+    @Req() req: HttpRequest,
+    @Query() query: unknown,
+  ) {
+    return this.svc.accounts.parties(req.context, parse(accountPageInput, query).after);
+  }
+  @Post('accounts/:accountId/ownership-parties') party(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string,
+  ) {
+    return this.svc.accounts.createParty(
+      req.context,
+      parse(partyInput, body),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Post('accounts/:accountId/ownership-parties/:id') async updateParty(
+    @Req() req: HttpRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('if-match') version: string,
+    @Headers('idempotency-key') key: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.status(200);
+    return this.svc.accounts.updateParty(
+      req.context,
+      uuid(id),
+      parse(partyUpdate, body),
+      expectedVersion(version),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Post('invitations/inspect') @Public() async inspect(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const input = parse(invitationToken, body);
+    await this.svc.auth.limit('invite-inspect', input.token, req.ip ?? 'unknown', 20);
+    res.status(200);
+    return (
+      (await this.svc.tenants.inspectInvitation(input.token)) ??
+      this.svc.accounts.inspectInvitation(input.token)
+    );
+  }
+  @Post('invitations/accept') @Public() async accept(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const input = parse(acceptInvitation, body);
+    await this.svc.auth.limit('invite-accept', input.token, req.ip ?? 'unknown', 10);
+    let context: Context | undefined;
+    if (req.headers.authorization) {
+      if (!req.headers.authorization.startsWith('Bearer ')) throw unauthorized();
+      context = await this.svc.auth.authenticate(req.headers.authorization.slice(7));
+    }
+    res.status(200);
+    return (
+      (await this.svc.tenants.accept(input.token, input.password, context, req.requestId)) ??
+      this.svc.accounts.accept(input.token, input.password, context, req.requestId)
+    );
+  }
+}
+
+@Module({})
+class FoundationModule {}
+export type Overrides = {
+  db?: Database;
+  store?: ObjectStore;
+  scanner?: Scanner;
+  queue?: JobTransport;
+  recovery?: RecoveryDelivery;
+};
+export async function createApplication(
+  c: Config,
+  overrides: Overrides = {},
+): Promise<{ app: INestApplication; services: Services }> {
+  const db = overrides.db ?? new Database(c),
+    store =
+      overrides.store ??
+      (c.STORAGE_DRIVER === 's3' ? new S3ObjectStore(c) : new LocalObjectStore(c)),
+    recovery =
+      overrides.recovery ??
+      (c.RECOVERY_TRANSPORT === 'smtp' ? new SmtpRecovery(c) : new DevelopmentSpool(c)),
+    queue = overrides.queue ?? new BullMqTransport(c);
+  const auth = new AuthService(db, c, recovery),
+    files = new FilesService(db, c, auth, store, overrides.scanner ?? new ClamScanner(c)),
+    accounts = new AccountsService(c, auth),
+    tenants = new TenantsService(c, accounts, auth),
+    properties = new PropertiesService(db),
+    leases = new LeasesService(db, tenants, properties),
+    billing = new BillingService(db, leases),
+    notifications = new NotificationsService(db),
+    payments = new PaymentsService(db, billing, notifications),
+    expenses = new ExpensesService(db),
+    reports = new ReportsService(db),
+    services: Services = {
+      c,
+      db,
+      auth,
+      files,
+      store,
+      queue,
+      accounts,
+      tenants,
+      properties,
+      leases,
+      billing,
+      payments,
+      notifications,
+      expenses,
+      reports,
+    };
+  leases.billingChange = (tx, ctx, id) =>
+    billing.generateTx(tx, ctx.accountId!, id, { userId: ctx.userId, requestId: randomUUID() });
+  const app = await NestFactory.create(
+    {
+      module: FoundationModule,
+      controllers: [
+        AuthController,
+        FoundationController,
+        FilesController,
+        HealthController,
+        AccountsController,
+        PropertiesController,
+        TenantsController,
+        TenantPortalController,
+        LeasesController,
+        BillingController,
+        PaymentsController,
+        DepositsController,
+        MoveOutsController,
+        NotificationsController,
+        ExpensesController,
+        ReportsController,
+      ],
+      providers: [
+        { provide: 'FOUNDATION', useValue: services },
+        { provide: 'PAYMENTS', useValue: payments },
+      ],
+    },
+    { bodyParser: false, logger: false },
+  );
+  app.setGlobalPrefix('api/v1');
+  app.use(helmet());
+  app.enableCors({
+    origin: c.WEB_ORIGIN,
+    credentials: true,
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-CSRF-Token',
+      'Idempotency-Key',
+      'If-Match',
+    ],
+    methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+    exposedHeaders: ['X-Request-Id', 'X-Export-Id', 'X-Export-SHA256', 'Content-Disposition'],
+  });
+  app.use((req: HttpRequest, res: Response, next: NextFunction) => {
+    req.requestId = randomUUID();
+    res.setHeader('X-Request-Id', req.requestId);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin !== c.WEB_ORIGIN) {
+      res.status(403).json({
+        error: { code: 'ORIGIN_REJECTED', message: 'Request origin is not allowed.' },
+        meta: { requestId: req.requestId },
+      });
+      return;
+    }
+    next();
+  });
+  app.use(
+    '/api/v1/accounts/:accountId/files/:id/content',
+    express.raw({ type: '*/*', limit: c.MAX_UPLOAD_BYTES }),
+  );
+  app.use(express.json({ limit: '64kb' }));
+  app.useGlobalGuards(new Guard(services, new Reflector()));
+  app.useGlobalInterceptors(new Envelope());
+  app.useGlobalFilters(new Errors());
+  const document = SwaggerModule.createDocument(
+    app,
+    new DocumentBuilder()
+      .setTitle('Rental platform foundation API')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .addCookieAuth('rental_refresh')
+      .build(),
+  );
+  if (c.NODE_ENV !== 'production')
+    SwaggerModule.setup('api/docs', app, document, { jsonDocumentUrl: 'api/openapi.json' });
+  app.enableShutdownHooks();
+  return { app, services };
+}

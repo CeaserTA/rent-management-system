@@ -1,0 +1,53 @@
+{
+  "name": "@rental/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "node --env-file-if-exists=.env.identity --env-file=.env --env-file=.env.accounts dist/src/main.js",
+    "start": "node dist/src/main.js",
+    "db:generate": "prisma generate --config prisma.config.ts",
+    "db:migrate": "node scripts/migrate.cjs",
+    "db:seed": "node scripts/seed.cjs",
+    "test": "node scripts/test.cjs",
+    "test:integration": "node --env-file-if-exists=.env.identity --env-file=.env --test tests/integration.cjs",
+    "db:backup:verify": "node scripts/backup-verify.cjs",
+    "worker": "node --env-file=.env.worker dist/src/worker.js",
+    "services:test": "node ../../scripts/services/deferred-services.cjs test",
+    "dev:services": "node ../../scripts/services/deferred-services.cjs api",
+    "worker:services": "node ../../scripts/services/deferred-services.cjs worker",
+    "test:accounts": "node --env-file-if-exists=.env.identity --env-file=.env --env-file=.env.accounts --test tests/accounts.cjs",
+    "test:properties": "node --env-file-if-exists=.env.identity --env-file=.env --env-file=.env.accounts --test tests/properties.cjs",
+    "test:tenants": "node --env-file=.env --env-file=.env.accounts --env-file=.env.identity --test tests/tenants.cjs",
+    "test:leases": "node --env-file=.env --env-file=.env.accounts --env-file=.env.identity --test tests/leases.cjs",
+    "test:billing": "node --env-file=.env --env-file=.env.accounts --env-file=.env.identity --test tests/billing.cjs",
+    "test:billing:unit": "node --test tests/billing-calculator.cjs",
+    "test:payments": "node --env-file=.env --env-file=.env.accounts --env-file=.env.identity --test tests/payments.cjs",
+    "test:notifications": "node --env-file=.env --env-file=.env.accounts --env-file=.env.identity --test tests/notifications.cjs",
+    "test:reports:unit": "node --test tests/reports-calculator.cjs",
+    "test:reports": "node --env-file=.env --env-file=.env.accounts --env-file=.env.identity --test tests/reports.cjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "12.5.0",
+    "@nestjs/core": "12.5.0",
+    "@nestjs/platform-express": "12.5.0",
+    "@nestjs/swagger": "12.1.2",
+    "@prisma/client": "7.10.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "pg": "8.23.1",
+    "jose": "6.2.13",
+    "zod": "4.6.7",
+    "helmet": "8.3.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "@aws-sdk/client-s3": "3.1169.0",
+    "nodemailer": "6.10.1"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1",
+    "@types/pg": "8.23.1",
+    "@types/express": "5.0.6",
+    "@types/nodemailer": "6.4.24"
+  }
+}
