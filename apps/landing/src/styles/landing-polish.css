@@ -26,8 +26,10 @@
 .hero h1{font-size:clamp(40px,3.7vw,56px);margin-bottom:22px;text-wrap:balance}
 .hero-copy > p{max-width:420px;margin:0 0 30px;font-size:17px;text-wrap:pretty}
 .hero-actions{justify-content:flex-start}
-.hero-portfolio{display:block;align-self:center;min-width:0;padding:56px 0 64px;container-type:inline-size}
-.hero-device{position:relative;margin:0;padding:0;width:100%;height:calc(94cqw * 41.8 / 61.8 + 14cqw)}
+.hero-portfolio{display:block;align-self:center;min-width:0;padding:32px 0 40px;container-type:inline-size}
+/* Height is the screen plus the phone overhang (9cqw). The same top margin keeps the screen,
+   not the screen-plus-phone box, centred against the hero copy. */
+.hero-device{position:relative;margin:9cqw 0 0;padding:0;width:100%;height:calc(94cqw * 41.8 / 61.8 + 9cqw)}
 .laptop-link{display:block;position:absolute;left:0;top:0;font-size:calc(94cqw / 61.8);border-radius:2em}
 /* Screen only: keep the display and its bezel, drop the laptop hinge and base. */
 .product-mockups .laptop-link .device-macbook-pro{width:61.8em;height:41.8em}
@@ -35,8 +37,8 @@
 .laptop-link:focus-visible{outline:3px solid var(--orange);outline-offset:6px}
 .product-mockups .laptop-link .laptop-mockup{position:relative;left:auto;top:auto;filter:drop-shadow(0 1.6em 2.2em #0d2b2a33)}
 .product-mockups .laptop-mockup .device-screen{display:block;width:60em;height:37.5em;object-fit:cover;object-position:top left;background:#fff}
-/* Phone overlaps the screen's lower-right corner, below the KPI cards. */
-.phone-holder{position:absolute;left:auto;right:-3cqw;bottom:0;width:19cqw;font-size:calc(19cqw / 42.8);z-index:3}
+/* Phone overlaps the screen's lower-right corner and starts below the KPI cards. */
+.phone-holder{position:absolute;left:auto;right:0;bottom:0;width:16cqw;font-size:calc(16cqw / 42.8);z-index:3}
 .product-mockups .phone-holder .phone-mockup{position:relative;left:auto;top:auto;transform:none;filter:drop-shadow(0 1.4em 2em #0d2b2a45)}
 .product-mockups .phone-mockup .device-screen{overflow:hidden;background:var(--soft)}
 .product-mockups .phone-mockup .device-screen img{display:block;width:100%;height:calc(100% - 4.4em);margin-top:4.4em;object-fit:cover;object-position:top}
@@ -47,7 +49,7 @@
  .hero-copy{padding:56px 0 8px;max-width:640px}
  .hero h1{font-size:clamp(38px,6vw,54px)}
  .hero-portfolio{padding:40px 0 72px}
- .hero-device{width:100%;height:calc(88cqw * 41.8 / 61.8 + 14cqw)}
+ .hero-device{margin-top:0;width:100%;height:calc(88cqw * 41.8 / 61.8 + 14cqw)}
  .laptop-link{font-size:calc(88cqw / 61.8)}
  .phone-holder{right:0;bottom:0;width:18cqw;font-size:calc(18cqw / 42.8)}
 }
