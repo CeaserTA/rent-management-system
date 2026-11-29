@@ -19,7 +19,9 @@ Open **http://127.0.0.1:3001**. The existing application keeps port 3000. You ca
 
 - `src/lib/site-content.ts`: plan names, independent monthly/annual prices, feature lists and FAQs.
 - `src/components/landing-page.tsx`: page sections, billing preference, plan selection and navigation.
-- `src/components/portfolio-preview.tsx`: actual dashboard screenshots in licensed, responsive laptop and phone mockups.
+- `src/components/portfolio-preview.tsx`: actual dashboard screenshots in the licensed Devices.css laptop screen (display and bezel only, no base) and phone mockups, to the right of the hero copy, with the phone overlapping the screen's lower-right corner. The dashboard needs a 1100px layout for its sidebar, so legibility comes from a narrow copy column and a laptop sized from the wide device column. The laptop screen opens the full-size capture. Below 1100px the devices stack under the copy; on phones a large phone mockup overlaps the laptop so the mobile view stays readable.
+- `src/components/contact-section.tsx`: contact section before the closing call to action. A disconnected preview form (name, email, topic, message); nothing is sent or saved. Existing landlords are pointed to the in-app Support page.
+- `src/styles/landing-polish.css`: hero layout, contact, dark footer and shared consistency rules (one 1160px content width, one button radius, one heading scale, shared preview notice). Loaded last.
 - `src/components/finance-preview.tsx`: the supplied system statistics and cash-record screenshots, with full-size image links and contained mobile table scrolling.
 - `src/components/account-dialog.tsx`: landlord sign-up and landlord/platform administrator sign-in forms.
 - `src/app/globals.css`: responsive styles using the existing brand colours.

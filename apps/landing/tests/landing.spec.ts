@@ -10,7 +10,7 @@ test('LAND-001 LP-11: one-page sections, actual dashboard captures and FAQ navig
   const errors: string[] = [];page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   await expect(page.getByRole('heading', {level: 1})).toHaveText('Run every building, tenant and rent payment from one place.');
-  for (const id of ['features','how-it-works','pricing','faq']) await expect(page.locator('#' + id)).toBeAttached();
+  for (const id of ['features','how-it-works','pricing','faq','contact']) await expect(page.locator('#' + id)).toBeAttached();
   await expect(page.getByText('Made for independent landlords', {exact:true})).toHaveCount(0);
   await expect(page.getByRole('img', {name:/Landlord dashboard on a laptop/})).toBeVisible();
   await expect(page.getByRole('img', {name:/Landlord dashboard on a phone/})).toBeVisible();
@@ -122,7 +122,7 @@ test('LAND-004 LP-11 LP-40: responsive page, pricing and signup accessibility at
     const layout = await page.evaluate(() => {
       const visible = (node: Element) => {const box = node.getBoundingClientRect();return box.width > 0 && box.height > 0 && !node.closest('[hidden]');};
       const smallControls = [...document.querySelectorAll('button,input,select,summary')].filter(visible).filter(node => node.getBoundingClientRect().height < 43.5).map(node => ({tag: node.tagName, text: node.textContent?.slice(0,70)}));
-      const overflowingCards = [...document.querySelectorAll('.price-card,.ledger-card,.account-dialog,.device-stage,.rental-workflow>li,.feature-topic,.feature-artwork,.finance-summary,.faq-item,.cta-panel,.footer-group,.finance-system-preview')].flatMap(card => {
+      const overflowingCards = [...document.querySelectorAll('.price-card,.ledger-card,.account-dialog,.device-stage,.rental-workflow>li,.feature-topic,.feature-artwork,.finance-summary,.faq-item,.cta-panel,.footer-group,.finance-system-preview,.contact-card')].flatMap(card => {
         const edge = card.getBoundingClientRect();return [...card.querySelectorAll('*')].filter(visible).filter(node => {
           const box=node.getBoundingClientRect();
           // An SVG viewport clips the source PNG's transparent margins; check its painted bounds.
@@ -163,14 +163,20 @@ test('LAND-004 LP-11 LP-40: responsive page, pricing and signup accessibility at
     // Fixed navigation can paint over an element-only capture while Playwright scrolls it.
     // The unmodified full-page capture above retains navigation and verifies the actual page.
     await page.locator('#features').screenshot({path: resolve(captures, 'features-' + width + '.png'), style: '.site-header,.skip-link{visibility:hidden!important}'});
-    for (const [name, selector] of [['finance','.finance-section'], ['workflow','#how-it-works'], ['faq','#faq'], ['closing','.cta-section'], ['footer','.site-footer']]) await page.locator(selector).screenshot({path:resolve(captures,name+'-'+width+'.png'),style:'.site-header,.skip-link{visibility:hidden!important}'});
+    for (const [name, selector] of [['finance','.finance-section'], ['workflow','#how-it-works'], ['faq','#faq'], ['contact','#contact'], ['closing','.cta-section'], ['footer','.site-footer']]) await page.locator(selector).screenshot({path:resolve(captures,name+'-'+width+'.png'),style:'.site-header,.skip-link{visibility:hidden!important}'});
     await page.locator('#pricing').screenshot({path: resolve(captures, 'pricing-' + width + '.png'), style: '.site-header,.skip-link{visibility:hidden!important}'});
     expect(layout).toEqual({pageOverflow: false, smallControls: [], overflowingCards: []});
     expect(violations).toEqual([]);
     await expect(page.locator('.preview-disclosure')).toHaveCount(0);
     await expect(page.locator('.laptop-mockup')).toBeVisible();
     await expect(page.locator('.phone-mockup')).toBeVisible();
-    if (width === 1440) expect(await page.locator('.laptop-mockup').evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(700);
+    if (width === 1440) {
+      // Laptop sits to the right of the hero copy, and its screen is large and fully inside the viewport.
+      const geometry = await page.evaluate(() => {const copy = document.querySelector('.hero-copy')!.getBoundingClientRect(); const screen = document.querySelector('.laptop-mockup .device-screen')!.getBoundingClientRect(); return {copyRight: copy.right, screenLeft: screen.left, screenRight: screen.right, screenWidth: screen.width};});
+      expect(geometry.screenLeft).toBeGreaterThan(geometry.copyRight);
+      expect(geometry.screenRight).toBeLessThanOrEqual(1440);
+      expect(geometry.screenWidth).toBeGreaterThan(750);
+    }
     if (width === 375) expect(await page.locator('.phone-mockup').evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(180);
     const growth = page.locator('.price-card').filter({hasText: 'Growth'}).getByRole('button', {name: 'Create an account', exact: true});
     await growth.click();
@@ -233,4 +239,25 @@ test('LAND-004 LP-11: mobile navigation, section anchors and Escape close', asyn
   await nav.getByRole('link',{name:'Features',exact:true}).focus();await page.keyboard.press('Escape');
   await expect(nav).toHaveCount(0);await expect(page.getByRole('button',{name:'Open navigation',exact:true})).toBeFocused();
   await page.getByRole('button',{name:'Open navigation',exact:true}).click();await nav.getByRole('link',{name:'Pricing',exact:true}).click();await expect(nav).toHaveCount(0);await expect(page).toHaveURL(/\/#pricing$/);
+});
+
+test('contact form validates and stays a disconnected preview', async ({page}) => {
+  const writes: string[] = [];
+  page.on('request', request => {if (request.method() !== 'GET') writes.push(request.url());});
+  await page.goto('/#contact');
+  const contact = page.locator('#contact');
+  await expect(contact.getByRole('heading', {level: 2})).toHaveText('Questions before you start?');
+  await expect(contact.getByText('Preview only. Use example details; nothing is sent or saved.')).toBeVisible();
+  await contact.getByLabel('Full name').fill('Example Landlord');
+  await contact.getByLabel('Email address').fill('landlord@example.com');
+  await contact.getByLabel('Message').fill('Too short');
+  await contact.getByRole('button', {name: 'Preview message'}).click();
+  await expect(contact.getByLabel('Message')).toBeFocused();
+  await contact.getByLabel('Message').fill('I manage two buildings and would like to know more.');
+  await contact.getByRole('button', {name: 'Preview message'}).click();
+  await expect(contact.getByRole('status')).toContainText('Your message has not been sent or saved.');
+  await expect(contact.getByRole('button', {name: 'Write another message'})).toBeFocused();
+  // The contact section sits directly before the closing call to action.
+  expect(await page.evaluate(() => document.querySelector('#contact')?.nextElementSibling?.classList.contains('cta-section'))).toBe(true);
+  expect(writes).toEqual([]);
 });

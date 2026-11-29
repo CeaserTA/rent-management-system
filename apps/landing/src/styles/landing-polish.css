@@ -1,0 +1,123 @@
+/* Landing polish: legible hero product shot, contact section, footer and shared consistency rules.
+   Loaded last so it overrides earlier layered rules without editing them. */
+
+/* ---------- Shared consistency ---------- */
+:root{--radius-control:10px;--radius-card:16px;--shadow-card:0 1px 2px #0d2b2a0d,0 12px 32px #0d2b2a12}
+/* One content width across every section (was 1440 / 1240 / 1104). */
+.container,.finance-section > .container,.how-section > .container,.pricing-section > .container,.faq-section > .container,.cta-section > .container,.site-footer > .container,.contact-section > .container{width:min(1160px,calc(100% - 64px));max-width:none}
+/* One button shape and one primary colour. */
+.button,.hero-actions > .button.hero-create-compact{border-radius:var(--radius-control)}
+.hero-actions > .button.hero-create-compact:hover,.button.primary:hover{background:var(--green-dark)}
+/* One section-heading scale (features previously ran larger than the rest). */
+.feature-introduction h2,.section-heading h2,.finance-section .finance-copy h2,.contact-copy h2,.cta-panel h2{font-size:clamp(30px,2.9vw,40px);line-height:1.18;letter-spacing:-.035em}
+/* One focus treatment. */
+.footer-group > a:focus-visible,.footer-group > button:focus-visible,.faq-section .faq-item button:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+/* Shared preview notice (dialog and contact form). */
+.preview-notice{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.6;color:#3f5a55;background:var(--soft);border:1px solid var(--line);border-radius:var(--radius-control);padding:10px 12px;margin:0 0 20px}
+.preview-notice svg{flex-shrink:0;margin-top:2px;color:var(--green)}
+
+/* ---------- Hero: copy left, large laptop screen right ----------
+   The dashboard needs a 1100px-wide layout for its sidebar, so legibility comes from screen size:
+   a narrow copy column, a wide device column, and a laptop sized from that column (container
+   units) that may run past the page edge. Only the laptop base is clipped; the screen never is. */
+.hero{padding:0;background:#fff;overflow:hidden}
+.hero-grid{display:grid;width:min(1400px,calc(100% - 64px));grid-template-columns:minmax(340px,430px) minmax(0,1fr);gap:40px;align-items:center;padding:0}
+.hero-copy{max-width:none;margin:0;padding:72px 0;text-align:left}
+.hero h1{font-size:clamp(40px,3.7vw,56px);margin-bottom:22px;text-wrap:balance}
+.hero-copy > p{max-width:420px;margin:0 0 30px;font-size:17px;text-wrap:pretty}
+.hero-actions{justify-content:flex-start}
+.hero-portfolio{display:block;align-self:center;min-width:0;padding:56px 0 64px;container-type:inline-size}
+.hero-device{position:relative;margin:0;padding:0;width:100%;height:calc(94cqw * 41.8 / 61.8 + 14cqw)}
+.laptop-link{display:block;position:absolute;left:0;top:0;font-size:calc(94cqw / 61.8);border-radius:2em}
+/* Screen only: keep the display and its bezel, drop the laptop hinge and base. */
+.product-mockups .laptop-link .device-macbook-pro{width:61.8em;height:41.8em}
+.product-mockups .laptop-link .device-power{display:none}
+.laptop-link:focus-visible{outline:3px solid var(--orange);outline-offset:6px}
+.product-mockups .laptop-link .laptop-mockup{position:relative;left:auto;top:auto;filter:drop-shadow(0 1.6em 2.2em #0d2b2a33)}
+.product-mockups .laptop-mockup .device-screen{display:block;width:60em;height:37.5em;object-fit:cover;object-position:top left;background:#fff}
+/* Phone overlaps the screen's lower-right corner, below the KPI cards. */
+.phone-holder{position:absolute;left:auto;right:-3cqw;bottom:0;width:19cqw;font-size:calc(19cqw / 42.8);z-index:3}
+.product-mockups .phone-holder .phone-mockup{position:relative;left:auto;top:auto;transform:none;filter:drop-shadow(0 1.4em 2em #0d2b2a45)}
+.product-mockups .phone-mockup .device-screen{overflow:hidden;background:var(--soft)}
+.product-mockups .phone-mockup .device-screen img{display:block;width:100%;height:calc(100% - 4.4em);margin-top:4.4em;object-fit:cover;object-position:top}
+
+/* Tablet and below: stack copy above the devices; the laptop then uses the full width. */
+@media(max-width:1100px){
+ .hero-grid{grid-template-columns:1fr;gap:0}
+ .hero-copy{padding:56px 0 8px;max-width:640px}
+ .hero h1{font-size:clamp(38px,6vw,54px)}
+ .hero-portfolio{padding:40px 0 72px}
+ .hero-device{width:100%;height:calc(88cqw * 41.8 / 61.8 + 14cqw)}
+ .laptop-link{font-size:calc(88cqw / 61.8)}
+ .phone-holder{right:0;bottom:0;width:18cqw;font-size:calc(18cqw / 42.8)}
+}
+@media(max-width:767px){
+ .container,.hero-grid,.finance-section > .container,.how-section > .container,.pricing-section > .container,.faq-section > .container,.cta-section > .container,.site-footer > .container,.contact-section > .container{width:calc(100% - 40px)}
+ .hero-copy{padding:40px 0 4px}
+ .hero h1{font-size:clamp(34px,10vw,44px)}
+ .hero-copy > p{font-size:16px}
+ .hero-portfolio{padding:32px 0 48px}
+ /* Laptop on top; a large phone overlaps its lower right so the mobile view stays readable. */
+ .hero-device{width:100%;height:144cqw}
+ .laptop-link{font-size:calc(88cqw / 61.8)}
+ .phone-holder{left:auto;right:0;top:30cqw;bottom:auto;width:56cqw;font-size:calc(56cqw / 42.8)}
+}
+
+/* ---------- Contact ---------- */
+.contact-section{background:#fff;border-top:1px solid var(--line);padding-block:88px}
+.contact-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:64px;align-items:start}
+.contact-copy h2{margin-bottom:16px}
+.contact-copy > p{font-size:16px;line-height:1.8;max-width:440px;margin-bottom:32px}
+.contact-points{list-style:none;margin:0;padding:0;display:grid;gap:16px}
+.contact-points li{display:flex;gap:16px;align-items:flex-start;padding:20px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--soft)}
+.contact-icon{display:flex;flex-shrink:0;align-items:center;justify-content:center;width:40px;height:40px;border-radius:11px;background:#fff;border:1px solid var(--line);color:var(--green)}
+.contact-points h3{font-size:16px;letter-spacing:-.01em;margin:0 0 4px}
+.contact-points p{font-size:15px;line-height:1.65;margin:0}
+.contact-points strong{color:var(--ink)}
+.contact-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:32px;box-shadow:var(--shadow-card)}
+.contact-card label{display:grid;gap:7px;font-size:14px;font-weight:600;color:#365950;margin-bottom:16px}
+.contact-fields{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.contact-card input,.contact-card select,.contact-card textarea{width:100%;min-width:0;min-height:48px;padding:11px 13px;border:1px solid #cbdcd3;border-radius:var(--radius-control);font:inherit;font-size:15px;font-weight:400;color:var(--ink);background:#fff}
+.contact-card textarea{resize:vertical;min-height:132px;line-height:1.6}
+.contact-card select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23496559' stroke-width='1.5' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;padding-right:38px}
+.contact-card input:hover,.contact-card select:hover,.contact-card textarea:hover{border-color:#9db8b0}
+.contact-card input:focus-visible,.contact-card select:focus-visible,.contact-card textarea:focus-visible{outline:3px solid var(--orange);outline-offset:1px;border-color:var(--green)}
+.contact-card .form-error{font-size:13px;color:#a63227;background:#fff0ed;border:1px solid #f2d2cc;padding:10px 12px;border-radius:var(--radius-control);margin:-6px 0 16px}
+.contact-card .button{margin-top:4px}
+.contact-result{text-align:left}
+.contact-result > svg{color:#27754c;margin-bottom:16px}
+.contact-result h3{font-size:22px;margin-bottom:10px}
+.contact-result p{font-size:15px;line-height:1.8;margin-bottom:24px}
+/* CTA follows contact directly; give it the same breathing room as other sections. */
+.contact-section + .cta-section{padding-top:0}
+@media(max-width:900px){.contact-grid{grid-template-columns:1fr;gap:40px}.contact-copy > p{max-width:600px}}
+@media(max-width:767px){
+ .contact-section{padding-block:56px}
+ .contact-card{padding:22px;border-radius:16px}
+ .contact-fields{grid-template-columns:1fr}
+ .contact-card input,.contact-card select,.contact-card textarea{font-size:16px}
+ .contact-points li{padding:16px}
+}
+
+/* ---------- Footer ---------- */
+.site-footer{background:var(--green-dark);color:#dbe8e5;border-top:0;padding:72px 0 28px}
+.site-footer .footer-main{grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:64px;padding-bottom:48px}
+.site-footer .footer-brand{display:inline-flex;height:auto;padding:8px 14px;background:#fff;border-radius:12px}
+.site-footer .footer-brand img{width:160px;height:60px;object-fit:cover}
+.site-footer .footer-brand-column > p{max-width:320px;margin:18px 0 0;font-size:15px;line-height:1.75;color:#bcd2cd}
+.site-footer .footer-group h3{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#fff;margin-bottom:10px}
+.site-footer .footer-group > a,.site-footer .footer-group > button{color:#c4d7d3;font-size:15px;min-height:44px;padding:8px 0;width:max-content;max-width:100%}
+.site-footer .footer-group > a:hover,.site-footer .footer-group > button:hover{color:#fff}
+.site-footer .footer-group > .footer-create{color:var(--orange);font-weight:600}
+.site-footer .footer-group > .footer-create:hover{color:#ffb36f}
+.site-footer .footer-bottom{border-top:1px solid #ffffff1f;padding-top:24px;align-items:center;font-size:13px;color:#a9c2bd}
+.footer-top{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:#dbe8e5;font-weight:600}
+.footer-top:hover{color:#fff}
+@media(max-width:1100px){.site-footer .footer-main{gap:40px}}
+@media(max-width:767px){
+ .site-footer{padding:52px 0 24px}
+ .site-footer .footer-main{grid-template-columns:1fr;gap:36px;padding-bottom:32px}
+ .site-footer .footer-main nav{grid-template-columns:1fr 1fr;gap:28px 20px}
+ .site-footer .footer-account{grid-column:1 / -1}
+ .site-footer .footer-bottom{flex-direction:column;align-items:flex-start;gap:4px}
+}

@@ -2,6 +2,7 @@ import type {Metadata} from 'next';
 import './globals.css';
 import '../styles/device-mockups.css';
 import '../styles/closing-sections.css';
+import '../styles/landing-polish.css';
 
 export const metadata: Metadata = {
   title: 'Rent Management System — A clearer view of your rentals',

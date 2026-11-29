@@ -2,11 +2,12 @@
 
 import Image from 'next/image';
 import {useRef, useState} from 'react';
-import {ArrowDown, ArrowRight, BarChart3, Building2, Check, CheckCircle2, ChevronDown, Info, Menu, ReceiptText, ShieldCheck, Users, Wallet, X} from 'lucide-react';
+import {ArrowDown, ArrowRight, ArrowUp, BarChart3, Building2, Check, CheckCircle2, ChevronDown, Info, Menu, ReceiptText, ShieldCheck, Users, Wallet, X} from 'lucide-react';
 import {pricing, questions, signupPreview, systemCapabilities, type BillingCycle, type PlanId} from '@/lib/site-content';
 import {AccountDialog, type AccountMode} from './account-dialog';
 import {PortfolioPreview} from './portfolio-preview';
 import {FinancePreview} from './finance-preview';
+import {ContactSection} from './contact-section';
 
 const features = [
   {icon: Building2, title: 'Every building. Every unit.', text: 'Record floors, units and parking capacity for each building.'},
@@ -53,10 +54,10 @@ export function LandingPage() {
     <header className="site-header">
       <div className="container header-inner">
         <a href="#home" className="site-brand" aria-label="Rent Management System home"><Image src="/brand/logo.png" width={190} height={75} priority alt="Rent Management System" /></a>
-        <nav className="desktop-nav" aria-label="Main navigation"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a><a href="#faq">FAQs</a></nav>
+        <nav className="desktop-nav" aria-label="Main navigation"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a><a href="#faq">FAQs</a><a href="#contact">Contact</a></nav>
         <div className="header-actions"><button className="button text-button sign-in" onClick={event => signin(event.currentTarget, 'signin')}>Sign in</button><button ref={menuButton} className="menu-toggle" aria-expanded={menu} aria-controls={menu ? 'mobile-navigation' : undefined} aria-label={menu ? 'Close navigation' : 'Open navigation'} onClick={() => setMenu(value => !value)}>{menu ? <X size={23} /> : <Menu size={23} />}</button></div>
       </div>
-      {menu && <nav id="mobile-navigation" className="mobile-nav" aria-label="Mobile navigation" onKeyDown={event => {if (event.key === 'Escape') {setMenu(false);menuButton.current?.focus();}}}>{[['Features','#features'], ['How it works','#how-it-works'], ['Pricing','#pricing'], ['FAQs','#faq']].map(([label, href]) => <a href={href} key={href} onClick={() => setMenu(false)}>{label}</a>)}<button onClick={event => signin(event.currentTarget, 'signin')}>Sign in</button></nav>}
+      {menu && <nav id="mobile-navigation" className="mobile-nav" aria-label="Mobile navigation" onKeyDown={event => {if (event.key === 'Escape') {setMenu(false);menuButton.current?.focus();}}}>{[['Features','#features'], ['How it works','#how-it-works'], ['Pricing','#pricing'], ['FAQs','#faq'], ['Contact','#contact']].map(([label, href]) => <a href={href} key={href} onClick={() => setMenu(false)}>{label}</a>)}<button onClick={event => signin(event.currentTarget, 'signin')}>Sign in</button></nav>}
     </header>
 
     <main id="main-content">
@@ -125,16 +126,25 @@ export function LandingPage() {
 
       <section className="section faq-section" id="faq" aria-labelledby="faq-title"><div className="container faq-grid"><div className="section-heading"><h2 id="faq-title">Good questions.<br />Clear answers.</h2><p>Get to know the workspace before you get started.</p></div><div className="faq-list">{questions.map((item,index) => <article className="faq-item" data-open={openQuestion === index} key={item.question}><h3><button aria-expanded={openQuestion === index} aria-controls={'faq-answer-' + index} onClick={() => setOpenQuestion(value => value === index ? null : index)}>{item.question}<ChevronDown size={20} aria-hidden="true" /></button></h3><div className="faq-answer" id={'faq-answer-' + index} data-open={openQuestion === index} aria-hidden={openQuestion !== index}><div className="faq-answer-inner"><p>{item.answer}</p></div></div></article>)}</div></div></section>
 
+      <ContactSection />
+
       <section className="cta-section" aria-labelledby="cta-title"><div className="container"><div className="cta-panel"><div><h2 id="cta-title">Give your rentals<br />a place to come together.</h2><p>One workspace for the portfolio you’ve worked to build.</p><p className="cta-proof">Buildings, leases and cash receipts, connected.</p></div><div className="closing-signup"><button className="button accent large" onClick={event => signup(event.currentTarget)}>{signupPreview.label}</button></div></div></div></section>
     </main>
 
-    <footer className="site-footer"><div className="container footer-main"><div className="footer-brand-column"><a className="site-brand footer-brand" href="#home" aria-label="Rent Management System home"><Image src="/brand/logo.png" width={190} height={75} alt="Rent Management System" /></a><p>A clearer view of your rentals.</p></div>
-      <nav aria-label="Footer navigation">
-        <div className="footer-group"><h3>Product</h3><a href="#features">Features</a><a href="#pricing">Pricing</a></div>
-        <div className="footer-group"><h3>Support</h3><a href="#faq">Help & FAQs</a></div>
-        <div className="footer-group footer-account"><h3>Account</h3><button onClick={event => signin(event.currentTarget, 'signin')}>Sign in</button><button className="footer-create" onClick={event => signup(event.currentTarget)}>{signupPreview.label}</button><button onClick={event => signin(event.currentTarget, 'admin')}>Platform admin</button></div>
-      </nav>
-    </div><div className="container footer-bottom"><span>© {new Date().getFullYear()} Rent Management System</span><span>Built for independent landlords.</span></div></footer>
+    <footer className="site-footer">
+      <div className="container footer-main">
+        <div className="footer-brand-column">
+          <a className="site-brand footer-brand" href="#home" aria-label="Rent Management System home"><Image src="/brand/logo.png" width={190} height={75} alt="Rent Management System" /></a>
+          <p>Buildings, tenants, leases and rent records for independent landlords, kept in one connected workspace.</p>
+        </div>
+        <nav aria-label="Footer navigation">
+          <div className="footer-group"><h3>Product</h3><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a></div>
+          <div className="footer-group"><h3>Support</h3><a href="#faq">Help & FAQs</a><a href="#contact">Contact us</a></div>
+          <div className="footer-group footer-account"><h3>Account</h3><button onClick={event => signin(event.currentTarget, 'signin')}>Sign in</button><button className="footer-create" onClick={event => signup(event.currentTarget)}>{signupPreview.label}</button><button onClick={event => signin(event.currentTarget, 'admin')}>Platform admin</button></div>
+        </nav>
+      </div>
+      <div className="container footer-bottom"><span>© {new Date().getFullYear()} Rent Management System. Built for independent landlords.</span><a className="footer-top" href="#home">Back to top<ArrowUp size={15} aria-hidden="true" /></a></div>
+    </footer>
     {accountMode && <AccountDialog key={accountMode + plan + cycle} mode={accountMode} plan={plan} cycle={cycle} onClose={() => setAccountMode(null)} onReturnFocus={returnFocus} />}
   </>;
 }
