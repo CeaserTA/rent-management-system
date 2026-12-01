@@ -1,0 +1,95 @@
+{
+  "phase": 8,
+  "phase_name": "SMS notifications and reliable automation",
+  "validated_on": "2026-11-22",
+  "review_gate": "G8_LOCAL_SOFTWARE_REVIEW_OPERATIONS_DEFERRED",
+  "environment": {
+    "node_version": "v24.14.0",
+    "os": "Windows",
+    "database": "PostgreSQL 18 on 127.0.0.1:55437/rental_dev",
+    "docker_installed": false,
+    "live_sms_keys_provided": false
+  },
+  "phases_summary": {
+    "total_phases": 11,
+    "phases_delivered_locally": 9,
+    "phases_remaining": 2,
+    "completed_phase_numbers": [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    "remaining_phase_numbers": [9, 10]
+  },
+  "platform_admin_provisioned": {
+    "email": "admin@rental.local",
+    "role": "platform_operator",
+    "grants": ["accounts.provision"]
+  },
+  "work_packages": {
+    "LP-34": { "title": "SMS account credentials/sender and adapter", "status": "passed_locally" },
+    "LP-35": { "title": "Reminder schedules, delivery attempts, retries, dynamic balance recheck, payment receipt notices", "status": "passed_locally" }
+  },
+  "test_suites": {
+    "notifications_api": { "file": "apps/api/tests/notifications.cjs", "passed": 11, "failed": 0 },
+    "payments_api": { "file": "apps/api/tests/payments.cjs", "passed": 10, "failed": 0 },
+    "billing_calculator_unit": { "file": "apps/api/tests/billing-calculator.cjs", "passed": 13, "failed": 0 },
+    "billing_api": { "file": "apps/api/tests/billing.cjs", "passed": 32, "failed": 0 },
+    "leases_api": { "file": "apps/api/tests/leases.cjs", "passed": 30, "failed": 0 },
+    "tenants_api": { "file": "apps/api/tests/tenants.cjs", "passed": 27, "failed": 0 },
+    "properties_api": { "file": "apps/api/tests/properties.cjs", "passed": 21, "failed": 0 },
+    "accounts_api": { "file": "apps/api/tests/accounts.cjs", "passed": 18, "failed": 0 },
+    "foundation_api": { "file": "apps/api/tests/integration.cjs", "passed": 24, "failed": 0 }
+  },
+  "total_backend_tests_passed": 186,
+  "scenarios_verified": [
+    {
+      "name": "Pluggable & Extensible SMS Provider Abstraction (LP-34)",
+      "scenario": "SMS adapters implement decoupled SmsProvider interface registered via SmsProviderRegistry. Custom providers (e.g., Africa's Talking, Twilio, AWS SNS) can be dynamically registered and configured without modifying notification scheduling, dynamic balance recheck, receipt generation, or deduplication logic.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Provider-Independent SMS Driver Architecture (LP-34)",
+      "scenario": "SMS adapters implement generic SmsProvider interface without Twilio or Africa's Talking SDKs. Mock driver enforces account test allowlist; non-allowlisted numbers fail cleanly with NOT_IN_TEST_ALLOWLIST.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Dynamic Balance Recheck (LP-35, NOT-012, FRS 6.14)",
+      "scenario": "Payment reminder rechecks invoice_balance_projection before dispatch; if invoice balance was paid in full prior to sending, reminder is suppressed with 'already_paid_or_settled'.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Deduplication via Unique Schedule Key (LP-35, NOT-012)",
+      "scenario": "Evaluating payment reminders twice on the same date produces 0 duplicate notifications due to UNIQUE(account_id, schedule_key).",
+      "result": "PASSED"
+    },
+    {
+      "name": "Automatic Payment Receipt Notification (LP-35, NOT-009)",
+      "scenario": "Recording cash payment automatically queues and sends payment_receipt SMS with amount and receipt number.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Failed Notification Retry (LP-35, NOT-011, NOT-013)",
+      "scenario": "Failed notification preserves initial attempt failure details; landlord or staff can retry; attempts increment to 2 and transition status to sent.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Provider Delivery Callback Webhook (LP-34, LP-35, NOT-011)",
+      "scenario": "Provider delivery callback webhook matches provider_reference, updates attempt and notification status to 'delivered'.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Tenant Portal Isolation (LP-35, NOT-011, NOT-015, ACC-002, AUTH-007)",
+      "scenario": "Tenant portal reads only notices bound to tenant profile; foreign landlord access to account notices is denied (404/403).",
+      "result": "PASSED"
+    }
+  ],
+  "backup_and_recovery_verification": {
+    "script": "apps/api/scripts/backup-verify.cjs",
+    "status": "PASSED",
+    "tables_verified_count": 56,
+    "clean_files_verified": 81,
+    "encrypted_identity_rows_verified": 73
+  },
+  "compilation_checks": {
+    "api_typecheck": "PASSED",
+    "api_build": "PASSED",
+    "web_build": "PASSED"
+  }
+}

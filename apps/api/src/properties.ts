@@ -21,7 +21,7 @@ type ArrangementInput = z.infer<typeof arrangementInput>;
 type ReservationInput = z.infer<typeof reservationInput>;
 type Filter = z.infer<typeof propertyFilter>;
 const propertyColumns =
-  'p.id,p.name,p.property_type AS "propertyType",p.address_line1 AS "addressLine1",p.city,p.district,p.country_code AS "countryCode",p.currency,p.timezone,p.state,p.version';
+  'p.id,p.name,p.property_type AS "propertyType",p.address_line1 AS "addressLine1",p.city,p.district,p.country_code AS "countryCode",p.currency,p.timezone,p.total_floors AS "totalFloors",p.total_parking_slots AS "totalParkingSlots",p.state,p.version';
 const unitColumns =
   'u.id,u.property_id AS "propertyId",u.name,u.floor_wing AS "floorWing",u.bedrooms,u.bathrooms::text,u.base_rent::text AS "baseRent",u.default_deposit::text AS "defaultDeposit",u.currency,u.state,u.version';
 const arrangementColumns =
@@ -232,7 +232,7 @@ export class PropertiesService {
             [id, ctx.accountId, input.name],
           );
           await tx.query(
-            'INSERT INTO properties(id,account_id,name,property_type,address_line1,city,district,country_code,currency,timezone) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+            'INSERT INTO properties(id,account_id,name,property_type,address_line1,city,district,country_code,currency,timezone,total_floors,total_parking_slots) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
             [
               id,
               ctx.accountId,
@@ -244,6 +244,8 @@ export class PropertiesService {
               input.countryCode,
               input.currency,
               input.timezone,
+              input.totalFloors ?? null,
+              input.totalParkingSlots ?? null,
             ],
           );
           return {
@@ -282,7 +284,7 @@ export class PropertiesService {
           this.version(row.version, version);
           this.mutable(row);
           await tx.query(
-            'UPDATE properties SET name=$3,property_type=$4,address_line1=$5,city=$6,district=$7,country_code=$8,currency=$9,timezone=$10,version=version+1 WHERE account_id=$1 AND id=$2',
+            'UPDATE properties SET name=$3,property_type=$4,address_line1=$5,city=$6,district=$7,country_code=$8,currency=$9,timezone=$10,total_floors=COALESCE($11,total_floors),total_parking_slots=COALESCE($12,total_parking_slots),version=version+1 WHERE account_id=$1 AND id=$2',
             [
               ctx.accountId,
               id,
@@ -294,6 +296,8 @@ export class PropertiesService {
               input.countryCode,
               input.currency,
               input.timezone,
+              input.totalFloors ?? null,
+              input.totalParkingSlots ?? null,
             ],
           );
           await tx.query(

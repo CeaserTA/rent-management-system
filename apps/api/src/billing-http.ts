@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Post, Param, Query, Req, Inject, HttpCode } from '@nestjs/common';
+import { Body, Controller, Get, Post, Param, Query, Req, Res, Inject, HttpCode } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import type { Context } from './auth.js';
 import type { Services } from './http.js';
 import { parse, uuid, expectedVersion } from './contracts.js';
@@ -12,6 +12,7 @@ import {
   correctionInput,
   correctionDecision,
   invoiceFilter,
+  invoiceExportFilter,
 } from './billing-contracts.js';
 type R = Request & { context: Context; requestId: string };
 const id = (v: string) => uuid(v).toLowerCase();
@@ -27,8 +28,38 @@ export class BillingController {
   @Get('invoices/capabilities') capabilities(@Req() r: R) {
     return this.svc.billing.capabilities(r.context);
   }
+  @Get('invoices/export') async exportRegister(
+    @Req() r: R,
+    @Res() res: Response,
+    @Query() q: unknown,
+  ) {
+    const out = await this.svc.billing.exportRegister(
+      r.context,
+      parse(invoiceExportFilter, q),
+      r.requestId,
+    );
+    res.setHeader('Content-Type', out.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Export-Id', out.exportId);
+    res.setHeader('X-Export-SHA256', out.sha256);
+    res.status(200).send(out.buffer);
+  }
   @Get('invoices') list(@Req() r: R, @Query() q: unknown) {
     return this.svc.billing.list(r.context, parse(invoiceFilter, q));
+  }
+  @Get('invoices/:invoiceId/pdf') async pdf(
+    @Req() r: R,
+    @Res() res: Response,
+    @Param('invoiceId') i: string,
+  ) {
+    const out = await this.svc.billing.exportInvoicePdf(r.context, id(i), r.requestId);
+    res.setHeader('Content-Type', out.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Export-Id', out.exportId);
+    res.setHeader('X-Export-SHA256', out.sha256);
+    res.status(200).send(out.buffer);
   }
   @Get('invoices/:invoiceId') detail(@Req() r: R, @Param('invoiceId') i: string) {
     return this.svc.billing.detail(r.context, id(i));

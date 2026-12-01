@@ -1,0 +1,388 @@
+{
+  "recorded_on": "2026-11-30",
+  "source_requirements": [
+    "LAND-001",
+    "LAND-004"
+  ],
+  "work_packages": [
+    "LP-11",
+    "LP-40"
+  ],
+  "typecheck_passed": true,
+  "browser_tests_passed": 8,
+  "layout": [
+    {
+      "width": 1440,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 400,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 768,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 306.03125,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 375,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "48px",
+        "paddingBottom": "48px",
+        "headerGap": "32px",
+        "bodyGap": "32px",
+        "headerColumns": 1,
+        "bodyColumns": 1,
+        "headerBottomDifference": 75.59375,
+        "leftDifference": 0,
+        "imageHeight": 280,
+        "bodyTopDifference": 312,
+        "imageBeforeTopics": true
+      },
+      "violations": []
+    }
+  ],
+  "themes": [
+    {
+      "colorScheme": "light",
+      "width": 1440,
+      "geometry": {
+        "cardHeights": [
+          382.703125,
+          382.703125,
+          382.703125
+        ],
+        "previewWidth": 613.609375,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 587.609375,
+        "cashContentWidth": 588,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "light",
+      "width": 768,
+      "geometry": {
+        "cardHeights": [
+          476.09375,
+          476.09375,
+          476.09375
+        ],
+        "previewWidth": 620,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 594,
+        "cashContentWidth": 594,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "light",
+      "width": 375,
+      "geometry": {
+        "cardHeights": [
+          309.046875,
+          309.046875,
+          377.875
+        ],
+        "previewWidth": 335,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 309,
+        "cashContentWidth": 640,
+        "connector": "none",
+        "footerColumns": 1,
+        "faqColumns": 1,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "0px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 1440,
+      "geometry": {
+        "cardHeights": [
+          382.703125,
+          382.703125,
+          382.703125
+        ],
+        "previewWidth": 613.609375,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 587.609375,
+        "cashContentWidth": 588,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 768,
+      "geometry": {
+        "cardHeights": [
+          476.09375,
+          476.09375,
+          476.09375
+        ],
+        "previewWidth": 620,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 594,
+        "cashContentWidth": 594,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 375,
+      "geometry": {
+        "cardHeights": [
+          309.046875,
+          309.046875,
+          377.875
+        ],
+        "previewWidth": 335,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 309,
+        "cashContentWidth": 640,
+        "connector": "none",
+        "footerColumns": 1,
+        "faqColumns": 1,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "0px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    }
+  ],
+  "card_heights": [
+    {
+      "width": 1440,
+      "before": [
+        418.703125,
+        418.703125,
+        418.703125
+      ],
+      "after": [
+        382.703125,
+        382.703125,
+        382.703125
+      ]
+    },
+    {
+      "width": 768,
+      "before": [
+        508.09375,
+        508.09375,
+        508.09375
+      ],
+      "after": [
+        476.09375,
+        476.09375,
+        476.09375
+      ]
+    },
+    {
+      "width": 375,
+      "before": [
+        341.046875,
+        341.046875,
+        413.875
+      ],
+      "after": [
+        309.046875,
+        309.046875,
+        377.875
+      ]
+    }
+  ],
+  "expand_icons_removed": true,
+  "full_size_links_preserved": true,
+  "backend_changed": false,
+  "new_dependencies": false,
+  "original_phase_count": 11,
+  "additional_original_phases_completed": 0
+}

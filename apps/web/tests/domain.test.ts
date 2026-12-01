@@ -23,6 +23,21 @@ import {
   formatTenantStatus,
   resolveVerifierName,
 } from '../src/lib/tenant-display';
+import {
+  amountsDiffer,
+  badgeToneFor,
+  deriveInvoiceStatus,
+  formatBillingPeriodRange,
+  formatDateRange,
+  formatEnumLabel,
+  formatInvoiceDate,
+  formatInvoiceDateTime,
+  formatInvoiceEventName,
+  formatInvoiceMoney,
+  formatLeaseSourceKind,
+  formatPercent,
+  formatProrationSummary,
+} from '../src/lib/display';
 import { seed } from '../src/lib/seed';
 import type { Lease, Payment, Session } from '../src/lib/types';
 const landlord: Session = { accountId: 'ac-1', role: 'Landlord' };
@@ -147,11 +162,11 @@ test('LEASE-005 LP-21: open-ended schedule stays bounded by requested count', ()
   assert.equal(schedule(l, 12).length, 12);
   assert.equal(leaseError({ ...seed(), leases: [] }, l), '');
 });
-test('PROP-011 LEASE-004 LP-22: overlap rejected and identity gates activation', () => {
+test('PROP-011 LEASE-004 LP-22: CR-004 overlap rejected while identity verification is no longer required', () => {
   const s = seed(),
     l = { ...s.leases[0], id: 'new' };
   assert.match(leaseError(s, l), /overlapping/);
-  assert.match(leaseError(s, { ...l, unitId: 'u-2', tenantId: 't-4' }), /Verify/);
+  assert.equal(leaseError(s, { ...l, unitId: 'u-2', tenantId: 't-4' }), '');
 });
 test('LEASE-016 LP-23: active original terms immutable; amendment affects future schedule', () => {
   const s = seed(),
@@ -505,4 +520,102 @@ test('TEN-001 LP-18: tenant display helpers format language names, dates, status
     resolveVerifierName('u-2', { verifiedBy: 'u-1', verifiedByName: 'Sarah Nakato' }),
     'u-2',
   );
+});
+
+test('BILL-010 BILL-011 LP-27: invoice display helpers format currency, dates, status badges, events and proration without altering values', () => {
+  assert.equal(formatInvoiceMoney('1000000.0000', 'UGX'), 'UGX 1,000,000');
+  assert.equal(formatInvoiceMoney('0.0000', 'UGX'), 'UGX 0');
+  assert.equal(formatInvoiceMoney('-1000.0000', 'UGX'), '-UGX 1,000');
+  assert.equal(formatInvoiceMoney('1234.5000', 'UGX'), 'UGX 1,234.5');
+  assert.equal(formatInvoiceMoney('0.0100', 'USD'), 'USD 0.01');
+  assert.equal(formatInvoiceMoney('1500.0000', 'USD'), 'USD 1,500.00');
+
+  assert.equal(formatInvoiceDate('2026-11-28'), '28 Nov 2026');
+  assert.equal(formatBillingPeriodRange('2026-11-28', '2026-12-28'), '28 Nov to 28 Dec 2026');
+  assert.equal(
+    formatBillingPeriodRange('2026-12-28', '2027-01-28'),
+    '28 Dec 2026 to 28 Jan 2027',
+  );
+  const ts = new Date(2026, 10, 28, 11, 55, 0).toISOString();
+  assert.equal(formatInvoiceDateTime(ts), '28 Nov 2026, 11:55');
+
+  assert.deepEqual(
+    deriveInvoiceStatus({
+      documentState: 'issued',
+      paymentState: 'paid',
+      delinquency: 'none',
+    }),
+    { primaryLabel: 'Paid', primaryTone: 'green', documentLabel: 'Issued', documentTone: 'neutral' },
+  );
+  assert.deepEqual(
+    deriveInvoiceStatus({
+      documentState: 'issued',
+      paymentState: 'part_paid',
+      delinquency: 'overdue',
+    }),
+    {
+      primaryLabel: 'Partly paid · Overdue',
+      primaryTone: 'red',
+      documentLabel: 'Issued',
+      documentTone: 'neutral',
+    },
+  );
+  assert.deepEqual(
+    deriveInvoiceStatus({
+      documentState: 'issued',
+      paymentState: 'unpaid',
+      delinquency: 'within_grace',
+    }),
+    {
+      primaryLabel: 'In grace period',
+      primaryTone: 'amber',
+      documentLabel: 'Issued',
+      documentTone: 'neutral',
+    },
+  );
+  assert.deepEqual(
+    deriveInvoiceStatus({
+      documentState: 'waived',
+      paymentState: 'settled',
+      delinquency: 'none',
+    }),
+    {
+      primaryLabel: 'Waived',
+      primaryTone: 'neutral',
+      documentLabel: 'Waived',
+      documentTone: 'neutral',
+    },
+  );
+  assert.deepEqual(
+    deriveInvoiceStatus({
+      documentState: 'void',
+      paymentState: 'settled',
+      delinquency: 'none',
+    }),
+    { primaryLabel: 'Void', primaryTone: 'neutral', documentLabel: 'Void', documentTone: 'neutral' },
+  );
+
+  assert.equal(formatInvoiceEventName('issued'), 'Issued');
+  assert.equal(formatInvoiceEventName('charge_added'), 'Additional charge added');
+  assert.equal(formatInvoiceEventName('late_fee_assessed'), 'Late fee assessed');
+  assert.equal(formatProrationSummary('none', 30, 30), 'None (full 30 of 30 days)');
+  assert.equal(
+    formatProrationSummary('actual_days', 14, 30),
+    'Prorated by actual days (14 of 30 days)',
+  );
+  assert.equal(amountsDiffer('500000.0000', '500000'), false);
+  assert.equal(amountsDiffer('500000.0000', '499000.0000'), true);
+  assert.equal(formatPercent('100.000000'), '100%');
+  assert.equal(formatPercent('60.000000%'), '60%');
+  assert.equal(formatPercent('33.333333'), '33.333333%');
+  assert.equal(formatEnumLabel('quarantine'), 'Quarantined');
+  assert.equal(formatEnumLabel('cash'), 'Cash');
+  assert.equal(formatEnumLabel('pending_approval'), 'Pending approval');
+  assert.equal(formatLeaseSourceKind('draft', true), 'Initial committed terms');
+  assert.equal(formatLeaseSourceKind('draft', false), 'Draft terms');
+  assert.equal(formatDateRange('2026-11-28', null), '28 Nov 2026 · Open-ended');
+  assert.equal(badgeToneFor('Verified'), 'green');
+  assert.equal(badgeToneFor('Quarantined'), 'amber');
+  assert.equal(badgeToneFor('Cancelled'), 'red');
+  assert.equal(badgeToneFor('Idle'), 'neutral');
 });

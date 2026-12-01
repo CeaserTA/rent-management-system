@@ -1,0 +1,8 @@
+change_requirement_id,source_requirement_id,work_package_id,implementation,validation
+SUP-003,New CR-006 user instruction,LP-13,apps/web/src/components/support.tsx,support.spec.ts admin response/retry/persistence
+SUP-003,New CR-006 user instruction,LP-11,apps/web/src/components/support.tsx,support.spec.ts landlord history and replies after refresh
+SUP-003,AUTH-004,LP-13,apps/api/src/accounts.ts,accounts.cjs admin-only reply and landlord-only history cases
+SUP-003,AUTH-007,LP-13,apps/api/prisma/migrations/0022_support_reply_authority_lock/migration.sql,accounts.cjs revoked session and database sender authority cases
+SUP-003,ACC-002,LP-11,apps/api/prisma/migrations/0021_support_replies/migration.sql,accounts.cjs foreign parent/account and forced RLS cases
+SUP-003,ACC-005,LP-11,apps/api/src/accounts.ts,accounts.cjs 105-reply and history cursor traversal
+SUP-003,AUD-004,LP-40,apps/api/src/accounts.ts,accounts.cjs immutable replies and content-free audit/idempotency records

@@ -1,0 +1,52 @@
+{
+  "recorded_on": "2026-11-23",
+  "scope": "User-reported legacy-interface flash on authenticated page refresh",
+  "requirements": [
+    "AUTH-002",
+    "AUTH-007",
+    "ACC-006",
+    "ACC-010"
+  ],
+  "work_packages": [
+    "LP-08",
+    "LP-11",
+    "LP-40"
+  ],
+  "reproduction_before_fix": {
+    "result": "bug reproduced; expected regression failure",
+    "failed": 1,
+    "evidence": ".cache/refresh-before-results.json"
+  },
+  "browser_validation": {
+    "passed": 7,
+    "failed": 0,
+    "new_refresh_cases": 4,
+    "existing_foundation_cases": 3,
+    "evidence": ".cache/refresh-browser-results.json",
+    "command": "node ../../node_modules/@playwright/test/cli.js test --config ../../.cache/refresh.config.ts refresh.spec.ts foundation.spec.ts",
+    "working_directory": "apps/web"
+  },
+  "web_typecheck": "passed",
+  "web_build": {
+    "result": "passed",
+    "evidence": ".cache/refresh-build.log",
+    "output_directory": "apps/web/.next-refresh-build"
+  },
+  "runtime": {
+    "web_url": "http://127.0.0.1:3002",
+    "api_url": "http://127.0.0.1:4001"
+  },
+  "backend_changed": false,
+  "external_deployment_performed": false,
+  "original_phase_gates_changed": false,
+  "source_hashes": [
+    {
+      "path": "apps/web/src/components/connected.tsx",
+      "sha256": "85e1b40d1bc05c07dffe458723492e9c3cc8ee22ea075980a1f989ef399e4fc9"
+    },
+    {
+      "path": "apps/web/e2e-foundation/refresh.spec.ts",
+      "sha256": "5c3147dc1979170d62ede32d7ac49a22a1f21224e5cf400da6c657b37939ed66"
+    }
+  ]
+}

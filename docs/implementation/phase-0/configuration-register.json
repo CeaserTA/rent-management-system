@@ -1,0 +1,231 @@
+[
+  {
+    "id": "CFG-L01",
+    "required_before_phase": 1,
+    "input": "Runtime/dependency manifest and local/staging service strategy",
+    "responsible_role": "TL / DO",
+    "value": null,
+    "state": "operational_input_due_at_affected_phase_not_unresolved_policy",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L02",
+    "required_before_phase": 2,
+    "input": "Controlled provisioning route, operator and principal binding (R-01)",
+    "responsible_role": "PO / TL",
+    "value": {
+      "account_creation": "platform_administrator",
+      "staff_invitation": "landlord",
+      "public_self_signup": false
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L03",
+    "required_before_phase": 2,
+    "input": "Accountant/assistant grants and invitation process",
+    "responsible_role": "Landlord / PO",
+    "value": {
+      "staff_roles": [
+        "accountant",
+        "assistant"
+      ],
+      "invite_required": true,
+      "property_scope_required": true
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L04",
+    "required_before_phase": 3,
+    "input": "Property currency/timezone/locale and sole/joint parties",
+    "responsible_role": "Landlord",
+    "value": null,
+    "state": "operational_input_due_at_affected_phase_not_unresolved_policy",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L05",
+    "required_before_phase": 7,
+    "input": "Solo landlord and staff controlled-correction authority (R-02)",
+    "responsible_role": "PO / landlord",
+    "value": {
+      "landlord_own_confirmation": true,
+      "confirmation_required": true,
+      "reason_required": true,
+      "audit_required": true,
+      "staff_self_approval": false,
+      "staff_request_approver": "landlord"
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L06",
+    "required_before_phase": 9,
+    "input": "Expense authorization and staff spending limits (R-04)",
+    "responsible_role": "PO / landlord",
+    "value": {
+      "landlord_expense": "authorized_on_explicit_save_confirmation",
+      "staff_expense": "landlord_approval_required",
+      "delegation_enabled_by_default": false
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L07",
+    "required_before_phase": 5,
+    "input": "Lease cycle, due/grace/proration and one-time late fee values",
+    "responsible_role": "Landlord",
+    "value": {
+      "weekly_due_offset": 0,
+      "long_cycle_due_month": "period_start_month",
+      "short_month": "last_day",
+      "line_order": [
+        "rent",
+        "additional_charge",
+        "late_fee"
+      ],
+      "proration": "actual_days_only_when_explicitly_selected",
+      "actual_lease_amount_due_day_grace_fee_values": "supplied_per_lease"
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L08",
+    "required_before_phase": 9,
+    "input": "Report recognition, cut-off and historical share examples (R-06)",
+    "responsible_role": "Landlord / accountant if appointed",
+    "value": {
+      "rent_ownership_date": "later_of_receipt_and_allocation_property_local_date",
+      "expense_ownership_date": "expense_effective_date",
+      "issued_reports": "immutable_linked_correction"
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L09",
+    "required_before_phase": 8,
+    "input": "SMS provider/sender/test recipients and platform/account config binding",
+    "responsible_role": "PO / DO",
+    "value": null,
+    "state": "operational_input_due_at_affected_phase_not_unresolved_policy",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L10",
+    "required_before_phase": 4,
+    "input": "Identity collection/security policy and key secret references",
+    "responsible_role": "Landlord / DO",
+    "value": null,
+    "state": "operational_input_due_at_affected_phase_not_unresolved_policy",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L11",
+    "required_before_phase": 10,
+    "input": "Actual multi-account volume, load/recovery/retention targets",
+    "responsible_role": "PO / DO",
+    "value": null,
+    "state": "operational_input_due_at_affected_phase_not_unresolved_policy",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L12",
+    "required_before_phase": 10,
+    "input": "Actual legacy data or approved fresh opening state per account",
+    "responsible_role": "Landlord",
+    "value": null,
+    "state": "operational_input_due_at_affected_phase_not_unresolved_policy",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L13",
+    "required_before_phase": 2,
+    "input": "Joint-owner login grants/cross-account collaboration scope (R-03)",
+    "responsible_role": "PO / landlord",
+    "value": {
+      "coowner_default": "ownership_record_only",
+      "login": "explicit_invitation_and_property_permissions",
+      "automatic_cross_account_sharing": false,
+      "payouts": false
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L14",
+    "required_before_phase": 1,
+    "input": "Optional recovery/MFA include/defer",
+    "responsible_role": "PO",
+    "value": {
+      "password_reset": true,
+      "optional_MFA": false
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L15",
+    "required_before_phase": 4,
+    "input": "Optional screening fields and legitimate need",
+    "responsible_role": "PO / landlord",
+    "value": {
+      "extended_tenant_profile_screening_fields": false,
+      "required_identity_verification": true
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L16",
+    "required_before_phase": 8,
+    "input": "Optional email/expiry messages",
+    "responsible_role": "PO",
+    "value": {
+      "optional_email": false,
+      "lease_expiry_SMS": false,
+      "rent_SMS_and_receipts": true,
+      "lease_expiry_visibility": true
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L17",
+    "required_before_phase": 9,
+    "input": "Optional export formats/templates",
+    "responsible_role": "PO",
+    "value": {
+      "export_formats": [
+        "pdf",
+        "csv"
+      ]
+    },
+    "state": "final_policy_runtime_values_at_affected_gate",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L18",
+    "required_before_phase": 3,
+    "input": "Reservation expiry and availability hold procedure",
+    "responsible_role": "Landlord",
+    "value": null,
+    "state": "operational_input_due_at_affected_phase_not_unresolved_policy",
+    "no_invented_credentials": true
+  },
+  {
+    "id": "CFG-L19",
+    "required_before_phase": 5,
+    "input": "Move-out checklist and residual debt outcome authority",
+    "responsible_role": "Landlord",
+    "value": null,
+    "state": "operational_input_due_at_affected_phase_not_unresolved_policy",
+    "no_invented_credentials": true
+  }
+]

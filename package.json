@@ -4,9 +4,14 @@
   "private": true,
   "workspaces": [
     "apps/web",
-    "apps/api"
+    "apps/api",
+    "apps/landing"
   ],
   "scripts": {
+    "landing:dev": "npm run dev --workspace @rental/landing",
+    "landing:build": "npm run build --workspace @rental/landing",
+    "landing:typecheck": "npm run typecheck --workspace @rental/landing",
+    "landing:test": "npm run test:e2e --workspace @rental/landing --",
     "dev": "npm run dev --workspace @rental/web",
     "build": "npm run build --workspace @rental/web",
     "start": "npm run start --workspace @rental/web",

@@ -1,0 +1,16 @@
+requirement_id,category,work_package,description,implementation_module,test_suite,status
+NOT-001,Configuration,LP-34,SMS configuration per landlord account,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-002,Configuration,LP-34,Sender ID customization support,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-003,Configuration,LP-34,Provider-independent SMS adapter,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-004,Configuration,LP-34,Test allowlist recipient phone filtering,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-005,Automation,LP-35,Upcoming rent reminder generation,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-006,Automation,LP-35,Due date rent reminder generation,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-007,Automation,LP-35,Grace period expiry reminder generation,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-008,Automation,LP-35,Overdue rent notice generation,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-009,Automation,LP-35,Automatic cash payment receipt notice,apps/api/src/payments.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-010,Automation,LP-35,Manual notification dispatch by landlord/staff,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-011,Reliability,LP-35,Notification attempt history and delivery tracking,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-012,Reliability,LP-35,Dynamic balance recheck and deduplication,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-013,Reliability,LP-35,Idempotent and authorized notification retry,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-014,Integration,LP-34,Generic HTTP SMS webhook driver,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED
+NOT-015,Security,LP-35,Account and tenant portal notice isolation,apps/api/src/notifications.ts,apps/api/tests/notifications.cjs,PASSED

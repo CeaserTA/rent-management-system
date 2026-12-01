@@ -29,7 +29,7 @@ function version(r: R) {
 const id = (value: string) => uuid(value).toLowerCase();
 const unitQuery = z.object({ asOf: businessDate.optional() }).strict();
 @ApiBearerAuth()
-@ApiTags('Properties, units and ownership')
+@ApiTags('Buildings, units and ownership')
 @Controller('accounts/:accountId/properties')
 export class PropertiesController {
   constructor(@Inject('FOUNDATION') readonly svc: Services) {}

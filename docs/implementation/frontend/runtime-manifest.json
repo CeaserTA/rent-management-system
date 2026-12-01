@@ -1,0 +1,29 @@
+{
+  "node": "24.14.0",
+  "npm": "11.9.0",
+  "direct_dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "1.72.0",
+    "@radix-ui/react-dialog": "1.3.1",
+    "tailwindcss": "4.3.5",
+    "@tailwindcss/postcss": "4.3.5",
+    "postcss": "8.5.23"
+  },
+  "dev_dependencies": {
+    "typescript": "6.0.3",
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@playwright/test": "1.65.0",
+    "@axe-core/playwright": "4.14.0"
+  },
+  "lock_entries": 139,
+  "dependency_source": "Existing local public npm packages copied with their license files; lock metadata includes dependency and optional platform closure. No unrelated application code or private data copied.",
+  "registry_install": "Unavailable in this sandbox: EACCES to registry.npmjs.org.",
+  "registry_audit": "Not executed successfully; no security audit result claimed.",
+  "CI": "Workflow provided; remote CI not executed.",
+  "lockfile_dry_run": "PASS: npm ci --dry-run --offline --ignore-scripts --cache .cache/npm",
+  "formatter": "Prettier 3.10.1, local public tool, source formatting only"
+}

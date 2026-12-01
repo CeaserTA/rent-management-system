@@ -158,9 +158,7 @@ export class TenantsService {
           )
         ).rows[0]
       : null;
-    const ready = (
-      await tx.query('SELECT tenant_identity_ready($1,$2) AS ready', [ctx.accountId, row.id])
-    ).rows[0].ready;
+    const ready = !row.archivedAt && row.state !== 'blacklisted';
     return {
       ...row,
       identity: document,
@@ -195,6 +193,7 @@ export class TenantsService {
       return {
         readTenants: ctx.role !== 'coowner' && ((await this.principal(tx, ctx)) || Boolean(any)),
         createTenant: await this.can(tx, ctx, ['tenants.manage']),
+        captureIdentifiers: await this.can(tx, ctx, ['tenants.identity']),
       };
     }, ctx.accountId);
   }
@@ -231,6 +230,40 @@ export class TenantsService {
       return { ...(await this.summary(tx, ctx, row)), permissions: await this.flags(tx, ctx, id) };
     }, ctx.accountId);
   }
+  private protectedInput(input: Input) {
+    const { nin, tin, ...contacts } = input;
+    return { ...contacts, ...(nin === undefined ? {} : { ninDigest: identityDigest(nin, this.c, 'tenant-nin') }),
+      ...(tin === undefined ? {} : { tinDigest: identityDigest(tin, this.c, 'tenant-tin') }) };
+  }
+  private async saveIdentifiers(tx: PoolClient, ctx: Context, id: string, input: Input) {
+    if (input.nin === undefined && input.tin === undefined) return;
+    await this.allow(tx, ctx, ['tenants.identity'], id);
+    const previous = await this.readIdentifiers(tx, ctx, id);
+    const revision = randomUUID();
+    const aad = 'tenant-identifiers:' + ctx.accountId + ':' + id + ':' + revision;
+    await tx.query('INSERT INTO tenant_identifier_revisions(id,account_id,tenant_id,nin_ciphertext,tin_ciphertext,created_by) VALUES($1,$2,$3,$4,$5,$6)',
+      [revision, ctx.accountId, id, identitySeal(input.nin ?? previous.nin, this.c, aad + ':nin'),
+       identitySeal(input.tin ?? previous.tin, this.c, aad + ':tin'), ctx.userId]);
+  }
+  private async readIdentifiers(tx: PoolClient, ctx: Context, id: string) {
+    const row = (await tx.query('SELECT id,nin_ciphertext,tin_ciphertext FROM tenant_identifier_revisions WHERE account_id=$1 AND tenant_id=$2 ORDER BY sequence DESC LIMIT 1', [ctx.accountId,id])).rows[0];
+    if (row) {
+      const aad = 'tenant-identifiers:' + ctx.accountId + ':' + id + ':' + row.id;
+      return { nin: identityOpen(row.nin_ciphertext, this.c, aad + ':nin'), tin: identityOpen(row.tin_ciphertext, this.c, aad + ':tin') };
+    }
+    const legacy = (await tx.query("SELECT d.id,d.identifier_ciphertext FROM tenants t JOIN tenant_identity_documents d ON d.account_id=t.account_id AND d.tenant_id=t.id AND d.id=t.current_identity_id WHERE t.account_id=$1 AND t.id=$2 AND d.document_type='national_id'", [ctx.accountId,id])).rows[0];
+    return { nin: legacy ? identityOpen(legacy.identifier_ciphertext, this.c, 'identifier:' + ctx.accountId + ':' + id + ':' + legacy.id) : '', tin: '' };
+  }
+  async identifiers(ctx: Context, id: string, requestId: string) {
+    return this.db.tx(async tx => {
+      await this.scope(tx, ctx);
+      await this.allow(tx, ctx, ['tenants.identity'], id);
+      await this.row(tx, ctx, id);
+      const data = await this.readIdentifiers(tx, ctx, id);
+      await tx.query("INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,'tenant.identifiers_revealed','tenant',$3,$4,'{}')", [ctx.accountId,ctx.userId,id,requestId]);
+      return data;
+    }, ctx.accountId);
+  }
   async create(ctx: Context, input: Input, key: string, requestId: string) {
     return this.checked(
       this.commands.run(
@@ -238,7 +271,7 @@ export class TenantsService {
         requestId,
         'tenants.create',
         key,
-        input,
+        this.protectedInput(input),
         async (tx) => {
           await this.scope(tx, ctx, true);
           await this.allow(tx, ctx, ['tenants.manage']);
@@ -261,6 +294,7 @@ export class TenantsService {
               input.language,
             ],
           );
+          await this.saveIdentifiers(tx, ctx, id, input);
           return {
             data: await this.row(tx, ctx, id),
             action: 'tenant.created',
@@ -287,7 +321,7 @@ export class TenantsService {
         requestId,
         'tenants.edit:' + id,
         key,
-        { input, version },
+        { input: this.protectedInput(input), version },
         async (tx) => {
           await this.scope(tx, ctx, true);
           await this.allow(tx, ctx, ['tenants.manage'], id);
@@ -312,6 +346,7 @@ export class TenantsService {
             'UPDATE protected_resources SET display_name=$3,version=version+1 WHERE account_id=$1 AND id=$2',
             [ctx.accountId, id, input.fullName],
           );
+          await this.saveIdentifiers(tx, ctx, id, input);
           return {
             data: await this.row(tx, ctx, id),
             action: 'tenant.updated',
@@ -352,15 +387,6 @@ export class TenantsService {
           const row = await this.row(tx, ctx, id, true);
           this.mutable(row);
           this.version(row.version, version);
-          if (
-            !archive &&
-            ['active', 'notice_given'].includes(state) &&
-            !(await tx.query('SELECT tenant_identity_ready($1,$2) AS ready', [ctx.accountId, id]))
-              .rows[0].ready
-          )
-            throw conflict(
-              'Verify the current identity or record a valid landlord exception before activation.',
-            );
           if (archive)
             await tx.query(
               'UPDATE tenants SET archived_at=now(),version=version+1,updated_at=now() WHERE account_id=$1 AND id=$2',

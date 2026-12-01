@@ -517,7 +517,7 @@ export function seed(): State {
         role: 'Co-owner',
         properties: ['p-1'],
         status: 'Active',
-        permissions: ['Read property reports'],
+        permissions: ['Read building reports'],
       },
     ],
     notices: [

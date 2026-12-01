@@ -1,0 +1,265 @@
+{
+  "recorded_on": "2026-11-26",
+  "authority": "CR-007",
+  "acceptance": "awaiting_user_review",
+  "work_packages": [
+    "LP-11",
+    "LP-13",
+    "LP-40"
+  ],
+  "requirements": [
+    "SUP-004",
+    "SUP-005",
+    "SUP-006",
+    "SUP-007"
+  ],
+  "phase_count": 11,
+  "new_original_phase_gates_completed": 0,
+  "checks": {
+    "web_typecheck": "PASS",
+    "api_build": "PASS",
+    "web_unit": {
+      "passed": 30,
+      "failed": 0
+    },
+    "api_unit": {
+      "passed": 20,
+      "failed": 0
+    },
+    "existing_frontend_browser": {
+      "passed": 17,
+      "failed": 0
+    },
+    "rolled_back_http_database_scenario": {
+      "passed": 1,
+      "failed": 0
+    },
+    "lint": "NOT_CONFIGURED"
+  },
+  "database": {
+    "counts": {
+      "messages": 331,
+      "tickets": 331,
+      "status_events": 0,
+      "deleted_tickets": 0,
+      "synthetic_named_conversations": 4
+    },
+    "applied_migrations_verified": 23,
+    "last_migration": "0023_support_tickets"
+  },
+  "layout": {
+    "results": [
+      {
+        "label": "live-admin",
+        "width": 1366,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 1443,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\live-admin-1366.png"
+      },
+      {
+        "label": "live-admin",
+        "width": 1024,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 1418,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\live-admin-1024.png"
+      },
+      {
+        "label": "live-admin",
+        "width": 390,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 2156,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\live-admin-390.png"
+      },
+      {
+        "label": "live-admin-thread",
+        "width": 1366,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 1012,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\live-admin-thread-1366.png"
+      },
+      {
+        "label": "live-admin-thread",
+        "width": 390,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 1906,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\live-admin-thread-390.png"
+      },
+      {
+        "label": "live-landlord",
+        "width": 1366,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 2449,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\live-landlord-1366.png"
+      },
+      {
+        "label": "live-landlord",
+        "width": 1024,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 2440,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\live-landlord-1024.png"
+      },
+      {
+        "label": "live-landlord",
+        "width": 390,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 2474,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\live-landlord-390.png"
+      },
+      {
+        "label": "demo-admin-table",
+        "width": 1366,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 1399,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\demo-admin-table-1366.png"
+      },
+      {
+        "label": "demo-admin-table",
+        "width": 1024,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 1374,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\demo-admin-table-1024.png"
+      },
+      {
+        "label": "demo-admin-table",
+        "width": 390,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 2093,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\demo-admin-table-390.png"
+      },
+      {
+        "label": "demo-admin-thread",
+        "width": 1366,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 1197,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\demo-admin-thread-1366.png"
+      },
+      {
+        "label": "demo-admin-thread",
+        "width": 1024,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 1853,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\demo-admin-thread-1024.png"
+      },
+      {
+        "label": "demo-admin-thread",
+        "width": 390,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 2155,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\demo-admin-thread-390.png"
+      },
+      {
+        "label": "demo-landlord",
+        "width": 1366,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 2692,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\demo-landlord-1366.png"
+      },
+      {
+        "label": "demo-landlord",
+        "width": 1024,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 2683,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\demo-landlord-1024.png"
+      },
+      {
+        "label": "demo-landlord",
+        "width": 390,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "smallControls": [],
+        "tallRows": [],
+        "pageHeight": 2761,
+        "a11y": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-tickets\\screenshots\\demo-landlord-390.png"
+      }
+    ],
+    "checks": [
+      "Admin PASS: 65 browser-only tickets; 25/25/15 pagination; instant status filters and status sorting; all search fields; no-results/clear; 3-dot Reply/Solved/Delete; reply retry; auto In progress; status change; delete confirmation/cancel/retry; plain-text safety.",
+      "Landlord PASS: subject + message required; trimmed payload; failure retains both fields; success shows ticket number and clears fields; history/status/reply counts; 10/page; View replies/Close/Refresh; escaped text."
+    ]
+  },
+  "workflow": {
+    "results": [],
+    "checks": [
+      "Admin PASS: 65 browser-only tickets; 25/25/15 pagination; instant status filters and status sorting; all search fields; no-results/clear; 3-dot Reply/Solved/Delete; reply retry; auto In progress; status change; delete confirmation/cancel/retry; plain-text safety.",
+      "Landlord PASS: subject + message required; trimmed payload; failure retains both fields; success shows ticket number and clears fields; history/status/reply counts; 10/page; View replies/Close/Refresh; escaped text."
+    ]
+  },
+  "hashes": {
+    "apps/api/prisma/migrations/0023_support_tickets/migration.sql": "8f719559a7fad89f83a95a6212fdd9c173f6ceb139b31de1ec5c7ff595a21e30",
+    "apps/api/src/accounts.ts": "25733ced1efe62312efcf3783442bceea521c4f380210e5806bdeffb68e161cc",
+    "apps/api/src/http.ts": "1f3b886e0f7035ceb08a2e89cdd5bad0a7e7223d52494de52d14147185c64305",
+    "apps/api/src/support-contracts.ts": "0b5161deef1b457de02ee5a8f256a9582dba5bd53b818d41e46659a8384897c9",
+    "apps/api/tests/support-tickets.cjs": "c7d0de7e2ce663713a2fd9dbb7b44b2482fd2d526d771ab4953c3a96ccdda340",
+    "apps/web/src/components/support.tsx": "2377700d40b71af75f23553ac5b789d0254f20c24c0bb1eb674f1044342e9936",
+    "apps/web/src/components/ui.tsx": "3422fa2cc73f31d20c00413cc079fe924cc174b4ec5d3b86f14b3d2d09239c87",
+    "apps/web/src/lib/support-client.ts": "c990caa7f0058b1595e85a5d9e4a4f8e44f17ab01478414f8b7c2dbc97ad160a",
+    "apps/web/src/app/globals.css": "570caa888ec8f3cf014d23777b2241c1196d6c389240bb4198ab71fe99dbe073",
+    "scripts/ui/layout-audit.mjs": "70482338026cd513ab83921a5e32069ba3361dff579ba1a6a87b9c671dea8d44",
+    "scripts/ui/support-ticket-audit.mjs": "d54016c055382f875675cbe1db27e65ccf8010712086fd1e95f3f65913ced381"
+  }
+}

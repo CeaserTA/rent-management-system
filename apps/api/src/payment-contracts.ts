@@ -145,3 +145,16 @@ export const paymentFilter = z
   })
   .strict()
   .refine((x) => !x.from || !x.to || x.to >= x.from, 'End filter cannot precede start.');
+
+export const paymentExportFilter = z
+  .object({
+    format: z.enum(['csv', 'pdf']).default('csv'),
+    leaseId: z.uuid().optional(),
+    tenantId: z.uuid().optional(),
+    propertyId: z.uuid().optional(),
+    state: z.enum(['posted', 'reversed']).optional(),
+    from: businessDate.optional(),
+    to: businessDate.optional(),
+  })
+  .strict()
+  .refine((x) => !x.from || !x.to || x.to >= x.from, 'End filter cannot precede start.');

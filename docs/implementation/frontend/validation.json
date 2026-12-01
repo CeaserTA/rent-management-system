@@ -1,0 +1,96 @@
+{
+  "recorded_on": "2026-11-21",
+  "milestone": "CR-002 frontend first",
+  "status": "PASS_FOR_FRONTEND_REVIEW",
+  "checks": {
+    "typescript": "PASS",
+    "production_build": "PASS",
+    "local_workflow_tests": {
+      "passed": 27,
+      "failed": 0
+    },
+    "browser_tests_against_next_start": {
+      "passed": 17,
+      "failed": 0
+    },
+    "automated_accessibility": "PASS on dashboard, mobile properties, login, cash-entry dialog and reports (WCAG 2 A/AA and WCAG 2.1 AA axe rules); not a full manual accessibility certification",
+    "lockfile_dry_run": "PASS; actual clean registry installation unavailable in sandbox",
+    "source_traceability": {
+      "requirement_rows": 169,
+      "work_package_rows": 44,
+      "source_and_archive_hash_checks": 53,
+      "all_unchanged": true,
+      "frontend_status_counts": {
+        "BACKEND_ONLY_PENDING": 8,
+        "DEFERRED_BY_APPROVED_BASELINE": 11,
+        "FRONTEND_IMPLEMENTED_BACKEND_PENDING": 150
+      },
+      "full_requirement_acceptance": "No source requirement marked accepted by frontend-only evidence."
+    },
+    "production_loopback_capture": {
+      "http_status": 200,
+      "runtime": "next start production build at loopback only",
+      "screenshots": [
+        "cash-entry-desktop.png",
+        "landlord-dashboard.png",
+        "login-desktop.png",
+        "properties-mobile.png",
+        "reports-desktop.png",
+        "sample-invoice-print.pdf",
+        "tenant-dashboard-mobile.png"
+      ],
+      "browser_errors": [],
+      "print_pdf_generated": true
+    },
+    "browser_print_pdf": "PASS; sample-invoice-print.pdf"
+  },
+  "full_source_requirement_acceptance": false,
+  "backend_development_started": false,
+  "production_deployed": false,
+  "remote_ci_executed": false,
+  "registry_audit_pass_asserted": false,
+  "original_phase_counts": {
+    "total": 11,
+    "completed": 1,
+    "completed_numbers": [
+      0
+    ],
+    "remaining": 10,
+    "remaining_numbers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ]
+  },
+  "frontend_milestone_complete": true,
+  "user_acceptance": "AWAITING_REVIEW",
+  "source_file_hashes": {
+    "apps/web/package.json": "fe08fbe76ba4db2e3ee27c68ae9d8a48f9556a5c885ca5ce3402ef5586d9a98d",
+    "apps/web/src/app/[[...route]]/page.tsx": "4ea8c85be8270209c79c5fc06358f9ec8d0d2706598293bec8ce22dffefa4801",
+    "apps/web/src/app/error.tsx": "74e4a3ab4fc0e01e8834e3ed5fbcbc5c0a24e1c76005569a23721fd3e4cd237b",
+    "apps/web/src/app/globals.css": "23d87076bf488b75e9318d2371f6e3a19c401c3868908586624b27dcc4e5a8a8",
+    "apps/web/src/app/layout.tsx": "73cd8be07fc7843747e5ae46befb7a5ceee9e3d8dd6538345fbee7e58fa37d5d",
+    "apps/web/src/app/not-found.tsx": "9fcc56813f178f7ffdd772eee7c80ab42c3c6b135056b8332c5feee002cb01d5",
+    "apps/web/src/components/application.tsx": "d90b197c121f44aa4b043eff4578438e13e73ee3709a24b1b6745b939fc16c76",
+    "apps/web/src/components/editors.tsx": "86f3f0ced3e615b0013e841f015b3e95a3c73ef0ab754f337934fdc0354df1c8",
+    "apps/web/src/components/finance.tsx": "bdee73aed2493bfb7a46c41a473cb594a95cfd0e3741074e708dfec1f7bb7ce8",
+    "apps/web/src/components/operations.tsx": "226124e58eb315cdd93fa152bcee3b52a360a6459b026303208cd16a5b4e0c49",
+    "apps/web/src/components/portfolio.tsx": "72c9229f1b93d7233c83eae9eb4975cac89bbae9396bb580ca8658721fa51d36",
+    "apps/web/src/components/store.tsx": "4bdb7c952975e993cfef13867c6d88b4ceb8a0580986e8545219875f4dcd94df",
+    "apps/web/src/components/ui.tsx": "0a68bc656cf82938d023810a07682b69b168a9dff3316b897a827ace1c4efeda",
+    "apps/web/src/lib/adapter.ts": "59e4be4ab0c5b33e1dd04281fa5e8f32874289d6dc192383deebac48da7c5cf0",
+    "apps/web/src/lib/domain.ts": "fed48ab4b0b9cda9a63f396615b75b52607b30e9b915c797171bdff1d2ff1af8",
+    "apps/web/src/lib/reports.ts": "fabf58d06e6c7e6b5f0a94523e9ff955d3820d6df1534458393d2235bc7a2ce3",
+    "apps/web/src/lib/seed.ts": "27554eee41f1b68e9ab6c6f6a7c2c9e6c9b0fe3c8b16a796a1e3794c1cfa482a",
+    "apps/web/src/lib/types.ts": "2c57cc7b3f96fcd53d962d66d76e017d8f64532beb7414898ed687a1d00e8c63",
+    "package-lock.json": "492e3a64572e810b2d8284cea2aece7e133d4d3029f30c6db799d303fbd15b0e",
+    "package.json": "98407c43afa0000800c4dd70f63244a20939a434e54f9d752b3dc9fcde5d6b8d"
+  }
+}

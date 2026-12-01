@@ -1,0 +1,5 @@
+work_package,phase,title,local_status,evidence
+LP-36,9,Property expense evidence and landlord authorization,passed_locally,0015_expenses_reports_exports + expenses.ts + reports.cjs
+LP-37,9,Rental source summaries and historical ownership shares,passed_locally,reports-calculator.ts + reports.ts + reports-calculator.cjs + reports.cjs
+LP-38,9,Monthly landlord and sole/joint share reports,passed_locally,issued_reports immutable snapshots + linked revisions + tax-summary + reports.cjs
+LP-39,9,"Complete dashboards, scoped exports and history",passed_locally,dashboard/performance/overdue/tenant-balances + CSV/PDF export + report_exports + reports.cjs

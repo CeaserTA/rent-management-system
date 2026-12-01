@@ -88,6 +88,10 @@ export class TenantsController {
       r.requestId,
     );
   }
+  @Post(':tenantId/identifiers/reveal') @HttpCode(200) identifiers(@Req() r: R, @Param('tenantId') t: string, @Body() b: unknown) {
+    parse(noFields, b);
+    return this.svc.tenants.identifiers(r.context, id(t), r.requestId);
+  }
   @Get(':tenantId/identity-history') history(@Req() r: R, @Param('tenantId') t: string) {
     return this.svc.tenants.identityHistory(r.context, id(t));
   }

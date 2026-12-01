@@ -1,0 +1,539 @@
+{
+  "recorded_at_utc": "2026-11-21T21:43:41.193572+00:00",
+  "recorded_local_date": "2026-11-22",
+  "timezone": "Africa/Nairobi",
+  "phase": 2,
+  "work_packages": [
+    "LP-13",
+    "LP-14",
+    "LP-15"
+  ],
+  "status": "LOCAL_SOFTWARE_COMPLETE_FOR_REVIEW",
+  "authority": "docs/changes/CR-003-software-before-hosting.md",
+  "user_acceptance": "pending_user_review",
+  "source_requirements_accepted": false,
+  "phase_3_started": false,
+  "production_deployed": false,
+  "docker_installed": false,
+  "docker_executed": false,
+  "real_service_acceptance": "DEFERRED_BY_USER_NOT_PASSED",
+  "automated_checks": [
+    {
+      "name": "Backend unit and adapter checks",
+      "passed": 20,
+      "failed": 0,
+      "node_test_log": ".cache/phase2-unit.log",
+      "scope": "Utility/adapter checks; Redis doubles and loopback SMTP/ClamAV/S3 protocol fixtures are not live provider acceptance."
+    },
+    {
+      "name": "Foundation API regression",
+      "passed": 24,
+      "failed": 0,
+      "node_test_log": ".cache/phase2-foundation-tests.log",
+      "scope": "Actual NestJS/PostgreSQL/local file boundaries; explicit queue/scanner/recovery doubles."
+    },
+    {
+      "name": "Phase 2 account API",
+      "passed": 18,
+      "failed": 0,
+      "node_test_log": ".cache/phase2-accounts-tests.log",
+      "scope": "Actual HTTP/PostgreSQL/RLS/role constraints, invitations/grants/revocation/idempotency/audit; ignored local inbox, no emails."
+    },
+    {
+      "name": "Frontend preview workflow regression",
+      "passed": 27,
+      "failed": 0,
+      "node_test_log": ".cache/phase2-web-unit.log",
+      "scope": "Fictional local preview workflow adapter only; not rental business backend acceptance."
+    },
+    {
+      "name": "Frontend preview browser regression",
+      "passed": 17,
+      "failed": 0,
+      "playwright_result": ".cache/phase2/preview-browser-results.json",
+      "log": ".cache/phase2-preview-browser.log",
+      "scope": "Fictional preview workflows; recovery form explicitly stubbed; selected accessibility checks."
+    },
+    {
+      "name": "Connected account and foundation browser",
+      "passed": 8,
+      "failed": 0,
+      "playwright_result": ".cache/phase2/connected-browser-results.json",
+      "log": ".cache/phase2-browser-final.log",
+      "scope": "Real running API/PostgreSQL: 5 new account/staff/party/invitation/mobile cases plus 3 foundation regressions; no test retries."
+    }
+  ],
+  "automated_cases_passed": 114,
+  "phase_2_new_cases": {
+    "api": 18,
+    "connected_browser": 5
+  },
+  "historical_setup_safety_cases_excluded_from_current_total": 4,
+  "build_checks": [
+    {
+      "name": "NestJS TypeScript build",
+      "passed": true,
+      "log": ".cache/phase2-build.log"
+    },
+    {
+      "name": "Frontend TypeScript",
+      "passed": true,
+      "log": ".cache/phase2-web-types.log"
+    },
+    {
+      "name": "Optimized Next.js build",
+      "passed": true,
+      "log": ".cache/phase2-web-build.log"
+    },
+    {
+      "name": "Prisma client generation",
+      "passed": true,
+      "log": ".cache/phase2-prisma.log"
+    },
+    {
+      "name": "Checksummed migrations/restricted runtime grants",
+      "passed": true,
+      "log": ".cache/phase2-migration.log"
+    }
+  ],
+  "runtime": {
+    "recorded_at_utc": "2026-11-21T21:43:09.078Z",
+    "web": {
+      "status": 200,
+      "expected": 200
+    },
+    "apiLive": {
+      "status": 200,
+      "expected": 200
+    },
+    "readiness": {
+      "status": 503,
+      "expected": 503
+    },
+    "anonymousAccounts": {
+      "status": 401,
+      "expected": 401
+    },
+    "openApi": {
+      "status": 200,
+      "expected": 200
+    },
+    "accountPaths": [
+      "/api/v1/platform/accounts",
+      "/api/v1/accounts/{accountId}/capabilities",
+      "/api/v1/platform/accounts/{id}/invitation",
+      "/api/v1/accounts/{accountId}/profile",
+      "/api/v1/accounts/{accountId}/invitations",
+      "/api/v1/accounts/{accountId}/invitations/{id}/resend",
+      "/api/v1/accounts/{accountId}/ownership-parties",
+      "/api/v1/accounts/{accountId}/ownership-parties/{id}",
+      "/api/v1/invitations/inspect",
+      "/api/v1/invitations/accept"
+    ],
+    "migrations": [
+      {
+        "name": "0001_foundation",
+        "sha256": "cfe13ba1294c9ca7a8b5141eb649f2b805926bc408f74e0922d9e24d471d70ce"
+      },
+      {
+        "name": "0002_accounts",
+        "sha256": "6b87bd80a9eee68182896341a7357d8b8bbf65a6b041e5de1397e642011d2d4d"
+      },
+      {
+        "name": "0003_invitation_transport",
+        "sha256": "5cfea15301ebfc8456725d9e0f8e9a4ddb92bad0fa3241c53beab4fb5a2e0175"
+      },
+      {
+        "name": "0004_invitation_claim_transport",
+        "sha256": "3a197e79c981879e230d45b07b11bf02eaa2ecb6f82f17bf1089ca0a813938e1"
+      }
+    ],
+    "roles": [
+      {
+        "rolname": "rental_accounts",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      },
+      {
+        "rolname": "rental_api",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      },
+      {
+        "rolname": "rental_backup",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": true
+      },
+      {
+        "rolname": "rental_worker",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      }
+    ]
+  },
+  "restore_verification": {
+    "status": "PASS_LOCAL_DEVELOPMENT_ONLY",
+    "databaseDumpBytes": 231996,
+    "restoredDatabase": "rental_restore_44578e4271e7",
+    "rowCounts": {
+      "users": 20,
+      "memberships": 29,
+      "files": 86,
+      "audit_events": 353,
+      "outbox_events": 128,
+      "processed_events": 6,
+      "ownership_parties": 21,
+      "account_invitations": 34,
+      "invitation_deliveries": 34,
+      "provisioning_requests": 18,
+      "membership_grants": 80,
+      "account_policy_versions": 30
+    },
+    "cleanFilesVerified": 35,
+    "objectStoreCopied": true,
+    "originalDatabaseUnmodified": true,
+    "offsiteOrEncryptedRecovery": false,
+    "stagingRecovery": false
+  },
+  "restore_note": "Point-in-time native local snapshot from 2026-11-21T21:07Z; predates subsequent synthetic test records. Restored to a separate database, not offsite or staging evidence.",
+  "secret_safety": {
+    "status": "PASS",
+    "public_text_files_scanned": 178,
+    "ignored_secret_sources": [
+      ".cache/phase1/dev-secrets.json",
+      ".cache/phase1/fixtures.json",
+      ".cache/phase2/fixtures.json"
+    ],
+    "secret_values_disclosed": false,
+    "scope": "Exact ignored development credential values checked against current public source/document text. Not a general external secret-audit certification."
+  },
+  "preserved_source_archive_hash_count": 53,
+  "phase_count": {
+    "total": 11,
+    "software_completed": [
+      0,
+      1,
+      2
+    ],
+    "software_remaining": [
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "software_remaining_count": 8,
+    "integrated_gates_passed": [
+      0
+    ],
+    "live_operational_gates_deferred": [
+      1,
+      2
+    ],
+    "frontend_milestone_complete_separately": true
+  },
+  "deferred_checks": "docs/implementation/release/deferred-checks.json",
+  "not_claimed": [
+    "actual_property_or_share_arrangement_backend",
+    "rental_financial_business_backend",
+    "live_email_delivery",
+    "live_Redis_S3_ClamAV_acceptance",
+    "production_or_staging_deployment",
+    "clean_registry_install_current_security_audit_remote_CI",
+    "stakeholder_delivery_acceptance",
+    "accessibility_certification_or_production_load_results"
+  ],
+  "validation_notes": [
+    "Native PostgreSQL role bootstrap now waits for connection readiness; no Docker/server service was installed.",
+    "A missing accounts-role tenant row-lock privilege was fixed and exercised by new API/browser regression checks.",
+    "Account UUID inputs/claims normalized before scoped token issuance; maximum-length global idempotency keys use bounded route-separated hashes.",
+    "An initial browser-owned server teardown stalled on Windows after assertions passed. Final suites reused independently started servers and completed sequentially with zero failures or retries.",
+    "Visual review found the shared preview-only Drawer caption on connected forms. All Phase 2 drawers now have accurate descriptions; connected suite reran successfully.",
+    "Local invitations are durably encrypted, tokens hashed, fragment URLs written to ignored files labelled not sent. Transport-specific claims prevent development records silently being sent through later SMTP configuration.",
+    "Administration list cursors traverse bounded pages without a 100-record total cap. A real 105-party synthetic fixture verifies traversal/isolation. Browser provisioning asserts a searched record rather than assuming it is on the first table page.",
+    "All examples, logins, parent records and parties are synthetic; source specifications and preserved old versions are not rewritten."
+  ],
+  "evidence_artifacts": [
+    {
+      "path": ".cache/phase2-accounts-tests.log",
+      "sha256": "3c55ab98bf6aae9e575d52ba834b604dad3a6d48c083539483dd3e99d7134ab1"
+    },
+    {
+      "path": ".cache/phase2-backup.log",
+      "sha256": "d5d2e278b3ef39e0670bebdb2cba69a3b3a93aed124df08a1e1f81f2129b83fb"
+    },
+    {
+      "path": ".cache/phase2-browser-final.log",
+      "sha256": "2a5a565dd14eee63ac56c7ff59008e32ac99e1184670afe2a1ebff79eb368bf7"
+    },
+    {
+      "path": ".cache/phase2-build.log",
+      "sha256": "3c35eacc6bc264c345e797e7135af98dbb43afe99799ea71d4d63dd88ed3915a"
+    },
+    {
+      "path": ".cache/phase2-foundation-tests.log",
+      "sha256": "26d43aa42974eb4af9f2869acbbeb43f43c791d27ba6bb8f7e506a9090882511"
+    },
+    {
+      "path": ".cache/phase2-migration.log",
+      "sha256": "9618499ddf90a2003e0d2f7764bce529e9a69dc42a526c1eba267ddd0d59dab6"
+    },
+    {
+      "path": ".cache/phase2-preview-browser.log",
+      "sha256": "2b5207ab8b7328b0d8699ba35e7c40bff63c7f48bee772ecd8a1f2f6c7398247"
+    },
+    {
+      "path": ".cache/phase2-prisma.log",
+      "sha256": "eba78e6ddbb954f053c46030ad34698d918b665833811d6c2e68449d4e6c0598"
+    },
+    {
+      "path": ".cache/phase2-runtime-probe.log",
+      "sha256": "afd26195b43778660aa7ae2d07a8d66902656550ac11032fe0d7ed1db862b170"
+    },
+    {
+      "path": ".cache/phase2-unit.log",
+      "sha256": "23249a62be42ae60a48732754506fda32f49018e064edbfa49871737af65b0f3"
+    },
+    {
+      "path": ".cache/phase2-web-build.log",
+      "sha256": "300790af6853924cd2943b9674f5d8aa3352107fb544092c1e0bde6d12964682"
+    },
+    {
+      "path": ".cache/phase2-web-types.log",
+      "sha256": "f71e56f720f4c1c5f6c27c8ae46c1a7e46a2eac59b3096b8e566f3777de8530e"
+    },
+    {
+      "path": ".cache/phase2-web-unit.log",
+      "sha256": "ba7e6031c2ae6eebfd3e285dbe4c866d6e80c057a35d20d71133f22f7e7b5e76"
+    },
+    {
+      "path": ".cache/phase2/backup-result.json",
+      "sha256": "aae9082eed14c3789eae488c8309764f6b317b0c3aa595b060117fb1ad1c730d"
+    },
+    {
+      "path": ".cache/phase2/connected-browser-results.json",
+      "sha256": "dfe0b2198c7b9084c50c6606f4077791df2f2dfa4894c4ad69f69194f5a74ece"
+    },
+    {
+      "path": ".cache/phase2/preview-browser-results.json",
+      "sha256": "dc854a92125fb62f6a12c95afc328f20dc9e79d84e1f3f97fa315d1e22a9f8b2"
+    },
+    {
+      "path": ".cache/phase2/runtime.json",
+      "sha256": "afd26195b43778660aa7ae2d07a8d66902656550ac11032fe0d7ed1db862b170"
+    },
+    {
+      "path": ".cache/phase2/secret-scan.json",
+      "sha256": "4f9940078e4efadfa767369b08419819ced82f1a5ced55a91c619758517c795d"
+    }
+  ],
+  "implementation_artifacts": [
+    {
+      "path": ".gitignore",
+      "sha256": "e40f0809a4d3a025c7b8a7bed1468ed36c8290aa4deab54bf5eed8f51b52fbba"
+    },
+    {
+      "path": "apps/api/.env.accounts.example",
+      "sha256": "5d694771af9563577007c6c20b59f76d232abe2465eceb017ff2e82de98d84d8"
+    },
+    {
+      "path": "apps/api/package.json",
+      "sha256": "0462ad07e608c9afd5df9174672a699c86807a69462a028ad0259d9b24d19004"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0001_foundation/migration.sql",
+      "sha256": "cfe13ba1294c9ca7a8b5141eb649f2b805926bc408f74e0922d9e24d471d70ce"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0002_accounts/migration.sql",
+      "sha256": "6b87bd80a9eee68182896341a7357d8b8bbf65a6b041e5de1397e642011d2d4d"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0003_invitation_transport/migration.sql",
+      "sha256": "5cfea15301ebfc8456725d9e0f8e9a4ddb92bad0fa3241c53beab4fb5a2e0175"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0004_invitation_claim_transport/migration.sql",
+      "sha256": "3a197e79c981879e230d45b07b11bf02eaa2ecb6f82f17bf1089ca0a813938e1"
+    },
+    {
+      "path": "apps/api/prisma/schema.prisma",
+      "sha256": "f37a4726c9c7e6fc3cdc49345047a46dad98e71b184b13e517546fe69cbcc829"
+    },
+    {
+      "path": "apps/api/scripts/backup-verify.cjs",
+      "sha256": "5b17594d4bf5894b93572f7cd06697e7aaa3045bf855580dd84e498098ce52a4"
+    },
+    {
+      "path": "apps/api/scripts/migrate.cjs",
+      "sha256": "8e4b459b82a6bac8e6759ab5d860779f896e575a024f234d0462ed30a03e4944"
+    },
+    {
+      "path": "apps/api/scripts/seed.cjs",
+      "sha256": "4fdf5b12e4d15f3e0513da983d7c3b8ceba2c1d318daf698e42bba1c4c3ac84d"
+    },
+    {
+      "path": "apps/api/scripts/test.cjs",
+      "sha256": "d4357050f99b5d6bcae01da676f32a58c49cd049e7fd65664e50022e09fed487"
+    },
+    {
+      "path": "apps/api/scripts/verify-services.cjs",
+      "sha256": "691779068d9dcd8adbe771919fb9724adf9eda604c211b38bd24cfa27ea9824b"
+    },
+    {
+      "path": "apps/api/src/account-contracts.ts",
+      "sha256": "fcaaeebbc549cf1b7b183a73309f5d6896975a3be1bc8e4a8b1a9f24e9b9c2e1"
+    },
+    {
+      "path": "apps/api/src/accounts.ts",
+      "sha256": "b5c97272fd55b9c8b5c7dc75f225f96b68fca42e11076666d4fec179d8673810"
+    },
+    {
+      "path": "apps/api/src/auth.ts",
+      "sha256": "1b87ee1ad17a0b8d6e94931d0bcb128cf2c2068512ad839270f33a78ed20dc44"
+    },
+    {
+      "path": "apps/api/src/commands.ts",
+      "sha256": "bd5d8b05bed8ede60e86c4fbf44bdf18f690655b5fa5de3f037f1eba1c8f4912"
+    },
+    {
+      "path": "apps/api/src/config.ts",
+      "sha256": "52d00ab7937d792b91dd42c3d701d52e32b0fec2fcbaec1a01f863419ba234dc"
+    },
+    {
+      "path": "apps/api/src/contracts.ts",
+      "sha256": "19fe044440b97bec95bef0300b807a63694e3ab75cc22dfe2ef82bc0bf9e3962"
+    },
+    {
+      "path": "apps/api/src/crypto.ts",
+      "sha256": "eb74a53150f30a9ca335e93e628e9b6f10576f8d7cd46bb438ea7094f3357347"
+    },
+    {
+      "path": "apps/api/src/database.ts",
+      "sha256": "4c6d91f3b0cb40f907bcb075079156b28141bec32f580da8ce5b7c97e6b4a444"
+    },
+    {
+      "path": "apps/api/src/errors.ts",
+      "sha256": "a59a4bbb537832b17324e0fa1bca97b6037fb4df101396993fd460a4a34748ce"
+    },
+    {
+      "path": "apps/api/src/files.ts",
+      "sha256": "e760fd208b77b40e0a1f0e042e5f2614d195afa6fc04034f9f03ee00ebbdf93d"
+    },
+    {
+      "path": "apps/api/src/http.ts",
+      "sha256": "dbdcf207ac59549a7f5f357d1d19b97e760df5bdacebb3fc1a7e98576c1db041"
+    },
+    {
+      "path": "apps/api/src/jobs.ts",
+      "sha256": "b5bbdc1323714d73740adb1eaa02348f1e2caa547088a3da2a44737ffbeab66f"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "sha256": "dd063819d8409751c8941efcd529ae9aed44222b18326ababa240786b1b6e474"
+    },
+    {
+      "path": "apps/api/src/policy.ts",
+      "sha256": "ce6954963d0613c2d5dfa11cc65c0e3923c2b2fc8b22e228c577a90d85a6707f"
+    },
+    {
+      "path": "apps/api/src/queue.ts",
+      "sha256": "543350df62e7445027c2a23ee2a97ee6290cf586e5eb288c55de4cdd725c43f2"
+    },
+    {
+      "path": "apps/api/src/recovery.ts",
+      "sha256": "8857c37b2c2906674cf064f8383295622fac2a466ebe4102dd5f27466f05d6da"
+    },
+    {
+      "path": "apps/api/src/service-timeout.ts",
+      "sha256": "c7772624bd16910fcff7d02d3d28d1a04b2aceb3cd9be2926183bc701aea9104"
+    },
+    {
+      "path": "apps/api/src/storage.ts",
+      "sha256": "664d866ff2f7c215bea9673099c1f18fd5caa44c97051c834302fb3c447e5144"
+    },
+    {
+      "path": "apps/api/src/worker.ts",
+      "sha256": "e45061034b204f98dd0daf3967d6185bb8355b0d33739990df5922f304e2f0e0"
+    },
+    {
+      "path": "apps/api/tests/accounts.cjs",
+      "sha256": "11f134a95e38d23097667d2858a702eac12911048f006d7132b6ebb9ffa8c032"
+    },
+    {
+      "path": "apps/api/tests/adapters.cjs",
+      "sha256": "cf66be1ce8ae5811040a2d411c524315302efffccf288fcab5078ab99a892e50"
+    },
+    {
+      "path": "apps/api/tests/integration.cjs",
+      "sha256": "bcdd89e9b03754b293bfa681c42bf9292a8b2a614a1ba35531c39574e450194d"
+    },
+    {
+      "path": "apps/api/tests/unit.cjs",
+      "sha256": "265ba45e86f7f85b1e121b00c8a0d2e02a9ccc0237da910f4e21f3ee5177cf19"
+    },
+    {
+      "path": "apps/web/e2e-foundation/accounts.spec.ts",
+      "sha256": "82292d4adbba816ee7a5a58c08ca1964aca324c8c782e453018359d4492e3e79"
+    },
+    {
+      "path": "apps/web/e2e-foundation/foundation.spec.ts",
+      "sha256": "0bd4660b09f4a63587dcc49c628997e7374b97c8d8072e3f1d145870029e7b5b"
+    },
+    {
+      "path": "apps/web/playwright.foundation.config.ts",
+      "sha256": "fc226f414da32cbaa1fa5c5558699976f44198048d8f6ef2c5127c9d164b863b"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "89b705a3e3a8a9df5b3fce83c2c1fc6666b3ce947963519030246b4567683676"
+    },
+    {
+      "path": "apps/web/src/components/account-administration.tsx",
+      "sha256": "ebd69f06c2c2ba5f502a7d41142fd9ae65382c8962013650c532251a4e7603ad"
+    },
+    {
+      "path": "apps/web/src/components/application.tsx",
+      "sha256": "761b32d7a007a5f7dfc4c42f3cf481cff5598d600ff677e66da678e6273a78da"
+    },
+    {
+      "path": "apps/web/src/components/connected-invitation.tsx",
+      "sha256": "0e9a4b66ac8bcb5811988db3bddbe7221bb581f89a8db220e0137452ddc12cd1"
+    },
+    {
+      "path": "apps/web/src/components/connected.tsx",
+      "sha256": "5b7707ddee97ab8bbca2b36da42ae1fcc67167b436f92198355907f980ee4ebf"
+    },
+    {
+      "path": "apps/web/src/lib/accounts-client.ts",
+      "sha256": "abde3785b8402a9497baa841382b116b9ce423a012cf06d3257a12cfa4eeb9a2"
+    },
+    {
+      "path": "apps/web/src/lib/foundation-client.ts",
+      "sha256": "65559174595f6d66cce53a887e64254d4b636e7aac1a53f4a657ee4e0816e295"
+    },
+    {
+      "path": "package.json",
+      "sha256": "07274dbba92e9a6fed0753913c97831f0cf0d16510e49bc2d3a75c9ffc0a1cfa"
+    },
+    {
+      "path": "scripts/phase2/verify_delivery.py",
+      "sha256": "bf7bfaa93ad1fb70cf02ff53856591f2f67d87fc0071e3717926632f3e3005e0"
+    },
+    {
+      "path": "scripts/services/local-postgres.py",
+      "sha256": "e926c028d9861c68085f810c63532e890cb8db8c8793c91d40492243721af074"
+    }
+  ]
+}

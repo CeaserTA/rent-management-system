@@ -1,0 +1,93 @@
+{
+  "recorded_on": "2026-11-23",
+  "scope": "User-provided logo integration and secondary #F58220 brand accents",
+  "authority": "Explicit user styling and supplied-logo request; original primary colour retained",
+  "related_requirements": [
+    "AUTH-001",
+    "REP-001"
+  ],
+  "work_packages": [
+    "LP-11",
+    "LP-40"
+  ],
+  "logo": {
+    "source": "img/Modern Rent Management Logo.png",
+    "source_pixels_modified": false,
+    "source_sha256_before_and_after": "cd5058d9feb4ed0c38fb005a33f2bfe53d9dbe2cf8c3516a062a3b489d26095a"
+  },
+  "colours": {
+    "primary": "#087a6d",
+    "secondary": "#F58220",
+    "soft_secondary": "#fff2e7",
+    "secondary_ink": "#a64709"
+  },
+  "validation": {
+    "visual_browser_script": ".cache/branding-review.mjs",
+    "screen_checks_passed": 6,
+    "screens": [
+      "signin-desktop",
+      "signin-mobile",
+      "landlord-desktop",
+      "landlord-mobile-menu",
+      "admin-desktop",
+      "admin-mobile"
+    ],
+    "selected_wcag_a_aa_axe": "passed on all six screens",
+    "logo_decoding": "passed",
+    "horizontal_overflow": "none",
+    "actual_primary_button": "rgb(8, 122, 109)",
+    "actual_accent": "rgb(245, 130, 32)",
+    "browser_page_errors": 0,
+    "production_build": "passed",
+    "build_log": ".cache/branding-build.log",
+    "typescript": "passed",
+    "screenshot_pattern": ".cache/branding-*.png"
+  },
+  "review_url": "http://127.0.0.1:3002/login",
+  "backend_changed": false,
+  "source_specifications_or_archives_changed": false,
+  "original_phase_gates_changed": false,
+  "external_deployment_performed": false,
+  "source_hashes": [
+    {
+      "path": "apps/web/src/components/brand-logo.tsx",
+      "sha256": "564bce70378e321833583bb0272465c8554c9e8a602b95034275fa77e0a8cc24"
+    },
+    {
+      "path": "apps/web/src/components/application.tsx",
+      "sha256": "7625f6b4f705471bbc30f1dd1ee29029cbbac373e066bf98dd9bba7e55d41bf4"
+    },
+    {
+      "path": "apps/web/src/components/connected.tsx",
+      "sha256": "1c4d29a9dbb7dbec1e610d59fb6b6e0090c604f5abd7c0319f6ddaea55a3f996"
+    },
+    {
+      "path": "apps/web/src/components/connected-invitation.tsx",
+      "sha256": "4f570c857d2adf96b83556df4785d5111ae61f7dcfbf0c4e8f30efabece914da"
+    },
+    {
+      "path": "apps/web/src/components/landlord-layout.tsx",
+      "sha256": "7de32e2ef697199ea3b42743db9e223f0337313231a4f1d94dd64c57c2718433"
+    },
+    {
+      "path": "apps/web/src/components/platform-workspace.tsx",
+      "sha256": "541cfd0f06639e939129e41f85aec003980839ef05fb82ca3c0bcdbfce6347a1"
+    },
+    {
+      "path": "apps/web/src/components/landlord-dashboard.tsx",
+      "sha256": "1d76485c2eda0d3c226e96115d5bdb2d60f5706f0c599949bd2ed7c7e07b6943"
+    },
+    {
+      "path": "apps/web/src/app/layout.tsx",
+      "sha256": "bce0da59f0b4634dcaf61f08b56e755496bfd9f8ec788541a1e7b3302c7ae913"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "d8caeacb784da04c3ac5deb4a7ca0d2da5d863e452d99a5b6242db5e886297fc"
+    },
+    {
+      "path": "img/Modern Rent Management Logo.png",
+      "sha256": "cd5058d9feb4ed0c38fb005a33f2bfe53d9dbe2cf8c3516a062a3b489d26095a"
+    }
+  ]
+}

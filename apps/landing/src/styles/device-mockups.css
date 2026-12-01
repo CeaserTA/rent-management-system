@@ -1,0 +1,306 @@
+/*! Devices.css v0.2.0 | Copyright (c) 2017 Yan Zhu | MIT | github.com/picturepan2/devices.css | Full license: /licenses/devices-css-MIT.txt */
+/* Selected laptop and phone models. Scoped; px converted to em for responsive sizing. */
+.product-mockups .device,
+.product-mockups .device::before,
+.product-mockups .device::after,
+.product-mockups .device *,
+.product-mockups .device *::before,
+.product-mockups .device *::after {
+  box-sizing: border-box;
+  display: block;
+}
+
+.product-mockups .device {
+  position: relative;
+  transform: scale(1);
+  z-index: 1;
+}
+
+.product-mockups .device .device-frame {
+  z-index: 1;
+}
+
+.product-mockups .device .device-screen {
+  background-color: #000;
+  background-position: center center;
+  background-size: cover;
+  object-fit: cover;
+  position: relative;
+}
+
+.product-mockups .device-iphone-14-pro {
+  height: 86.8em;
+  width: 42.8em;
+}
+
+.product-mockups .device-iphone-14-pro .device-frame {
+  background: #010101;
+  border: 0.1em solid #1b1721;
+  border-radius: 6.8em;
+  box-shadow: inset 0 0 0.4em 0.2em #c0b7cd, inset 0 0 0 0.6em #342c3f;
+  height: 86.8em;
+  padding: 1.9em;
+  width: 42.8em;
+}
+
+.product-mockups .device-iphone-14-pro .device-screen {
+  border-radius: 4.9em;
+  height: 83em;
+  width: 39em;
+}
+
+.product-mockups .device-iphone-14-pro .device-stripe::after,
+.product-mockups .device-iphone-14-pro .device-stripe::before {
+  border: solid rgba(1, 1, 1, .25);
+  border-width: 0 0.7em;
+  content: "";
+  height: 0.7em;
+  left: 0;
+  position: absolute;
+  width: 100%;
+  z-index: 9;
+}
+
+.product-mockups .device-iphone-14-pro .device-stripe::after {
+  top: 8.5em;
+}
+
+.product-mockups .device-iphone-14-pro .device-stripe::before {
+  bottom: 8.5em;
+}
+
+.product-mockups .device-iphone-14-pro .device-header {
+  background: #010101;
+  border-radius: 2em;
+  height: 3.5em;
+  left: 50%;
+  margin-left: -6em;
+  position: absolute;
+  top: 2.9em;
+  width: 12em;
+}
+
+.product-mockups .device-iphone-14-pro .device-sensors::after,
+.product-mockups .device-iphone-14-pro .device-sensors::before {
+  content: "";
+  position: absolute;
+}
+
+.product-mockups .device-iphone-14-pro .device-sensors::after {
+  background: #010101;
+  border-radius: 1.7em;
+  height: 3.3em;
+  left: 50%;
+  margin-left: -6em;
+  top: 3em;
+  width: 7.4em;
+}
+
+.product-mockups .device-iphone-14-pro .device-sensors::before {
+  background: radial-gradient(farthest-corner at 20% 20%, #6074bf 0, transparent 40%), radial-gradient(farthest-corner at 80% 80%, #513785 0, #24555e 20%, transparent 50%);
+  border-radius: 50%;
+  box-shadow: 0 0 0.1em 0.1em rgba(255, 255, 255, .05);
+  height: 0.9em;
+  left: 50%;
+  margin-left: 3.6em;
+  top: 4.2em;
+  width: 0.9em;
+}
+
+.product-mockups .device-iphone-14-pro .device-btns {
+  background: #1b1721;
+  border-radius: 0.2em;
+  height: 3.2em;
+  left: -0.2em;
+  position: absolute;
+  top: 11.5em;
+  width: 0.3em;
+}
+
+.product-mockups .device-iphone-14-pro .device-btns::after,
+.product-mockups .device-iphone-14-pro .device-btns::before {
+  background: #1b1721;
+  border-radius: 0.2em;
+  content: "";
+  height: 6.2em;
+  left: 0;
+  position: absolute;
+  width: 0.3em;
+}
+
+.product-mockups .device-iphone-14-pro .device-btns::after {
+  top: 6em;
+}
+
+.product-mockups .device-iphone-14-pro .device-btns::before {
+  top: 14em;
+}
+
+.product-mockups .device-iphone-14-pro .device-power {
+  background: #1b1721;
+  border-radius: 0.2em;
+  height: 10em;
+  position: absolute;
+  right: -0.2em;
+  top: 20em;
+  width: 0.3em;
+}
+
+.product-mockups .device-iphone-14-pro .device-home::after,
+.product-mockups .device-iphone-14-pro .device-home::before {
+  border: solid rgba(1, 1, 1, .25);
+  border-width: 0.6em 0;
+  content: "";
+  height: 0.6em;
+  position: absolute;
+  width: 0.6em;
+  z-index: 9;
+}
+
+.product-mockups .device-iphone-14-pro .device-home::after {
+  right: 8.6em;
+  top: 0;
+}
+
+.product-mockups .device-iphone-14-pro .device-home::before {
+  bottom: 0;
+  left: 8.6em;
+}
+
+.product-mockups .device-iphone-14-pro.device-black .device-frame {
+  border-color: #5c5956;
+  box-shadow: inset 0 0 0.4em 0.2em white, inset 0 0 0 0.6em #76726f;
+}
+
+.product-mockups .device-iphone-14-pro.device-black .device-btns {
+  background: #5c5956;
+}
+
+.product-mockups .device-iphone-14-pro.device-black .device-btns::after,
+.product-mockups .device-iphone-14-pro.device-black .device-btns::before {
+  background: #5c5956;
+}
+
+.product-mockups .device-iphone-14-pro.device-black .device-power {
+  background: #5c5956;
+}
+
+.product-mockups .device-macbook-pro {
+  height: 43.4em;
+  width: 74em;
+}
+
+.product-mockups .device-macbook-pro .device-frame {
+  background: #0d0d0d;
+  border-radius: 2em;
+  box-shadow: inset 0 0 0 0.2em #c8cacb;
+  height: 41.8em;
+  margin: 0 auto;
+  padding: 0.9em 0.9em 2.3em 0.9em;
+  position: relative;
+  width: 61.8em;
+}
+
+.product-mockups .device-macbook-pro .device-frame::after {
+  background: linear-gradient(to bottom, #272727, #0d0d0d);
+  border-radius: 0 0 2em 2em;
+  bottom: 0.2em;
+  content: "";
+  height: 2.4em;
+  left: 0.2em;
+  position: absolute;
+  width: 61.4em;
+}
+
+.product-mockups .device-macbook-pro .device-header {
+  background: #0d0d0d;
+  border-bottom-left-radius: 0.4em;
+  border-bottom-right-radius: 0.4em;
+  height: 1.2em;
+  left: 50%;
+  margin-left: -3.2em;
+  position: absolute;
+  top: 1.1em;
+  width: 6.4em;
+  z-index: 2;
+}
+
+.product-mockups .device-macbook-pro .device-header::after,
+.product-mockups .device-macbook-pro .device-header::before {
+  content: "";
+  height: 0.4em;
+  position: absolute;
+  top: 0;
+  width: 0.4em;
+}
+
+.product-mockups .device-macbook-pro .device-header::after {
+  background: radial-gradient(circle at bottom left, transparent 0, transparent 75%, #0d0d0d 75%, #0d0d0d 100%);
+  left: -0.4em;
+}
+
+.product-mockups .device-macbook-pro .device-header::before {
+  background: radial-gradient(circle at bottom right, transparent 0, transparent 75%, #0d0d0d 75%, #0d0d0d 100%);
+  right: -0.4em;
+}
+
+.product-mockups .device-macbook-pro .device-screen {
+  border: 0.2em solid #121212;
+  border-radius: 1em 1em 0 0;
+  height: 37.5em;
+  width: 60em;
+}
+
+.product-mockups .device-macbook-pro .device-power {
+  background: radial-gradient(circle at center, #e2e3e4 85%, #c8cacb 100%);
+  border: solid #a0a3a7;
+  border-radius: 0.2em 0.2em 1.2em 1.2em;
+  border-width: 0.1em 0.2em 0 0.2em;
+  box-shadow: inset 0 -0.2em 0.8em 0 #6c7074;
+  height: 2.4em;
+  margin-top: -1em;
+  position: relative;
+  width: 74em;
+  z-index: 9;
+}
+
+.product-mockups .device-macbook-pro .device-power::after {
+  background: #e2e3e4;
+  border-radius: 0 0 1em 1em;
+  box-shadow: inset 0 0 0.4em 0.2em #babdbf;
+  content: "";
+  height: 1em;
+  left: 50%;
+  margin-left: -6em;
+  position: absolute;
+  top: 0;
+  width: 12em;
+}
+
+.product-mockups .device-macbook-pro .device-power::before {
+  background: transparent;
+  border-radius: 0 0 0.3em 0.3em;
+  bottom: -0.2em;
+  box-shadow: -30em 0 #272727, 30em 0 #272727;
+  content: "";
+  height: 0.2em;
+  left: 50%;
+  margin-left: -2em;
+  position: absolute;
+  width: 4em;
+}
+
+.product-mockups .device-macbook-pro.device-spacegray .device-frame {
+  box-shadow: inset 0 0 0 0.2em #767a7d;
+}
+
+.product-mockups .device-macbook-pro.device-spacegray .device-power {
+  background: radial-gradient(circle at center, #83878a 85%, #767a7d 100%);
+  border-color: #454749;
+  box-shadow: inset 0 -0.2em 0.8em 0 #202121;
+}
+
+.product-mockups .device-macbook-pro.device-spacegray .device-power::after {
+  background: #b7babc;
+  box-shadow: inset 0 0 0.4em 0.2em #6a6d70;
+}

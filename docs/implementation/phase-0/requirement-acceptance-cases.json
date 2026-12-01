@@ -1,0 +1,3526 @@
+[
+  {
+    "id": "AC-AUTH-001",
+    "requirement_id": "AUTH-001",
+    "expected_outcome": "The system shall allow authorized users to sign in securely.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-08",
+      "LP-13",
+      "LP-14",
+      "LP-19"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUTH-002",
+    "requirement_id": "AUTH-002",
+    "expected_outcome": "The system shall support access tokens and refresh-token sessions.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-08",
+      "LP-13",
+      "LP-14",
+      "LP-19"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUTH-003",
+    "requirement_id": "AUTH-003",
+    "expected_outcome": "The landlord shall be able to invite, manage and revoke optional accountant or assistant memberships within the landlord account.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-08",
+      "LP-13",
+      "LP-14",
+      "LP-19"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUTH-004",
+    "requirement_id": "AUTH-004",
+    "expected_outcome": "The system shall enforce role-based permissions on backend operations.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-08",
+      "LP-13",
+      "LP-14",
+      "LP-19"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUTH-005",
+    "requirement_id": "AUTH-005",
+    "expected_outcome": "Landlord users shall be linked to the landlord accounts they are authorized to operate; property ownership and staff membership shall be represented separately.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-08",
+      "LP-13",
+      "LP-14",
+      "LP-19"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUTH-006",
+    "requirement_id": "AUTH-006",
+    "expected_outcome": "Tenant accounts shall be associated with the relevant tenant record.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-08",
+      "LP-13",
+      "LP-14",
+      "LP-19"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUTH-007",
+    "requirement_id": "AUTH-007",
+    "expected_outcome": "Landlords, invited staff and tenants shall access only records permitted by their active landlord account, role and record-level relationships.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-08",
+      "LP-13",
+      "LP-14",
+      "LP-19"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUTH-008",
+    "requirement_id": "AUTH-008",
+    "expected_outcome": "Sensitive account and permission changes shall be auditable.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-08",
+      "LP-13",
+      "LP-14",
+      "LP-19"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUTH-009",
+    "requirement_id": "AUTH-009",
+    "expected_outcome": "The system shall provide secure password reset and account recovery at launch under final policy R-10.",
+    "launch_disposition": "included_at_launch_R10",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-08",
+      "LP-13",
+      "LP-14",
+      "LP-19"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUTH-010",
+    "requirement_id": "AUTH-010",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "deferred_after_launch_R10",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-08",
+      "LP-13",
+      "LP-14",
+      "LP-19"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-OWN-001",
+    "requirement_id": "OWN-001",
+    "expected_outcome": "The landlord and authorized staff shall maintain property ownership-party profiles for solely and jointly owned properties within the landlord account.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-22",
+      "AT-31",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-15",
+      "LP-17",
+      "LP-37",
+      "LP-38"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-OWN-002",
+    "requirement_id": "OWN-002",
+    "expected_outcome": "Ownership-party profiles shall contain relevant identity, contact and communication details, with sensitive information restricted.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-22",
+      "AT-31",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-15",
+      "LP-17",
+      "LP-37",
+      "LP-38"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-OWN-003",
+    "requirement_id": "OWN-003",
+    "expected_outcome": "An ownership party may be associated with multiple properties within the relevant landlord-account scope.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-22",
+      "AT-31",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-15",
+      "LP-17",
+      "LP-37",
+      "LP-38"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-OWN-008",
+    "requirement_id": "OWN-008",
+    "expected_outcome": "Property and financial visibility shall follow the landlord account and granted record permissions; ownership percentages alone shall not grant login or cross-account access.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-22",
+      "AT-31",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-15",
+      "LP-17",
+      "LP-37",
+      "LP-38"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-OWN-009",
+    "requirement_id": "OWN-009",
+    "expected_outcome": "Each active property ownership arrangement shall contain either one owner at 100% or multiple owners with positive effective-dated percentages totaling exactly 100%; historical arrangements shall be preserved.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-22",
+      "AT-31",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-15",
+      "LP-17",
+      "LP-37",
+      "LP-38"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-001",
+    "requirement_id": "PROP-001",
+    "expected_outcome": "The landlord or authorized staff shall be able to create, view, update and archive property records.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-002",
+    "requirement_id": "PROP-002",
+    "expected_outcome": "A property shall have a name, type and address details.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-003",
+    "requirement_id": "PROP-003",
+    "expected_outcome": "Property types shall include apartment building, single-family, commercial, compound and other, or an equivalent configurable set.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-004",
+    "requirement_id": "PROP-004",
+    "expected_outcome": "Property records shall support a default currency.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-005",
+    "requirement_id": "PROP-005",
+    "expected_outcome": "The landlord or authorized staff shall be able to create and manage units within a property.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-006",
+    "requirement_id": "PROP-006",
+    "expected_outcome": "A unit shall belong to one property.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-007",
+    "requirement_id": "PROP-007",
+    "expected_outcome": "Unit records shall support unit name/number, optional floor/wing, bedrooms and bathrooms.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-008",
+    "requirement_id": "PROP-008",
+    "expected_outcome": "Unit records shall support base rent and default security deposit amounts.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-009",
+    "requirement_id": "PROP-009",
+    "expected_outcome": "Units shall have occupancy states such as vacant, occupied and reserved.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-010",
+    "requirement_id": "PROP-010",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "future_excluded",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-011",
+    "requirement_id": "PROP-011",
+    "expected_outcome": "The system shall prevent a unit from having overlapping active occupancy leases.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PROP-012",
+    "requirement_id": "PROP-012",
+    "expected_outcome": "The landlord or authorized staff shall be able to view properties and units by owner, location and occupancy status.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-03",
+      "AT-05",
+      "AT-18",
+      "AT-33",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-16",
+      "LP-17",
+      "LP-22"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-001",
+    "requirement_id": "TEN-001",
+    "expected_outcome": "The landlord or authorized staff shall be able to create and maintain tenant profiles.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-002",
+    "requirement_id": "TEN-002",
+    "expected_outcome": "A tenant profile shall support full name and at least one usable contact method.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-003",
+    "requirement_id": "TEN-003",
+    "expected_outcome": "Tenant profiles shall support phone number and email address.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-004",
+    "requirement_id": "TEN-004",
+    "expected_outcome": "Tenant profiles shall capture a national ID or passport identifier, protected as sensitive personal information.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-013",
+    "requirement_id": "TEN-013",
+    "expected_outcome": "The system shall record tenant identity-verification status, verification date and the staff member who performed the verification.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-014",
+    "requirement_id": "TEN-014",
+    "expected_outcome": "The landlord or authorized staff shall be able to securely attach an identity-document copy where collected and permitted by policy.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-005",
+    "requirement_id": "TEN-005",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "deferred_after_launch_R10",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-006",
+    "requirement_id": "TEN-006",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "deferred_after_launch_R10",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-007",
+    "requirement_id": "TEN-007",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "deferred_after_launch_R10",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-008",
+    "requirement_id": "TEN-008",
+    "expected_outcome": "Tenant status shall support prospect, active, notice given, past and blacklisted, or equivalent states.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-009",
+    "requirement_id": "TEN-009",
+    "expected_outcome": "The landlord or authorized staff shall be able to view a tenant's lease, invoice and payment history.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-010",
+    "requirement_id": "TEN-010",
+    "expected_outcome": "Tenants shall be able to access their own portal information.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-011",
+    "requirement_id": "TEN-011",
+    "expected_outcome": "The system shall preserve tenant history when a tenancy ends.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-TEN-012",
+    "requirement_id": "TEN-012",
+    "expected_outcome": "The system shall not expose a tenant's sensitive identity or financial details to other tenants or unrelated owners.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-04",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-18",
+      "LP-19",
+      "LP-20"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-001",
+    "requirement_id": "LEASE-001",
+    "expected_outcome": "The landlord or authorized staff shall be able to create, view, update and manage lease records.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-002",
+    "requirement_id": "LEASE-002",
+    "expected_outcome": "Each lease shall belong to exactly one tenant and one unit.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-003",
+    "requirement_id": "LEASE-003",
+    "expected_outcome": "A tenant may have multiple leases over time.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-004",
+    "requirement_id": "LEASE-004",
+    "expected_outcome": "A unit may have multiple leases over time, but must not have overlapping active occupancy arrangements.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-005",
+    "requirement_id": "LEASE-005",
+    "expected_outcome": "A lease shall record start date and optional end date.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-006",
+    "requirement_id": "LEASE-006",
+    "expected_outcome": "A lease shall record rent amount, billing cycle and rent due-day rules.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-007",
+    "requirement_id": "LEASE-007",
+    "expected_outcome": "Billing cycles shall support weekly, monthly, quarterly, semi-annual and annual periods, subject to the billing rules in Section 7.2.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-008",
+    "requirement_id": "LEASE-008",
+    "expected_outcome": "A lease shall support a grace period in days.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-009",
+    "requirement_id": "LEASE-009",
+    "expected_outcome": "A lease shall support a one-time late fee configured as a fixed amount or percentage of unpaid rent after grace; recurring daily fees shall not be supported.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-010",
+    "requirement_id": "LEASE-010",
+    "expected_outcome": "A lease shall record the agreed security deposit amount and deposit status through the deposit module.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-011",
+    "requirement_id": "LEASE-011",
+    "expected_outcome": "A lease may record advance rent periods or advance months paid.",
+    "launch_disposition": "required_by_retained_OQ_011",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-012",
+    "requirement_id": "LEASE-012",
+    "expected_outcome": "A lease shall support draft, active, expired and terminated states, or equivalent lifecycle states.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-013",
+    "requirement_id": "LEASE-013",
+    "expected_outcome": "Lease documents shall be attachable and securely stored.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-014",
+    "requirement_id": "LEASE-014",
+    "expected_outcome": "Renewals shall create a new lease record/version linked to the previous lease; the original lease terms shall not be overwritten.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-015",
+    "requirement_id": "LEASE-015",
+    "expected_outcome": "Lease termination shall trigger a controlled move-out workflow.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-016",
+    "requirement_id": "LEASE-016",
+    "expected_outcome": "The system shall preserve historical lease terms and status changes.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-LEASE-017",
+    "requirement_id": "LEASE-017",
+    "expected_outcome": "The landlord or authorized staff should receive visibility of leases approaching expiry.",
+    "launch_disposition": "included_lease_expiry_visibility",
+    "related_scenarios": [
+      "AT-04",
+      "AT-05",
+      "AT-06",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-21",
+      "LP-22",
+      "LP-23",
+      "LP-25",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-001",
+    "requirement_id": "BILL-001",
+    "expected_outcome": "The system shall generate rent invoices from active lease billing terms.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-002",
+    "requirement_id": "BILL-002",
+    "expected_outcome": "Invoice generation shall support scheduled background processing and authorized manual generation where needed.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-003",
+    "requirement_id": "BILL-003",
+    "expected_outcome": "Each invoice shall have a unique invoice number.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-004",
+    "requirement_id": "BILL-004",
+    "expected_outcome": "Each invoice shall identify its lease, tenant and unit.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-005",
+    "requirement_id": "BILL-005",
+    "expected_outcome": "Each invoice shall record its billing period, issue date, due date and grace-end date.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-006",
+    "requirement_id": "BILL-006",
+    "expected_outcome": "Each invoice shall record rent due, additional charges, late fees, total due, amount paid and balance due.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-007",
+    "requirement_id": "BILL-007",
+    "expected_outcome": "The system shall prevent duplicate invoices for the same lease and billing period.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-008",
+    "requirement_id": "BILL-008",
+    "expected_outcome": "The system shall calculate invoice due dates using the lease billing cycle and due-date rules.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-009",
+    "requirement_id": "BILL-009",
+    "expected_outcome": "Invoice status shall reflect whether it is upcoming, due today, paid in full, partially paid, within grace period, overdue, void or waived.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-010",
+    "requirement_id": "BILL-010",
+    "expected_outcome": "Authorized users shall be able to review invoices and their calculation details.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-011",
+    "requirement_id": "BILL-011",
+    "expected_outcome": "Authorized users shall be able to void or waive an invoice with a reason and audit record.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-012",
+    "requirement_id": "BILL-012",
+    "expected_outcome": "The system shall support additional charges, with itemized line items recommended for traceability.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-013",
+    "requirement_id": "BILL-013",
+    "expected_outcome": "The system shall calculate late fees according to the lease's configured rule and applicable policy.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-014",
+    "requirement_id": "BILL-014",
+    "expected_outcome": "The system shall not apply late fees before the configured grace period ends.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-015",
+    "requirement_id": "BILL-015",
+    "expected_outcome": "Invoice balances shall be updated from valid payment allocations and approved adjustments.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-BILL-016",
+    "requirement_id": "BILL-016",
+    "expected_outcome": "The system shall provide lists and filters for paid, unpaid, partially paid, due and overdue invoices.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-06",
+      "AT-07",
+      "AT-08",
+      "AT-09",
+      "AT-30",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-25",
+      "LP-26",
+      "LP-27"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-001",
+    "requirement_id": "PAY-001",
+    "expected_outcome": "The landlord or authorized staff shall be able to record payments manually.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-002",
+    "requirement_id": "PAY-002",
+    "expected_outcome": "Cash shall be supported for the initial release. The payment model shall be extensible to bank transfer, mobile money, card, cheque and other methods for later rollout.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-003",
+    "requirement_id": "PAY-003",
+    "expected_outcome": "A payment shall record tenant, lease, amount, date, method and recorder/source.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-004",
+    "requirement_id": "PAY-004",
+    "expected_outcome": "Payments shall support transaction references where available.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-005",
+    "requirement_id": "PAY-005",
+    "expected_outcome": "The system shall generate a unique receipt number for each accepted payment.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-006",
+    "requirement_id": "PAY-006",
+    "expected_outcome": "Payments shall be allocated to one or more invoices through allocation records.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-007",
+    "requirement_id": "PAY-007",
+    "expected_outcome": "The system shall support partial invoice payments.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-008",
+    "requirement_id": "PAY-008",
+    "expected_outcome": "The system shall support an overpayment/tenant credit balance rather than silently losing or misallocating excess funds.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-009",
+    "requirement_id": "PAY-009",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "adapter_contract_only_live_deferred",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-010",
+    "requirement_id": "PAY-010",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "adapter_contract_only_live_deferred",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-011",
+    "requirement_id": "PAY-011",
+    "expected_outcome": "The system shall maintain a clear payment and allocation history.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-012",
+    "requirement_id": "PAY-012",
+    "expected_outcome": "Authorized users shall be able to issue or resend payment receipts.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-013",
+    "requirement_id": "PAY-013",
+    "expected_outcome": "Financial transactions shall not be permanently deleted as a normal correction method. Reversals or corrections shall preserve the original transaction and audit history.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-014",
+    "requirement_id": "PAY-014",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "external_reconciliation_import_deferred_cash_launch",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-PAY-015",
+    "requirement_id": "PAY-015",
+    "expected_outcome": "The payment integration layer shall be provider-independent so that a payment provider can be selected or changed without rewriting core rent accounting logic.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-10",
+      "AT-11",
+      "AT-12",
+      "AT-13",
+      "AT-14",
+      "AT-15",
+      "AT-16",
+      "AT-32"
+    ],
+    "work_packages": [
+      "LP-28",
+      "LP-29",
+      "LP-30",
+      "LP-33"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-DEP-001",
+    "requirement_id": "DEP-001",
+    "expected_outcome": "The system shall record the deposit amount expected under a lease.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-17",
+      "AT-18",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-31",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-DEP-002",
+    "requirement_id": "DEP-002",
+    "expected_outcome": "The system shall record deposit receipts, including amount, date, method, reference and receipt details.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-17",
+      "AT-18",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-31",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-DEP-003",
+    "requirement_id": "DEP-003",
+    "expected_outcome": "The system shall calculate the deposit amount received and outstanding.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-17",
+      "AT-18",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-31",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-DEP-004",
+    "requirement_id": "DEP-004",
+    "expected_outcome": "The system shall record authorized deductions from a deposit, with reasons and supporting details.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-17",
+      "AT-18",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-31",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-DEP-005",
+    "requirement_id": "DEP-005",
+    "expected_outcome": "The system shall record deposit refunds at move-out.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-17",
+      "AT-18",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-31",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-DEP-006",
+    "requirement_id": "DEP-006",
+    "expected_outcome": "Deposit transactions shall be distinguishable from rent payments and rent income.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-17",
+      "AT-18",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-31",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-DEP-007",
+    "requirement_id": "DEP-007",
+    "expected_outcome": "The system shall show the deposit balance and transaction history for the relevant lease.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-17",
+      "AT-18",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-31",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-DEP-008",
+    "requirement_id": "DEP-008",
+    "expected_outcome": "Deposit settlement shall be included in the move-out process.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-17",
+      "AT-18",
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-31",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-MOVE-001",
+    "requirement_id": "MOVE-001",
+    "expected_outcome": "The landlord or authorized staff shall be able to initiate a move-out process for a tenant and lease.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-18"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-MOVE-002",
+    "requirement_id": "MOVE-002",
+    "expected_outcome": "The system shall record the notice date and intended vacating/termination date where applicable.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-18"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-MOVE-003",
+    "requirement_id": "MOVE-003",
+    "expected_outcome": "The system shall show unpaid invoices, credits and other outstanding tenant balances.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-18"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-MOVE-004",
+    "requirement_id": "MOVE-004",
+    "expected_outcome": "The system shall support final rent and charge review.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-18"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-MOVE-005",
+    "requirement_id": "MOVE-005",
+    "expected_outcome": "The system shall support security deposit deductions and refund settlement.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-18"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-MOVE-006",
+    "requirement_id": "MOVE-006",
+    "expected_outcome": "The system shall record the final move-out outcome and relevant notes/documents.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-18"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-MOVE-007",
+    "requirement_id": "MOVE-007",
+    "expected_outcome": "The lease shall be terminated or closed through an authorized action.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-18"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-MOVE-008",
+    "requirement_id": "MOVE-008",
+    "expected_outcome": "The unit shall only be marked vacant after the move-out process reaches the appropriate completion state.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-18"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-MOVE-009",
+    "requirement_id": "MOVE-009",
+    "expected_outcome": "The system should support recording that a unit requires repairs or inspection before it is made available again. Full maintenance management remains deferred.",
+    "launch_disposition": "included_availability_hold_only_no_maintenance_workflow",
+    "related_scenarios": [
+      "AT-18"
+    ],
+    "work_packages": [
+      "LP-24",
+      "LP-32"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REN-001",
+    "requirement_id": "REN-001",
+    "expected_outcome": "The landlord or authorized staff shall be able to initiate a renewal for an expiring lease.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-23",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REN-002",
+    "requirement_id": "REN-002",
+    "expected_outcome": "A renewal shall create a new lease record linked to the prior lease.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-23",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REN-003",
+    "requirement_id": "REN-003",
+    "expected_outcome": "Historical rent, dates, deposit and other terms shall remain preserved on the previous lease.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-23",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REN-004",
+    "requirement_id": "REN-004",
+    "expected_outcome": "The new lease shall hold the newly agreed terms and dates.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-23",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REN-005",
+    "requirement_id": "REN-005",
+    "expected_outcome": "The system should show a tenant's lease history in chronological order.",
+    "launch_disposition": "included_history_support",
+    "related_scenarios": [
+      "AT-19"
+    ],
+    "work_packages": [
+      "LP-23",
+      "LP-31"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-EXP-001",
+    "requirement_id": "EXP-001",
+    "expected_outcome": "The landlord or authorized staff shall record operating expenses against a property within their landlord account.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-20",
+      "AT-21",
+      "AT-23"
+    ],
+    "work_packages": [
+      "LP-36",
+      "LP-37"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-EXP-002",
+    "requirement_id": "EXP-002",
+    "expected_outcome": "Expenses shall include amount, date, category, description and recorder.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-20",
+      "AT-21",
+      "AT-23"
+    ],
+    "work_packages": [
+      "LP-36",
+      "LP-37"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-EXP-003",
+    "requirement_id": "EXP-003",
+    "expected_outcome": "The system shall support receipt or supporting-document attachments.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-20",
+      "AT-21",
+      "AT-23"
+    ],
+    "work_packages": [
+      "LP-36",
+      "LP-37"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-EXP-004",
+    "requirement_id": "EXP-004",
+    "expected_outcome": "Landlord-entered expenses shall be authorized on explicit save/confirmation; accountant or assistant expenses shall require landlord approval unless a later explicit delegated limit is configured, under final policy R-04.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-20",
+      "AT-21",
+      "AT-23"
+    ],
+    "work_packages": [
+      "LP-36",
+      "LP-37"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-EXP-005",
+    "requirement_id": "EXP-005",
+    "expected_outcome": "The system shall distinguish recorded expenses from authorized property expenses eligible for inclusion in landlord financial summaries; no agency agreement or owner-remittance deduction is required.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-20",
+      "AT-21",
+      "AT-23"
+    ],
+    "work_packages": [
+      "LP-36",
+      "LP-37"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-EXP-006",
+    "requirement_id": "EXP-006",
+    "expected_outcome": "Expenses included in financial summaries shall be traceable to their property, evidence, authorization and historical ownership share where applicable.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-20",
+      "AT-21",
+      "AT-23"
+    ],
+    "work_packages": [
+      "LP-36",
+      "LP-37"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-EXP-007",
+    "requirement_id": "EXP-007",
+    "expected_outcome": "The system should support expense categories and property-level expense summaries.",
+    "launch_disposition": "included_expense_category_support",
+    "related_scenarios": [
+      "AT-20",
+      "AT-21",
+      "AT-23"
+    ],
+    "work_packages": [
+      "LP-36",
+      "LP-37"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-001",
+    "requirement_id": "NOT-001",
+    "expected_outcome": "The system shall provide a notification service for automated and manually triggered messages.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-002",
+    "requirement_id": "NOT-002",
+    "expected_outcome": "SMS shall be the primary notification channel for the initial release.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-003",
+    "requirement_id": "NOT-003",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "deferred_after_launch_R10",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-004",
+    "requirement_id": "NOT-004",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "future_excluded",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-005",
+    "requirement_id": "NOT-005",
+    "expected_outcome": "The system shall support upcoming rent reminders.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-006",
+    "requirement_id": "NOT-006",
+    "expected_outcome": "The system shall support due-date reminders.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-007",
+    "requirement_id": "NOT-007",
+    "expected_outcome": "The system shall support grace-period and overdue notices.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-008",
+    "requirement_id": "NOT-008",
+    "expected_outcome": "The system shall support late-fee notices.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-009",
+    "requirement_id": "NOT-009",
+    "expected_outcome": "The system shall support payment confirmation/receipt notifications.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-010",
+    "requirement_id": "NOT-010",
+    "expected_outcome": "Verify launch exclusion under the accepted scope policy; retain original capability for future scope.",
+    "launch_disposition": "deferred_after_launch_R10",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-011",
+    "requirement_id": "NOT-011",
+    "expected_outcome": "Each notification attempt shall be logged with type, recipient, channel, scheduled time, sent time, status and provider reference where available.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-012",
+    "requirement_id": "NOT-012",
+    "expected_outcome": "The system shall prevent duplicate reminders for the same defined event and schedule.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-013",
+    "requirement_id": "NOT-013",
+    "expected_outcome": "Failed notifications shall be visible to authorized staff and eligible for controlled retry.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-014",
+    "requirement_id": "NOT-014",
+    "expected_outcome": "The notification provider shall be replaceable without rewriting business workflows.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-NOT-015",
+    "requirement_id": "NOT-015",
+    "expected_outcome": "The system shall respect stored contact details and notification preferences where configured.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-24",
+      "AT-32",
+      "AT-33",
+      "AT-38"
+    ],
+    "work_packages": [
+      "LP-34",
+      "LP-35"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-001",
+    "requirement_id": "REP-001",
+    "expected_outcome": "The landlord dashboard shall summarize authorized properties, units, occupancy and vacancies within the active landlord account.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-002",
+    "requirement_id": "REP-002",
+    "expected_outcome": "The system shall report rent invoiced, collected and outstanding for a selected period.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-003",
+    "requirement_id": "REP-003",
+    "expected_outcome": "The system shall report overdue invoices and balances.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-004",
+    "requirement_id": "REP-004",
+    "expected_outcome": "The system shall provide property-level collection and occupancy reports.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-005",
+    "requirement_id": "REP-005",
+    "expected_outcome": "The system shall provide tenant lists and tenant balance/history views.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-006",
+    "requirement_id": "REP-006",
+    "expected_outcome": "The system shall provide lease expiry and renewal visibility.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-007",
+    "requirement_id": "REP-007",
+    "expected_outcome": "The system shall provide landlord-account financial summaries and property ownership-share summaries using the applicable historical percentages.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-008",
+    "requirement_id": "REP-008",
+    "expected_outcome": "The system shall report rental collections, property expenses and ownership-share results; agency commissions and agency-to-owner settlements are excluded.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-009",
+    "requirement_id": "REP-009",
+    "expected_outcome": "Reports should support filters by date range, ownership party, property, unit and status within the authorized landlord account.",
+    "launch_disposition": "included_scoped_report_filters",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-010",
+    "requirement_id": "REP-010",
+    "expected_outcome": "Reports shall support authorized PDF and CSV exports at launch under final policy R-10, with the same account and record scope as the on-screen report.",
+    "launch_disposition": "included_at_launch_PDF_and_CSV_R10",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-REP-011",
+    "requirement_id": "REP-011",
+    "expected_outcome": "Reports and exports shall be restricted to the active landlord account and the user's authorized property and tenant relationships.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-26",
+      "AT-29",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-17",
+      "LP-27",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUD-001",
+    "requirement_id": "AUD-001",
+    "expected_outcome": "The system shall record who performed important create, update, approve, reverse and delete/archive actions.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-16",
+      "AT-25",
+      "AT-32",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-09",
+      "LP-40"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUD-002",
+    "requirement_id": "AUD-002",
+    "expected_outcome": "Financial records and their corrections shall be traceable.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-16",
+      "AT-25",
+      "AT-32",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-09",
+      "LP-40"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUD-003",
+    "requirement_id": "AUD-003",
+    "expected_outcome": "Changes to ownership arrangements, lease terms, expenses, invoices, payments and controlled corrections shall be auditable within their landlord account.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-16",
+      "AT-25",
+      "AT-32",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-09",
+      "LP-40"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUD-004",
+    "requirement_id": "AUD-004",
+    "expected_outcome": "Audit records shall include timestamp, actor, action, affected record and relevant change details where appropriate.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-16",
+      "AT-25",
+      "AT-32",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-09",
+      "LP-40"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-AUD-005",
+    "requirement_id": "AUD-005",
+    "expected_outcome": "Ordinary users shall not be able to alter or erase audit history.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-16",
+      "AT-25",
+      "AT-32",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-09",
+      "LP-40"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-FILE-001",
+    "requirement_id": "FILE-001",
+    "expected_outcome": "The system shall support uploading and securely storing lease documents.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-10",
+      "LP-18",
+      "LP-23",
+      "LP-31",
+      "LP-36"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-FILE-002",
+    "requirement_id": "FILE-002",
+    "expected_outcome": "The system shall support payment receipts and expense evidence where applicable.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-10",
+      "LP-18",
+      "LP-23",
+      "LP-31",
+      "LP-36"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-FILE-003",
+    "requirement_id": "FILE-003",
+    "expected_outcome": "File access shall require active landlord-account authorization, parent-record permissions and additional sensitivity restrictions where applicable.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-10",
+      "LP-18",
+      "LP-23",
+      "LP-31",
+      "LP-36"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-FILE-004",
+    "requirement_id": "FILE-004",
+    "expected_outcome": "The system shall use S3-compatible object storage or an equivalent storage abstraction.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-02",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-10",
+      "LP-18",
+      "LP-23",
+      "LP-31",
+      "LP-36"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-FILE-005",
+    "requirement_id": "FILE-005",
+    "expected_outcome": "The system should support file metadata, upload timestamps and uploader identity.",
+    "launch_disposition": "included_private_file_metadata",
+    "related_scenarios": [
+      "AT-02",
+      "AT-25",
+      "AT-33"
+    ],
+    "work_packages": [
+      "LP-10",
+      "LP-18",
+      "LP-23",
+      "LP-31",
+      "LP-36"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-001",
+    "requirement_id": "ACC-001",
+    "expected_outcome": "The platform shall support multiple independent landlord accounts on one shared application.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-002",
+    "requirement_id": "ACC-002",
+    "expected_outcome": "Each landlord account shall isolate its properties, units, tenants, leases, financial records, files, notifications and reporting from unrelated accounts.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-003",
+    "requirement_id": "ACC-003",
+    "expected_outcome": "Each landlord account shall have a landlord principal and may have optional accountant or assistant memberships.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-004",
+    "requirement_id": "ACC-004",
+    "expected_outcome": "Staff membership shall be explicitly granted and revocable within a landlord account; it shall not grant access to other landlord accounts.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-005",
+    "requirement_id": "ACC-005",
+    "expected_outcome": "Backend operations, asynchronous work, exports and file retrieval shall enforce the active landlord-account boundary.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-006",
+    "requirement_id": "ACC-006",
+    "expected_outcome": "A user authorized in more than one landlord account shall select an active account context; each request and resulting data shall be scoped to that authorized context.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-007",
+    "requirement_id": "ACC-007",
+    "expected_outcome": "A property shall belong to one operational landlord-account context and shall support both sole ownership at 100% and joint ownership totaling 100%.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-008",
+    "requirement_id": "ACC-008",
+    "expected_outcome": "Property ownership percentages shall not be treated as staff permissions or automatic access to an unrelated landlord account.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-009",
+    "requirement_id": "ACC-009",
+    "expected_outcome": "The system shall preserve membership and ownership changes in the audit history, including revocation and effective dates.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-010",
+    "requirement_id": "ACC-010",
+    "expected_outcome": "A platform administrator shall provision each landlord account and its correct principal/context; landlords shall invite their own staff. Public landlord self-registration is excluded from launch under R-01.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-ACC-011",
+    "requirement_id": "ACC-011",
+    "expected_outcome": "The operating landlord shall be represented among each property's active ownership parties, holding 100% for sole ownership or a positive share for joint ownership; optional staff access shall not substitute for landlord ownership.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-01",
+      "AT-02",
+      "AT-33",
+      "AT-34",
+      "AT-35",
+      "AT-37"
+    ],
+    "work_packages": [
+      "LP-06",
+      "LP-08",
+      "LP-11",
+      "LP-13",
+      "LP-14"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-SHR-001",
+    "requirement_id": "SHR-001",
+    "expected_outcome": "Financial summaries shall distinguish rent invoiced, rent received, rent allocated, unapplied credit, designated advance and security deposits.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-21",
+      "AT-22",
+      "AT-26",
+      "AT-31",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-37",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-SHR-002",
+    "requirement_id": "SHR-002",
+    "expected_outcome": "Ownership-share summaries shall use the applicable effective ownership arrangement and reconcile their rounded shares to the property source amount.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-21",
+      "AT-22",
+      "AT-26",
+      "AT-31",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-37",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-SHR-003",
+    "requirement_id": "SHR-003",
+    "expected_outcome": "A sole-owner summary shall attribute 100% of its applicable source amount to that owner; joint-owner summaries shall use the recorded percentages.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-21",
+      "AT-22",
+      "AT-26",
+      "AT-31",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-37",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  },
+  {
+    "id": "AC-SHR-004",
+    "requirement_id": "SHR-004",
+    "expected_outcome": "An ownership-share summary shall be informational and shall not assert that a payout, external transfer, tax deduction or agency commission has occurred.",
+    "launch_disposition": "required",
+    "related_scenarios": [
+      "AT-21",
+      "AT-22",
+      "AT-26",
+      "AT-31",
+      "AT-36"
+    ],
+    "work_packages": [
+      "LP-37",
+      "LP-38",
+      "LP-39"
+    ],
+    "execution_status": "not_run",
+    "observed_result": null,
+    "evidence": []
+  }
+]

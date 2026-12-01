@@ -1,0 +1,125 @@
+{
+  "recorded_on": "2026-11-23",
+  "scope": "User-requested sign-in-only interface, marketing-copy removal and supplied illustration",
+  "requirements": [
+    "AUTH-001",
+    "AUTH-009",
+    "ACC-010"
+  ],
+  "work_packages": [
+    "LP-08",
+    "LP-11",
+    "LP-40"
+  ],
+  "illustration": {
+    "source": "img/Computer login-pana.png",
+    "format": "PNG",
+    "width": 2000,
+    "height": 2000,
+    "bytes": 279485,
+    "integration": "direct static Next.js image import; pixels not edited"
+  },
+  "connected_browser": {
+    "passed": 3,
+    "failed": 0,
+    "evidence": ".cache/signin-browser-results.json",
+    "coverage": [
+      "real login and account switching",
+      "session revocation",
+      "existing-principal invitation sign-in"
+    ]
+  },
+  "existing_browser_checks": {
+    "passed": 2,
+    "failed": 0,
+    "evidence": ".cache/signin-preview-browser-results.json",
+    "coverage": [
+      "stubbed recovery/reset form contract",
+      "selected accessibility for sign-in/cash/reports"
+    ]
+  },
+  "visual_review": {
+    "result": "passed",
+    "script": ".cache/signin-review.mjs",
+    "screenshots": [
+      ".cache/signin-desktop.png",
+      ".cache/signin-mobile.png"
+    ],
+    "checks": [
+      "provided image decodes",
+      "all requested phrases absent",
+      "preview-entry controls absent",
+      "no horizontal overflow",
+      "desktop/mobile selected WCAG A/AA axe rules",
+      "recovery navigation",
+      "no browser page errors"
+    ]
+  },
+  "web_typecheck": "passed",
+  "web_production_build": {
+    "result": "passed",
+    "evidence": ".cache/signin-build.log"
+  },
+  "runtime": {
+    "review_url": "http://127.0.0.1:3002/login",
+    "api_url": "http://127.0.0.1:4001"
+  },
+  "backend_changed": false,
+  "external_deployment_performed": false,
+  "live_email_delivery_claimed": false,
+  "original_approvals_or_phase_gates_changed": false,
+  "source_hashes": [
+    {
+      "path": "apps/web/src/components/application.tsx",
+      "sha256": "8076e2066cd08be35d8ad3f6cdac002534e6e36c6e262ce7bdbd090016df137e"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "61d05f3f96c45fbc714fe121ba9d567998c2787498c934c68d17739e358b4721"
+    },
+    {
+      "path": "img/Computer login-pana.png",
+      "sha256": "31accaa05d6e0b1d7d33a4fb234006413f011c3a7ae9ebce0d7eea85334588e3"
+    },
+    {
+      "path": "apps/web/e2e-foundation/accounts.spec.ts",
+      "sha256": "e39fd97a55ec52879fad4a5ebcf4213ab6902ba8e415ecddab17cae645a22371"
+    },
+    {
+      "path": "apps/web/e2e-foundation/foundation.spec.ts",
+      "sha256": "e51cce183d54c77a16cf2c75c89ac0ad0d96481d5a47f0904d56c1a052521a41"
+    },
+    {
+      "path": "apps/web/e2e-foundation/invoices.spec.ts",
+      "sha256": "195b8010fa1a136dd81d7b71db12348a986f826b1ad0c8ab4513f44510bac2db"
+    },
+    {
+      "path": "apps/web/e2e-foundation/landlord-dashboard.spec.ts",
+      "sha256": "4ce1ad1b1e378ede9cfbeee30d660ee055432e0a2d0b289b6004d09cb56518c4"
+    },
+    {
+      "path": "apps/web/e2e-foundation/leases.spec.ts",
+      "sha256": "d3e20db5458206bd1efaa7a4964d63dcc81d32f8e3ffd615bb2f8be6fe1836df"
+    },
+    {
+      "path": "apps/web/e2e-foundation/properties.spec.ts",
+      "sha256": "fbc6a0b47dd760d360fd1117ea48b7a823ea0792f16c7269856d2a27fa076a51"
+    },
+    {
+      "path": "apps/web/e2e-foundation/refresh.spec.ts",
+      "sha256": "17e1da6e5b85f91774a9b899e4c0d2acc9cc0889d87007c383dcf264dc4b1e7b"
+    },
+    {
+      "path": "apps/web/e2e-foundation/tenants.spec.ts",
+      "sha256": "edbc8596a6bb189541483b0144e70e55fbfb4f87ee4a07003ec69f6b667357a5"
+    },
+    {
+      "path": "apps/web/e2e/frontend.spec.ts",
+      "sha256": "d00f88df65f1852d99fba32dbb1b50add78189804fd59075a0c4765466e5c24a"
+    },
+    {
+      "path": "apps/web/e2e/workflows.spec.ts",
+      "sha256": "bda29ac9fc431ef09dd3aa909748ea3f9c9eb1e5f2f02b947de061ccb518196d"
+    }
+  ]
+}

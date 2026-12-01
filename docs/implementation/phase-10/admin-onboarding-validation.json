@@ -1,0 +1,110 @@
+{
+  "recorded_on": "2026-11-23",
+  "scope": "User-requested platform admin dashboard and principal setup-link correction",
+  "report": "docs/implementation/phase-10/ADMIN_ONBOARDING_FIX.md",
+  "requirements": [
+    "ACC-001",
+    "ACC-002",
+    "ACC-003",
+    "ACC-006",
+    "ACC-010",
+    "AUTH-001",
+    "AUTH-004",
+    "AUTH-005",
+    "AUTH-008"
+  ],
+  "work_packages": [
+    "LP-08",
+    "LP-11",
+    "LP-13",
+    "LP-40"
+  ],
+  "checks": {
+    "api_account_integration": {
+      "passed": 19,
+      "failed": 0,
+      "command": "npm run test:accounts"
+    },
+    "connected_account_browser": {
+      "passed": 7,
+      "failed": 0,
+      "command": "node ../../node_modules/@playwright/test/cli.js test --config ../../.cache/admin-review.config.ts accounts.spec.ts",
+      "working_directory": "apps/web",
+      "evidence": ".cache/admin-review-browser-full-results.json"
+    },
+    "targeted_replacement_link_mobile_browser": {
+      "passed": 2,
+      "failed": 0,
+      "evidence": ".cache/admin-review-browser-focused-results.json"
+    },
+    "frontend_unit": {
+      "passed": 27,
+      "failed": 0,
+      "command": "npm test"
+    },
+    "api_unit": {
+      "passed": 20,
+      "failed": 0,
+      "command": "npm run test:api"
+    },
+    "api_build": "passed",
+    "web_production_build": "passed; isolated .next-admin-build output",
+    "api_typecheck": "passed",
+    "web_typecheck": "passed",
+    "desktop_mobile_visual_review": "actual synthetic dashboard captures reviewed; mobile table scroll stays inside the card",
+    "selected_mobile_axe_accessibility": "passed in connected browser suite"
+  },
+  "runtime": {
+    "web_origin": "http://127.0.0.1:3002",
+    "api_origin": "http://127.0.0.1:4001",
+    "web_http_status": 200,
+    "api_health_http_status": 200,
+    "database": "existing local development database",
+    "original_port_4000_restart": "not performed: Windows process access denied"
+  },
+  "original_phase_gates_changed": false,
+  "external_deployment_performed": false,
+  "new_migrations": [],
+  "source_hashes": [
+    {
+      "path": "apps/api/src/accounts.ts",
+      "sha256": "fc04309d98d6b56f157981d3dbc914b48e7a678e19a6ea1fe221178ef9c5c31f"
+    },
+    {
+      "path": "apps/api/tests/accounts.cjs",
+      "sha256": "2958e5602a840ee948b92f7f09234bb9154e4a34119d4be096b805ce112fbe20"
+    },
+    {
+      "path": "apps/web/src/components/connected.tsx",
+      "sha256": "e16653af03e639389b0fe678be12d7c4c636a0881fff8b3e6eb6dee909e77d80"
+    },
+    {
+      "path": "apps/web/src/components/platform-workspace.tsx",
+      "sha256": "7b9a1d10f7e7e23f57aaa270b0c0878c5e2a55a83021e45aac5be06a4e2789ea"
+    },
+    {
+      "path": "apps/web/src/components/account-administration.tsx",
+      "sha256": "536df179e72d3a830695214af3a4b6388193536cbc33170cfca38a0cf87b8ba1"
+    },
+    {
+      "path": "apps/web/src/components/connected-invitation.tsx",
+      "sha256": "72cf7b7b5f7f3d45a2e4c11130af71d5d61f5e8abd15b5ecef78bc07af4b711d"
+    },
+    {
+      "path": "apps/web/src/lib/accounts-client.ts",
+      "sha256": "b5fca14651991f591aaa9231d2053ef5b9a5b2ff58ce90aff842f971c9c657c9"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "f2a399ee8e56e0f99780f5256de62b73c77f6d28c383d58356f6b32a782e7c0b"
+    },
+    {
+      "path": "apps/web/next.config.ts",
+      "sha256": "4b6cc9c7c1a0e598df5c08903f2edda4b77164ec2f29b26de750f8d80e2232a9"
+    },
+    {
+      "path": "apps/web/e2e-foundation/accounts.spec.ts",
+      "sha256": "dea946861a61abdda06b29c77d7c8c991c5ef85ce5f5b62e291c03c52d119ca9"
+    }
+  ]
+}

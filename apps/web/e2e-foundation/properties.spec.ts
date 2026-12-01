@@ -32,27 +32,35 @@ async function login(page: Page, email = owner.email, password = owner.password)
     await expect(page.locator('#landlord-navigation select')).toBeEnabled();
     await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
   }
-  if (await page.locator('#landlord-navigation').count())
-    await page.getByRole('navigation', { name: 'Landlord workspace' }).getByRole('link', { name: 'Properties', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Property portfolio' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Refresh properties', exact: true })).toBeEnabled();
+  if (email === owner.email)
+    await page
+      .getByRole('navigation', { name: 'Landlord workspace' })
+      .getByRole('link', { name: 'Buildings', exact: true })
+      .click();
+  await expect(page.getByRole('region', { name: 'Building portfolio' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh buildings', exact: true })).toBeEnabled();
 }
-const portfolio = (page: Page) => page.getByRole('region', { name: 'Property portfolio' });
+const portfolio = (page: Page) => page.getByRole('region', { name: 'Building portfolio' });
 async function createProperty(page: Page, name: string) {
-  await portfolio(page).getByRole('button', { name: 'Add property', exact: true }).click();
+  await portfolio(page).getByRole('button', { name: 'Add building', exact: true }).click();
   const d = page.getByRole('dialog');
-  await d.getByLabel('Property name', { exact: true }).fill(name);
+  await d.getByLabel('Building name', { exact: true }).fill(name);
+  await d.getByLabel('Total floors', { exact: true }).fill('4');
+  await d.getByLabel('Total parking slots', { exact: true }).fill('12');
   await d.getByLabel('Street address', { exact: true }).fill('Synthetic Browser Street');
   await d.getByLabel('City', { exact: true }).fill('Jinja');
   await d.getByLabel('Country code', { exact: true }).fill('UG');
-  await d.getByRole('button', { name: 'Save property', exact: true }).click();
+  await d.getByRole('button', { name: 'Save building', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(portfolio(page).getByRole('heading', { name, exact: true })).toBeVisible();
+  await expect(portfolio(page).getByText(/Floors: 4 .*Parking slots: 12/)).toBeVisible();
+  await portfolio(page).getByRole('tab', { name: /^Ownership/ }).click();
   await expect(
     portfolio(page).getByRole('button', { name: 'Draft ownership arrangement', exact: true }),
   ).toBeEnabled();
 }
 async function sole(page: Page) {
+  await portfolio(page).getByRole('tab', { name: /^Ownership/ }).click();
   await portfolio(page)
     .getByRole('button', { name: 'Draft ownership arrangement', exact: true })
     .click();
@@ -69,11 +77,12 @@ async function sole(page: Page) {
   await d.getByRole('checkbox').check();
   await d.getByRole('button', { name: 'Confirm ownership activation', exact: true }).click();
   await expect(d).toBeHidden();
-  await portfolio(page).getByRole('button', { name: 'Activate property', exact: true }).click();
-  await expect(portfolio(page).getByText('Property activated.', { exact: true })).toBeVisible();
+  await portfolio(page).getByRole('button', { name: 'Activate building', exact: true }).click();
+  await expect(portfolio(page).getByText('Building activated.', { exact: true })).toBeVisible();
 }
 async function unit(page: Page, name = 'Browser Unit') {
-  await portfolio(page).getByRole('button', { name: 'Add unit', exact: true }).click();
+  await portfolio(page).getByRole('tab', { name: /^Rental units/ }).click();
+  await portfolio(page).getByRole('button', { name: 'Add unit', exact: true }).first().click();
   const d = page.getByRole('dialog');
   await d.getByLabel('Unit name', { exact: true }).fill(name);
   await d.getByLabel('Base rent', { exact: true }).fill('450000');
@@ -82,7 +91,7 @@ async function unit(page: Page, name = 'Browser Unit') {
   await expect(d).toBeHidden();
   await expect(portfolio(page).getByRole('row').filter({ hasText: name })).toBeVisible();
 }
-test('PROP-001 PROP-005 PROP-009 OWN-009 LP-16/17: connected sole property, unit and reservation cancellation', async ({
+test('PROP-001 PROP-005 PROP-009 OWN-009 LP-16/17: connected sole building, unit and reservation cancellation', async ({
   page,
 }) => {
   await login(page);
@@ -100,9 +109,12 @@ test('PROP-001 PROP-005 PROP-009 OWN-009 LP-16/17: connected sole property, unit
   await d.getByRole('button', { name: 'Create reservation', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(portfolio(page).getByRole('row').filter({ hasText: 'Browser Unit' })).toContainText(
-    'reserved',
+    'Reserved',
   );
-  await portfolio(page).getByRole('button', { name: 'View reservations', exact: true }).click();
+  await portfolio(page)
+    .getByRole('button', { name: 'More actions for Browser Unit', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: /View reservations/ }).click();
   await portfolio(page).getByRole('button', { name: 'Cancel reservation', exact: true }).click();
   d = page.getByRole('dialog');
   await d.getByLabel('Reason for change', { exact: true }).fill('Synthetic browser cancellation');
@@ -110,7 +122,7 @@ test('PROP-001 PROP-005 PROP-009 OWN-009 LP-16/17: connected sole property, unit
   await d.getByRole('button', { name: 'Confirm change', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(portfolio(page).getByRole('row').filter({ hasText: 'Browser Unit' })).toContainText(
-    'vacant',
+    'Vacant',
   );
   await page.screenshot({ path: '../../.cache/phase3-property-desktop.png', fullPage: true });
 });
@@ -120,6 +132,7 @@ test('OWN-009 ACC-009 ACC-011 LP-17: connected joint successor keeps the origina
   await login(page);
   await createProperty(page, 'Browser Joint ' + randomUUID());
   await sole(page);
+  await portfolio(page).getByRole('tab', { name: /^Ownership/ }).click();
   await portfolio(page)
     .getByRole('button', { name: 'Draft ownership arrangement', exact: true })
     .click();
@@ -129,7 +142,7 @@ test('OWN-009 ACC-009 ACC-011 LP-17: connected joint successor keeps the origina
   await d.getByRole('button', { name: 'Add ownership share', exact: true }).click();
   await d.getByLabel('Ownership party 2', { exact: true }).selectOption(owner.coPartyId);
   await d.getByLabel('Share percentage 2', { exact: true }).fill('40');
-  await expect(d.getByText(/Total: 100.000000%/)).toBeVisible();
+  await expect(d.getByText(/Total: 100%/)).toBeVisible();
   await d.getByRole('button', { name: 'Save ownership draft', exact: true }).click();
   await expect(d).toBeHidden();
   await portfolio(page).getByRole('button', { name: 'Activate ownership', exact: true }).click();
@@ -140,32 +153,33 @@ test('OWN-009 ACC-009 ACC-011 LP-17: connected joint successor keeps the origina
   await d.getByRole('button', { name: 'Confirm ownership activation', exact: true }).click();
   await expect(d).toBeHidden();
   const region = portfolio(page);
-  await expect(region.getByRole('row').filter({ hasText: 'retired' })).toContainText('100.000000%');
-  await expect(region.getByRole('row').filter({ hasText: '60.000000%' })).toContainText(
-    '40.000000%',
-  );
+  await expect(region.getByRole('row').filter({ hasText: 'Retired' })).toContainText('100%');
+  await expect(region.getByRole('row').filter({ hasText: '60%' })).toContainText('40%');
 });
-test('OWN-008 AUTH-004 PROP-012 LP-16/17: co-owner sees the explicitly granted property without management controls', async ({
+test('OWN-008 AUTH-004 PROP-012 LP-16/17: co-owner sees the explicitly granted building without management controls', async ({
   page,
 }) => {
   await login(page, base.users.unlinked.email, base.users.unlinked.password);
   const region = portfolio(page);
-  await expect(region.getByRole('button', { name: 'Add property', exact: true })).toHaveCount(0);
-  await expect(region.getByRole('button', { name: 'Open property', exact: true })).toHaveCount(1);
-  await expect(region.getByRole('button', { name: 'Edit property', exact: true })).toHaveCount(0);
+  await expect(region.getByRole('button', { name: 'Add building', exact: true })).toHaveCount(0);
+  await expect(
+    region.locator('.property-list-card tbody tr'),
+  ).toHaveCount(1);
+  await expect(region.getByRole('button', { name: 'Edit building', exact: true })).toHaveCount(0);
   await expect(region.getByRole('button', { name: 'Add unit', exact: true })).toHaveCount(0);
+  await region.getByRole('tab', { name: /^Ownership/ }).click();
   await expect(
     region.getByRole('button', { name: 'Draft ownership arrangement', exact: true }),
   ).toHaveCount(0);
 });
-test('PROP-001 PROP-007 LP-16: mobile property editing, archive confirmation and selected accessibility checks', async ({
+test('PROP-001 PROP-007 LP-16: mobile building editing, archive confirmation and selected accessibility checks', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page);
   const name = 'Browser Mobile ' + randomUUID();
   await createProperty(page, name);
-  await portfolio(page).getByRole('button', { name: 'Edit property', exact: true }).click();
+  await portfolio(page).getByRole('button', { name: 'Edit building', exact: true }).click();
   let d = page.getByRole('dialog');
   await expect(d.getByText('Changes are saved in this browser preview only.')).toHaveCount(0);
   const results = await new AxeBuilder({ page })
@@ -179,14 +193,14 @@ test('PROP-001 PROP-007 LP-16: mobile property editing, archive confirmation and
   await page.screenshot({ path: '../../.cache/phase3-property-mobile.png', fullPage: true });
   await page.keyboard.press('Escape');
   await expect(d).toBeHidden();
-  await portfolio(page).getByRole('button', { name: 'Archive property', exact: true }).click();
+  await portfolio(page).getByRole('button', { name: 'Archive building', exact: true }).click();
   d = page.getByRole('dialog');
   await d.getByLabel('Reason for change', { exact: true }).fill('Synthetic mobile archive');
   await d.getByRole('checkbox').check();
   await d.getByRole('button', { name: 'Confirm change', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(
-    portfolio(page).getByText('Property archived. Use the archive filter to view its history.', {
+    portfolio(page).getByText('Building archived. Use the archive filter to view its history.', {
       exact: true,
     }),
   ).toBeVisible();

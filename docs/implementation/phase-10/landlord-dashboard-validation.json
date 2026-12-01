@@ -1,0 +1,425 @@
+{
+  "recorded_on": "2026-11-23",
+  "scope": "User-authorized connected landlord dashboard and sidebar correction",
+  "report": "docs/implementation/phase-10/LANDLORD_DASHBOARD_FIX.md",
+  "requirements": [
+    "ACC-001",
+    "ACC-002",
+    "ACC-006",
+    "AUTH-001",
+    "AUTH-004",
+    "AUTH-005",
+    "AUTH-007",
+    "AUTH-008",
+    "PROP-001",
+    "REP-001",
+    "REP-002",
+    "REP-003",
+    "REP-004",
+    "REP-006",
+    "REP-008",
+    "REP-011",
+    "AUD-001",
+    "AUD-002"
+  ],
+  "work_packages": [
+    "LP-08",
+    "LP-11",
+    "LP-13",
+    "LP-16",
+    "LP-27",
+    "LP-39",
+    "LP-40"
+  ],
+  "checks": {
+    "connected_browser_unique_cases": {
+      "passed_on_final_execution": 41,
+      "failed_on_final_execution": 0,
+      "results": [
+        {
+          "title": "ACC-010 AUTH-005 LP-13: browser provisions a draft and the new intended principal accepts",
+          "file": "accounts.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "ACC-010 AUTH-005 LP-13: an existing pending account gets a shareable replacement setup link",
+          "file": "accounts.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-focused-results.json"
+        },
+        {
+          "title": "ACC-010 AUTH-004 LP-13: real platform dashboard is responsive and sessions remain available",
+          "file": "accounts.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "AUTH-003 ACC-004 LP-14: invited staff permissions and immediate revocation work through the real UI",
+          "file": "accounts.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "OWN-001 OWN-002 OWN-008 LP-15: browser creates, edits and archives a party without granting login",
+          "file": "accounts.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "AUTH-005 ACC-010 LP-13: existing principal signs in through the invitation fragment flow",
+          "file": "accounts.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "OWN-001 AUTH-003 LP-14/15: mobile account administration and invitation form are accessible",
+          "file": "accounts.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "AUTH-001/002 ACC-001/004 LP-08/11: real login, authorized switching and refresh without token storage",
+          "file": "foundation.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "AUTH-002 LP-08/11: revoking the current session returns to sign in",
+          "file": "foundation.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "AUTH-007 FILE-003 LP-10/11: tenant context has only its parent, with accessible mobile shell",
+          "file": "foundation.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "BILL-002 BILL-005 BILL-010 LP-26 LP-27: browser reviews real issued calculation and an idempotent contractual run",
+          "file": "invoices.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "BILL-006 BILL-012 LP-27: landlord adds an itemized charge while the rent snapshot stays unchanged",
+          "file": "invoices.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "BILL-011 AUTH-004 LP-27: staff requests a correction and only the landlord can approve its current target",
+          "file": "invoices.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "BILL-007 BILL-011 LP-27: principal waiver keeps original sources and displays settlement without cash",
+          "file": "invoices.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "BILL-010 TEN-009 TEN-012 LP-27: mobile tenant reads own invoices and calculations with no financial editing",
+          "file": "invoices.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "BILL-010 AUTH-004 LP-27: scoped staff sees only its lease invoices and has no approval or generation controls",
+          "file": "invoices.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "AUTH-007 ACC-006 BILL-010 LP-27: a delayed actual invoice response cannot overwrite another account context",
+          "file": "invoices.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "REP-001 ACC-010 LP-11 LP-39: a new landlord automatically opens the real overview with honest empty totals",
+          "file": "landlord-dashboard.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "PROP-001 REP-001 LP-16 LP-39: sidebar property creation updates the overview and its property link opens that record",
+          "file": "landlord-dashboard.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "REP-001 ACC-002 ACC-006 LP-11 LP-39: account switching clears the previous overview and ignores its late responses",
+          "file": "landlord-dashboard.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "REP-001 AUTH-007 LP-11 LP-39: dashboard matches actual financial reports and the mobile sidebar is accessible",
+          "file": "landlord-dashboard.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-focused-results.json"
+        },
+        {
+          "title": "REP-001 LP-39: unavailable reports show a retryable error and never fabricated zero totals",
+          "file": "landlord-dashboard.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "AUTH-004 ACC-006 LP-11 LP-39: every landlord sidebar page opens its connected workspace",
+          "file": "landlord-dashboard.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "LEASE-001 LEASE-006 PROP-009 DEP-001 LP-21 LP-22 LP-24: browser creates and activates a real lease with calendar and expected deposit",
+          "file": "leases.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "LEASE-014 LEASE-016 REN-002 LP-23: browser appends future terms and creates a linked renewal preserving the predecessor",
+          "file": "leases.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "TEN-009 TEN-012 LEASE-001 FILE-003 LP-21 LP-23: actual tenant portal shows own lease terms and attached documents on mobile",
+          "file": "leases.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "MOVE-001 MOVE-002 MOVE-008 LP-24: browser records operational move-out evidence while financial closure remains blocked",
+          "file": "leases.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "LEASE-013 FILE-001 FILE-003 LP-23: native browser upload remains quarantined without scanner acceptance",
+          "file": "leases.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "AUTH-004 LEASE-013 LP-21 LP-23: document-only staff can view its granted lease without lifecycle controls",
+          "file": "leases.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "AUTH-007 ACC-006 LEASE-001 LP-21: a delayed real lease response cannot appear after staff switches account",
+          "file": "leases.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "PROP-001 PROP-005 PROP-009 OWN-009 LP-16/17: connected sole property, unit and reservation cancellation",
+          "file": "properties.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "OWN-009 ACC-009 ACC-011 LP-17: connected joint successor keeps the original sole shares",
+          "file": "properties.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "OWN-008 AUTH-004 PROP-012 LP-16/17: co-owner sees the explicitly granted property without management controls",
+          "file": "properties.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "PROP-001 PROP-007 LP-16: mobile property editing, archive confirmation and selected accessibility checks",
+          "file": "properties.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-focused-results.json"
+        },
+        {
+          "title": "AUTH-007 ACC-006 LP-16: delayed landlord refresh cannot overwrite a same-account tenant context",
+          "file": "properties.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "TEN-001 TEN-004 TEN-013 LP-18 LP-19: connected profile, protected identity, verification and activation",
+          "file": "tenants.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "TEN-013 AUTH-008 LP-19: landlord exception reason, explicit no-expiry and revocation are connected",
+          "file": "tenants.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "AUTH-006 TEN-010 TEN-012 LP-19 LP-20: intended recipient accepts and edits only their own contacts on mobile",
+          "file": "tenants.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "TEN-014 FILE-003 LP-18: native identity-copy upload stays quarantined without claiming scanner acceptance",
+          "file": "tenants.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "TEN-012 AUTH-007 LP-18: delayed protected reveal cannot appear after another tenant is selected",
+          "file": "tenants.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        },
+        {
+          "title": "TEN-013 TEN-012 AUTH-004 LP-18 LP-19: verifier-only staff controls exclude identity, profile and exception editing",
+          "file": "tenants.spec.ts",
+          "result": "passed",
+          "evidence": ".cache/landlord-connected-full-results.json"
+        }
+      ]
+    },
+    "full_browser_run": {
+      "passed": 39,
+      "failed": 2,
+      "evidence": ".cache/landlord-connected-full-results.json",
+      "command": "node ../../node_modules/@playwright/test/cli.js test --config ../../.cache/admin-review.config.ts",
+      "working_directory": "apps/web"
+    },
+    "targeted_final_run": {
+      "passed": 3,
+      "failed": 0,
+      "evidence": ".cache/landlord-connected-focused-results.json",
+      "command": "node ../../node_modules/@playwright/test/cli.js test --config ../../.cache/landlord-focused.config.ts --grep \"shareable replacement|mobile property editing|dashboard matches\"",
+      "working_directory": "apps/web",
+      "note": "Reran both corrected legacy selectors and strengthened the actual financial-summary comparison."
+    },
+    "web_unit": {
+      "passed": 27,
+      "failed": 0,
+      "command": "npm test",
+      "evidence": ".cache/landlord-web-unit.log"
+    },
+    "web_typecheck": {
+      "result": "passed",
+      "command": "npm run typecheck",
+      "evidence": ".cache/landlord-types.log"
+    },
+    "web_production_build": {
+      "result": "passed",
+      "command": "npm run build with RENTAL_NEXT_DIST_DIR=.next-landlord-build",
+      "evidence": ".cache/landlord-build.log"
+    },
+    "visual_review": {
+      "result": "passed",
+      "evidence": [
+        ".cache/landlord-dashboard-empty.png",
+        ".cache/landlord-dashboard-desktop.png",
+        ".cache/landlord-dashboard-mobile.png"
+      ]
+    },
+    "selected_mobile_axe": "passed in the dashboard, property dialog, account, invoice, lease and tenant browser scenarios"
+  },
+  "runtime": {
+    "web_url": "http://127.0.0.1:3002",
+    "api_url": "http://127.0.0.1:4001",
+    "web_http_status": 200,
+    "api_health_http_status": 200,
+    "original_services_replaced": false
+  },
+  "backend_changed": false,
+  "new_migrations": [],
+  "external_deployment_performed": false,
+  "original_acceptance_or_phase_gates_changed": false,
+  "source_hashes": [
+    {
+      "path": "apps/web/src/components/connected.tsx",
+      "sha256": "27787a785b215b21ef3daca07b16ffc70e1eb34494b556127f969eced7aac98a"
+    },
+    {
+      "path": "apps/web/src/components/landlord-layout.tsx",
+      "sha256": "bb1c523c6e05423bbf0f9328fde9e25cd849775f60ef4d866f1d44b016e1def6"
+    },
+    {
+      "path": "apps/web/src/components/landlord-dashboard.tsx",
+      "sha256": "cc23b94fc415c9557c89bedd2e47729b8e98f0f197a80d0b9852d799e9c74422"
+    },
+    {
+      "path": "apps/web/src/components/connected-audit.tsx",
+      "sha256": "fa86ba06202c37179975671fe979813857b357c75d847594b6f03ddc8cacab14"
+    },
+    {
+      "path": "apps/web/src/components/account-administration.tsx",
+      "sha256": "7cf86f7a38cbb4af9b357dcf37f2bc79855b01057b0bc4d0e8311ace3669a711"
+    },
+    {
+      "path": "apps/web/src/components/property-workspace.tsx",
+      "sha256": "ef5dbc785e0e212478ff1794aafb1d7c9628a1e0da49245c53a283e5deebd2c0"
+    },
+    {
+      "path": "apps/web/src/components/finance-workspace.tsx",
+      "sha256": "504e1a25b906650861ed5d31f035f1831e0b55ec504a1e6d239324131daefe3d"
+    },
+    {
+      "path": "apps/web/src/components/reports-workspace.tsx",
+      "sha256": "4add9b65ed7e4a6e45853a4670da5d428bb5239f34660ed22738ec803db630b2"
+    },
+    {
+      "path": "apps/web/src/components/invoice-workspace.tsx",
+      "sha256": "a50a6d1268b0959ab5afcf8a6f9b1c83aba1da6fb8ab27492d31c82999dda7a5"
+    },
+    {
+      "path": "apps/web/src/components/notifications-workspace.tsx",
+      "sha256": "488bfc267b1f462db9dfb0debdf6029f5d5c131b86b67744c370623c112f596f"
+    },
+    {
+      "path": "apps/web/src/components/ui.tsx",
+      "sha256": "65000b53d5e3b240c30008725e0ce5f3d15d796c6956d6efa59397eab447b432"
+    },
+    {
+      "path": "apps/web/src/lib/reports-client.ts",
+      "sha256": "35ee47264258e792f28a9cc34591c1078982f9d933272e467f7b0276ec671c58"
+    },
+    {
+      "path": "apps/web/src/lib/finance-client.ts",
+      "sha256": "683ad1b8e0fb188f883c54459e669dd2b63f55130e2e8775d26888539a432a1f"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "12eea3743b16a10efca587f9b17df37802a64cd1ad5e8e1c2a14f7dfb6939f42"
+    },
+    {
+      "path": "apps/web/e2e-foundation/landlord-dashboard.spec.ts",
+      "sha256": "befedba6eea3bbb4b373fc0a734ffcea5a9844db3a5c194ab3e0bba7f1d0ae4a"
+    },
+    {
+      "path": "apps/web/e2e-foundation/accounts.spec.ts",
+      "sha256": "f06d55ae7fd95e539807ea0b34ed66b82991addebcdd72daf4463e2c0c4c8810"
+    },
+    {
+      "path": "apps/web/e2e-foundation/foundation.spec.ts",
+      "sha256": "4f50bc85d4bdd0af8d1e4e1b768af3a05c461776169f3933b63ded8a13134fe5"
+    },
+    {
+      "path": "apps/web/e2e-foundation/properties.spec.ts",
+      "sha256": "e9d4f3166c5f74aed93c24fd21c43b44b10233836d1198c5cda08b666b5e6187"
+    },
+    {
+      "path": "apps/web/e2e-foundation/tenants.spec.ts",
+      "sha256": "28385d796d1945b37fec649ddbce72f852a661a2dc6c471dad426bdc6df7433c"
+    },
+    {
+      "path": "apps/web/e2e-foundation/leases.spec.ts",
+      "sha256": "ff1769f98412fd816250b6706cc3e934301558d4537e97ed66d5e0679c93ce21"
+    },
+    {
+      "path": "apps/web/e2e-foundation/invoices.spec.ts",
+      "sha256": "026a8e6789ec7e27f5a7a84b2745582416d3d01d7f3849051237d3958eb5a513"
+    }
+  ]
+}

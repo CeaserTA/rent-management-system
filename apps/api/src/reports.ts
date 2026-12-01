@@ -1375,7 +1375,7 @@ export class ReportsService {
           periodEnd,
         });
         headers = [
-          'Property',
+          'Building',
           'Currency',
           'Rent Invoiced',
           'Cash Received',
@@ -1401,14 +1401,14 @@ export class ReportsService {
           p.collectedLessAuthorizedExpenses,
         ]);
       } else if (query.reportType === 'ownership_share_summary') {
-        title = 'Property Ownership-Share Summary';
+        title = 'Building Ownership-Share Summary';
         const data = await this.buildOwnershipShareTx(tx, ctx.accountId!, allowed, {
           ...query,
           periodStart,
           periodEnd,
         });
         headers = [
-          'Property',
+          'Building',
           'Mode',
           'Effective From',
           'Currency',
@@ -1442,7 +1442,7 @@ export class ReportsService {
           periodEnd,
         });
         headers = [
-          'Property',
+          'Building',
           'Currency',
           'Gross Recognized Rental Income',
           'Deductible Authorized Expenses',
@@ -1460,14 +1460,14 @@ export class ReportsService {
           p.excludedSecurityDepositsHeld,
         ]);
       } else if (query.reportType === 'property_performance') {
-        title = 'Property Performance & Occupancy Report';
+        title = 'Building Performance & Occupancy Report';
         const data = await this.buildPerformanceTx(tx, ctx.accountId!, allowed, {
           ...query,
           periodStart,
           periodEnd,
         });
         headers = [
-          'Property',
+          'Building',
           'Currency',
           'Units',
           'Occupied',
@@ -1493,7 +1493,7 @@ export class ReportsService {
           p.collectedLessAuthorizedExpenses,
         ]);
       } else if (query.reportType === 'expenses') {
-        title = 'Property Operating Expenses';
+        title = 'Building Operating Expenses';
         const params: unknown[] = [ctx.accountId, periodStart, periodEnd];
         let f = '';
         if (allowed) {
@@ -1512,7 +1512,7 @@ export class ReportsService {
            ORDER BY e.expense_date DESC`,
           params,
         );
-        headers = ['Date', 'Property', 'Category', 'Tax Deductible', 'Vendor', 'Description', 'Currency', 'Amount', 'Status'];
+        headers = ['Date', 'Building', 'Category', 'Tax Deductible', 'Vendor', 'Description', 'Currency', 'Amount', 'Status'];
         rows = res.rows.map((r) => [
           isoDateStr(r.expense_date),
           r.property_name,
@@ -1527,7 +1527,7 @@ export class ReportsService {
       } else if (query.reportType === 'overdue_invoices') {
         title = 'Overdue Invoices Report';
         const data = await this.buildOverdueTx(tx, ctx.accountId!, allowed, query.propertyId);
-        headers = ['Invoice #', 'Property', 'Unit', 'Tenant', 'Due On', 'Days Past Due', 'Currency', 'Net Charges', 'Allocated', 'Balance'];
+        headers = ['Invoice #', 'Building', 'Unit', 'Tenant', 'Due On', 'Days Past Due', 'Currency', 'Net Charges', 'Allocated', 'Balance'];
         rows = data.items.map((i) => [
           i.invoiceNumber,
           i.propertyName,

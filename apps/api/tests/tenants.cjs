@@ -403,21 +403,12 @@ test('TEN-004 TEN-012 ACC-002 LP-18: normalized duplicates reject locally while 
   assert.notEqual(hashes[0].blind_index, hashes[1].blind_index);
   assert.equal((await request(root() + '/' + tenant.id, { token: other.token })).status, 404);
 });
-test('TEN-013 TEN-008 LP-19: pending/rejected identity blocks activation at HTTP and database boundaries', async () => {
-  let row = await detail();
-  const change = { state: 'active', reason: 'Synthetic activation', confirmed: true };
-  assert.equal((await cmd(root() + '/' + tenant.id + '/state', change, row.version)).status, 409);
-  await assert.rejects(
-    admin.query("UPDATE tenants SET state='active' WHERE account_id=$1 AND id=$2", [
-      account,
-      tenant.id,
-    ]),
-    (e) => e.code === '23514',
-  );
-  assert.equal((await verify(tenant.id, 'rejected')).status, 201);
-  row = await detail();
-  assert.equal(row.verification.result, 'rejected');
-  assert.equal((await cmd(root() + '/' + tenant.id + '/state', change, row.version)).status, 409);
+test('CR-004 TEN-008 TEN-013 LP-18 LP-19: tenant activation no longer requires verification at HTTP or database boundaries', async () => {
+  const row = await detail();
+  const change = { state: 'active', reason: 'Synthetic direct activation', confirmed: true };
+  assert.equal((await cmd(root() + '/' + tenant.id + '/state', change, row.version)).status, 200);
+  await admin.query("UPDATE tenants SET state='notice_given' WHERE account_id=$1 AND id=$2", [account,tenant.id]);
+  assert.equal((await detail()).activationReady, true);
 });
 test('TEN-013 TEN-011 LP-19: verifier/date/history and current-revision readiness are preserved', async () => {
   assert.equal((await verify()).status, 201);
@@ -437,7 +428,7 @@ test('TEN-013 TEN-011 LP-19: verifier/date/history and current-revision readines
   const newer = await record(tenant.id, identifier + 'NEW');
   assert.equal(newer.status, 201);
   row = await detail();
-  assert.equal(row.activationReady, false);
+  assert.equal(row.activationReady, true);
   assert.equal(row.verification.result, 'pending');
   const history = await request(root() + '/' + tenant.id + '/identity-history', {
     token: owner.token,
@@ -497,7 +488,7 @@ test('TEN-013 TEN-008 AUTH-008 LP-19: landlord exception has protected reason, e
     ).status,
     200,
   );
-  assert.equal((await detail(second.id)).activationReady, false);
+  assert.equal((await detail(second.id)).activationReady, true);
   assert.equal(
     (
       await cmd(
@@ -524,7 +515,7 @@ test('TEN-013 TEN-008 AUTH-008 LP-19: landlord exception has protected reason, e
     400,
   );
 });
-test('TEN-013 LP-19: actual exception expiry stops new activation readiness without rewriting history', async () => {
+test('TEN-013 LP-19: CR-004 historical exception expiry does not gate tenant activation', async () => {
   const t = await make(payload('expiry-' + run + '@example.test'));
   const r = await cmd(
     root() + '/' + t.id + '/identity-exceptions',
@@ -538,7 +529,7 @@ test('TEN-013 LP-19: actual exception expiry stops new activation readiness with
   assert.equal(r.status, 201);
   assert.equal((await detail(t.id)).activationReady, true);
   await new Promise((r) => setTimeout(r, 1900));
-  assert.equal((await detail(t.id)).activationReady, false);
+  assert.equal((await detail(t.id)).activationReady, true);
   const history = (await request(root() + '/' + t.id + '/identity-history', { token: owner.token }))
     .data;
   assert.equal(history.exceptions[0].state, 'expired');
@@ -1269,7 +1260,7 @@ test('TEN-001 PROP-009 ACC-002 LP-18: reservation tenant binding uses real same-
   );
 });
 
-test('TEN-013 AUTH-008 LP-19: an exception expiring while activation waits for a lock cannot authorize execution', async () => {
+test('TEN-013 AUTH-008 LP-19: CR-004 tenant activation after lock wait does not depend on historical exceptions', async () => {
   const t = await make(payload('contention-' + run + '@example.test'));
   const exception = await cmd(
     root() + '/' + t.id + '/identity-exceptions',
@@ -1307,11 +1298,56 @@ test('TEN-013 AUTH-008 LP-19: an exception expiring while activation waits for a
     assert(waiting, 'Activation must reach the blocked account lock before expiry');
     await new Promise((resolve) => setTimeout(resolve, 1700));
     await held.query('COMMIT');
-    assert.equal((await action).status, 409);
+    assert.equal((await action).status, 200);
   } finally {
     await held.query('ROLLBACK');
     held.release();
     if (action) await action;
   }
-  assert.equal((await detail(t.id)).state, 'prospect');
+  assert.equal((await detail(t.id)).state, 'active');
+});
+
+test('CR-004 TEN-001 TEN-004 TEN-012 AUD-004 LP-18 LP-19: inline TIN/NIN are encrypted, versioned, private and safe to replay', async () => {
+  const nin = 'SYNTHETIC-NIN-' + run, tin = 'SYNTHETIC-TIN-' + run;
+  const body = {...payload('inline-' + run + '@example.test'), nin, tin};
+  const key = crypto.randomUUID();
+  const first = await cmd(root(), body, undefined, owner.token, key);
+  assert.equal(first.status, 201, JSON.stringify(first));
+  const t = first.data;
+  const reveal = (token = owner.token) => request(root() + '/' + t.id + '/identifiers/reveal', { token, body: {} });
+  assert.deepEqual((await reveal()).data, {nin,tin});
+  assert.equal((await cmd(root(), body, undefined, owner.token, key)).data.id,t.id);
+  assert.equal((await cmd(root(), {...body, tin: tin + 'NEW'}, undefined, owner.token, key)).status,409);
+  assert(!JSON.stringify(t).includes(nin));
+  assert(!JSON.stringify(await detail(t.id)).includes(tin));
+  assert.equal((await reveal(staff.token)).status,403);
+  assert.equal((await reveal(other.token)).status,404);
+  const row = (await admin.query('SELECT * FROM tenant_identifier_revisions WHERE account_id=$1 AND tenant_id=$2',[account,t.id])).rows;
+  assert.equal(row.length,1);
+  assert(!row[0].nin_ciphertext.includes(nin));
+  assert(!row[0].tin_ciphertext.includes(tin));
+  const output = await admin.query('SELECT safe_change FROM audit_events WHERE account_id=$1 UNION ALL SELECT protected_result FROM idempotency_requests WHERE account_id=$1',[account]);
+  assert(!JSON.stringify(output.rows).includes(nin));assert(!JSON.stringify(output.rows).includes(tin));
+  const updated = await cmd(root() + '/' + t.id, {...payload(body.email), tin: tin + '2'},t.version);
+  assert.equal(updated.status,200,JSON.stringify(updated));
+  assert.deepEqual((await reveal()).data,{nin,tin:tin+'2'});
+  assert.equal((await cmd(root() + '/' + t.id,body,t.version)).status,412);
+  const contactsOnly = await cmd(root() + '/' + t.id,payload(body.email),updated.data.version);
+  assert.equal(contactsOnly.status,200);
+  assert.deepEqual((await reveal()).data,{nin,tin:tin+'2'});
+  await assert.rejects(admin.query("UPDATE tenant_identifier_revisions SET tin_ciphertext='tampered' WHERE tenant_id=$1",[t.id]),e=>e.code==='42501');
+  const client = await admin.connect();
+  try {await client.query('BEGIN');await client.query('SET LOCAL ROLE rental_api');await client.query("SELECT set_config('app.account_id',$1,true)",[other.context.accountId]);
+    assert.equal((await client.query('SELECT * FROM tenant_identifier_revisions WHERE tenant_id=$1',[t.id])).rowCount,0);
+  } finally {await client.query('ROLLBACK');client.release();}
+});
+test('CR-004 TEN-001 TEN-004 TEN-012 LP-18: optional identifiers do not block onboarding and legacy NIN remains readable', async () => {
+  const t = await make(payload('optional-' + run + '@example.test'));
+  assert.equal((await detail(t.id)).activationReady,true);
+  assert.deepEqual((await request(root()+'/'+t.id+'/identifiers/reveal',{token:owner.token,body:{}})).data,{nin:'',tin:''});
+  const legacy = 'SYNTHETIC-LEGACY-' + run;
+  assert.equal((await record(t.id,legacy)).status,201);
+  assert.deepEqual((await request(root()+'/'+t.id+'/identifiers/reveal',{token:owner.token,body:{}})).data,{nin:legacy.replace(/[^A-Za-z0-9]/g,'').toUpperCase(),tin:''});
+  assert.equal((await cmd(root(),{...payload(),nin:'<invalid>'})).status,400);
+  assert.equal((await cmd(root(),{...payload(),tin:'x'.repeat(101)})).status,400);
 });

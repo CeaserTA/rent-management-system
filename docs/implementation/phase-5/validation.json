@@ -1,0 +1,941 @@
+{
+  "recorded_at_utc": "2026-11-22T09:41:23.886126+00:00",
+  "recorded_local_date": "2026-11-22",
+  "timezone": "Africa/Nairobi",
+  "phase": 5,
+  "work_packages": [
+    "LP-21",
+    "LP-22",
+    "LP-23",
+    "LP-24"
+  ],
+  "status": "LOCAL_SOFTWARE_COMPLETE_FOR_REVIEW",
+  "authority": "User explicitly approved Phase 4 and instructed implementation of Phase 5. CR-003 keeps Docker/server work last.",
+  "user_acceptance": "pending_user_review",
+  "source_requirements_accepted": false,
+  "phase_6_started": false,
+  "production_deployed": false,
+  "docker_installed": false,
+  "docker_executed": false,
+  "real_service_acceptance": "DEFERRED_BY_USER_NOT_PASSED",
+  "automated_checks": [
+    {
+      "name": "Backend unit and adapter checks",
+      "passed": 20,
+      "failed": 0,
+      "node_test_log": ".cache/phase5-unit.log",
+      "scope": "Existing utilities/adapter checks; queue doubles and loopback protocol fixtures do not establish live provider acceptance."
+    },
+    {
+      "name": "Foundation API regression",
+      "passed": 24,
+      "failed": 0,
+      "node_test_log": ".cache/phase5-foundation-tests.log",
+      "scope": "Actual HTTP/PostgreSQL/local storage; explicit queue/scanner/recovery doubles."
+    },
+    {
+      "name": "Account API regression",
+      "passed": 18,
+      "failed": 0,
+      "node_test_log": ".cache/phase5-accounts-tests.log",
+      "scope": "Real account/staff/party/invitation boundaries and local inbox; no real email."
+    },
+    {
+      "name": "Property API regression",
+      "passed": 21,
+      "failed": 0,
+      "node_test_log": ".cache/phase5-properties-tests.log",
+      "scope": "Real properties/units/ownership/reservations/RLS/constraints and scoped grants."
+    },
+    {
+      "name": "Tenant API regression",
+      "passed": 27,
+      "failed": 0,
+      "node_test_log": ".cache/phase5-tenants-tests.log",
+      "scope": "Actual HTTP/PostgreSQL/RLS/sensitive grants/encrypted identity/consent/own portal/idempotency/versions/history/exception expiry under lock contention. Clean/infected scanner paths use explicit double; no live provider acceptance."
+    },
+    {
+      "name": "Phase 5 lease API",
+      "passed": 30,
+      "failed": 0,
+      "node_test_log": ".cache/phase5-leases-tests.log",
+      "scope": "Actual HTTP/PostgreSQL/RLS/lease binding/immutable terms/current-identity-lock expiry/reservation conversion/occupancy concurrency/expected deposit/own tenant/private documents/tickets/amendment/renewal/move-out denial. Explicit scanner double; synthetic data only."
+    },
+    {
+      "name": "Preview workflow regression",
+      "passed": 27,
+      "failed": 0,
+      "node_test_log": ".cache/phase5-web-unit.log",
+      "scope": "Fictional frontend adapter, separate from real rental backend acceptance."
+    },
+    {
+      "name": "Preview browser regression",
+      "passed": 17,
+      "failed": 0,
+      "playwright_result": ".cache/phase5/preview-browser-results.json",
+      "log": ".cache/phase5-preview-browser.log",
+      "scope": "Fictional browser-local workflows; recovery API explicitly stubbed; selected accessibility checks."
+    },
+    {
+      "name": "Connected browser regression and Phase 5",
+      "passed": 26,
+      "failed": 0,
+      "playwright_result": ".cache/phase5/connected-browser-results.json",
+      "log": ".cache/phase5-browser-final.log",
+      "scope": "Seven new lease/activation/calendar/renewal/amendment/own-portal/mobile/move-out/quarantine/scoped-staff/delayed-context cases plus 19 prior connected cases. Actual upload scanner unavailable; quarantine and explicit retry preserved."
+    }
+  ],
+  "automated_cases_passed": 210,
+  "phase_5_new_cases": {
+    "api": 30,
+    "connected_browser": 7
+  },
+  "build_checks": [
+    {
+      "name": "NestJS TypeScript build",
+      "passed": true,
+      "log": ".cache/phase5-build.log"
+    },
+    {
+      "name": "Backend TypeScript",
+      "passed": true,
+      "log": ".cache/phase5-api-types.log"
+    },
+    {
+      "name": "Frontend TypeScript",
+      "passed": true,
+      "log": ".cache/phase5-web-types.log"
+    },
+    {
+      "name": "Optimized Next.js build",
+      "passed": true,
+      "log": ".cache/phase5-web-build.log"
+    },
+    {
+      "name": "Prisma client generation",
+      "passed": true,
+      "log": ".cache/phase5-prisma.log"
+    },
+    {
+      "name": "Applied checksummed migrations/runtime grants",
+      "passed": true,
+      "log": ".cache/phase5-migration.log"
+    }
+  ],
+  "runtime": {
+    "recorded_at_utc": "2026-11-22T09:33:39.950Z",
+    "web": {
+      "status": 200,
+      "expected": 200
+    },
+    "apiLive": {
+      "status": 200,
+      "expected": 200
+    },
+    "readiness": {
+      "status": 503,
+      "expected": 503
+    },
+    "anonymousAccounts": {
+      "status": 401,
+      "expected": 401
+    },
+    "openApi": {
+      "status": 200,
+      "expected": 200
+    },
+    "leasePaths": [
+      "/api/v1/accounts/{accountId}/leases/capabilities",
+      "/api/v1/accounts/{accountId}/leases/options",
+      "/api/v1/accounts/{accountId}/leases",
+      "/api/v1/accounts/{accountId}/leases/{leaseId}",
+      "/api/v1/accounts/{accountId}/leases/{leaseId}/cancel",
+      "/api/v1/accounts/{accountId}/leases/{leaseId}/activate",
+      "/api/v1/accounts/{accountId}/leases/{leaseId}/amendments",
+      "/api/v1/accounts/{accountId}/leases/{leaseId}/renewals",
+      "/api/v1/accounts/{accountId}/leases/{leaseId}/schedule-preview",
+      "/api/v1/accounts/{accountId}/leases/{leaseId}/documents",
+      "/api/v1/accounts/{accountId}/leases/{leaseId}/move-out",
+      "/api/v1/accounts/{accountId}/leases/{leaseId}/move-out/complete"
+    ],
+    "leaseOperationCount": 16,
+    "tenantPaths": [
+      "/api/v1/accounts/{accountId}/tenants/capabilities",
+      "/api/v1/accounts/{accountId}/tenants",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/state",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/archive",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity-history",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity/{documentId}/reveal",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity-verifications",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity-exceptions",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity-exceptions/{exceptionId}/revoke",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity-files",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/portal-access",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/portal-invitations",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/portal-access/revoke",
+      "/api/v1/accounts/{accountId}/tenant-portal",
+      "/api/v1/accounts/{accountId}/tenant-portal/{tenantId}"
+    ],
+    "tenantOperationCount": 21,
+    "propertyPaths": [
+      "/api/v1/accounts/{accountId}/properties/capabilities",
+      "/api/v1/accounts/{accountId}/properties",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/activate",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/archive",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/units",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/units/{unitId}",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/units/{unitId}/archive",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/ownership",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/ownership-options",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/ownership/{arrangementId}",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/ownership/{arrangementId}/activate",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/units/{unitId}/reservations",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/units/{unitId}/reservations/{reservationId}/cancel"
+    ],
+    "propertyOperationCount": 19,
+    "migrations": [
+      {
+        "name": "0001_foundation",
+        "sha256": "cfe13ba1294c9ca7a8b5141eb649f2b805926bc408f74e0922d9e24d471d70ce"
+      },
+      {
+        "name": "0002_accounts",
+        "sha256": "6b87bd80a9eee68182896341a7357d8b8bbf65a6b041e5de1397e642011d2d4d"
+      },
+      {
+        "name": "0003_invitation_transport",
+        "sha256": "5cfea15301ebfc8456725d9e0f8e9a4ddb92bad0fa3241c53beab4fb5a2e0175"
+      },
+      {
+        "name": "0004_invitation_claim_transport",
+        "sha256": "3a197e79c981879e230d45b07b11bf02eaa2ecb6f82f17bf1089ca0a813938e1"
+      },
+      {
+        "name": "0005_properties_ownership",
+        "sha256": "5486672b1de2594afe5de97da0826cb409c3e5bd7e631c43e9a0b1c1c58dd50e"
+      },
+      {
+        "name": "0006_property_timezone_validation",
+        "sha256": "c3da803c76434b0f2d4a3f717b10d06e01de703b403245d307987ec066606483"
+      },
+      {
+        "name": "0007_tenants_identity",
+        "sha256": "21a05820ecad0193d8768f884fb971efdf37cf46496ce93902b41d0a02c7441e"
+      },
+      {
+        "name": "0008_identity_exception_execution_time",
+        "sha256": "080957a06ba5a6b7c535deb94098ee1bc07b6f472e95fb862725c396571b0bd0"
+      },
+      {
+        "name": "0009_leases_lifecycle",
+        "sha256": "633f60a9e1b812a82fa25a063779e4d4d6b8141276d4232be379e04fcabc5668"
+      }
+    ],
+    "roles": [
+      {
+        "rolname": "rental_accounts",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      },
+      {
+        "rolname": "rental_api",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      },
+      {
+        "rolname": "rental_backup",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": true
+      },
+      {
+        "rolname": "rental_worker",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      }
+    ],
+    "exclusionConstraints": [
+      {
+        "conname": "occupancy_blocks_account_id_unit_id_daterange_excl",
+        "table_name": "occupancy_blocks"
+      },
+      {
+        "conname": "ownership_arrangements_account_id_property_id_daterange_excl",
+        "table_name": "ownership_arrangements"
+      }
+    ],
+    "rls": [
+      {
+        "relname": "deposit_accounts",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "identity_exceptions",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "identity_verifications",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "lease_attachments",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "lease_events",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "lease_terms_versions",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "leases",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "move_out_checks",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "move_outs",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "occupancy_blocks",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "ownership_arrangements",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "ownership_shares",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "properties",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "tenant_identity_attachments",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "tenant_identity_documents",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "tenant_portal_deliveries",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "tenant_portal_invitations",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "tenants",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "unit_reservations",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "units",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      }
+    ]
+  },
+  "restore_verification": {
+    "status": "PASS_LOCAL_DEVELOPMENT_ONLY",
+    "databaseDumpBytes": 1395230,
+    "restoredDatabase": "rental_restore_b99dbbf93537",
+    "rowCounts": {
+      "users": 130,
+      "memberships": 182,
+      "files": 190,
+      "audit_events": 2952,
+      "outbox_events": 289,
+      "processed_events": 10,
+      "ownership_parties": 146,
+      "account_invitations": 207,
+      "invitation_deliveries": 207,
+      "provisioning_requests": 113,
+      "membership_grants": 582,
+      "account_policy_versions": 186,
+      "properties": 67,
+      "units": 102,
+      "ownership_arrangements": 85,
+      "ownership_shares": 117,
+      "unit_reservations": 42,
+      "occupancy_blocks": 84,
+      "tenants": 97,
+      "tenant_identity_documents": 47,
+      "identity_verifications": 50,
+      "identity_exceptions": 27,
+      "tenant_identity_attachments": 6,
+      "tenant_links": 52,
+      "tenant_portal_invitations": 56,
+      "tenant_portal_deliveries": 56,
+      "leases": 623,
+      "lease_terms_versions": 636,
+      "lease_events": 712,
+      "lease_attachments": 5,
+      "deposit_accounts": 42,
+      "move_outs": 5,
+      "move_out_checks": 35
+    },
+    "cleanFilesVerified": 66,
+    "identityRowsDecrypted": 47,
+    "coldKeyRecovery": false,
+    "snapshotConsistent": true,
+    "objectStoreCopied": true,
+    "originalDatabaseUnmodified": true,
+    "offsiteOrEncryptedRecovery": false,
+    "stagingRecovery": false
+  },
+  "restore_note": "Local pg_dump/comparison counts share one exported read-only snapshot. Restore into a separate local database and copied objects; current available identity key only, not independent/offsite/staging recovery.",
+  "secret_safety": {
+    "status": "PASS",
+    "public_text_files_scanned": 242,
+    "ignored_secret_sources": [
+      ".cache/phase1/dev-secrets.json",
+      ".cache/phase1/fixtures.json",
+      ".cache/phase2/fixtures.json",
+      ".cache/phase3/fixtures.json",
+      ".cache/phase4/fixtures.json",
+      ".cache/phase5/fixtures.json"
+    ],
+    "identity_key_included": true,
+    "secret_values_disclosed": false,
+    "scope": "Exact current native-development credentials/key values checked against current public text; not an external general security audit."
+  },
+  "preserved_source_archive_hash_count": 53,
+  "phase_count": {
+    "total": 11,
+    "software_completed": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "software_remaining": [
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "software_remaining_count": 5,
+    "integrated_gates_passed": [
+      0
+    ],
+    "live_operational_gates_deferred": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "frontend_milestone_complete_separately": true
+  },
+  "deferred_checks": "docs/implementation/release/deferred-checks.json",
+  "not_claimed": [
+    "invoice_posting_or_billing_job_acceptance",
+    "actual_deposit_receipts_deductions_refunds_or_paired_transfer",
+    "financial_moveout_closure_or_vacancy_release",
+    "financial_reports_or_provider_delivery",
+    "optional_MFA_screening_maintenance_online_payments",
+    "live_SMTP_Redis_S3_ClamAV",
+    "independent_identity_key_recovery_rotation_retention",
+    "hosting_image_archive_VPS_staging_or_production",
+    "clean_install_remote_CI_security_audit_load_acceptance",
+    "stakeholder_Phase_5_acceptance",
+    "accessibility_certification_or_production_SLA"
+  ],
+  "validation_notes": [
+    "Actual native PostgreSQL and HTTP checks with fictional identities, terms, files and development inbox only.",
+    "Activation checks current tenant identity/exception using execution time after locking. Independent DB dependency/overlap/history guards reject partial and unauthorized lifecycle changes.",
+    "Drafts retain staff negotiation history; tenant sees the committed base and amendments, with no internal reasons. Grant/context versions invalidate old document tickets.",
+    "Expected deposits are contractual only; no cash/held/outstanding amounts invented. Six financial move-out checks remain blocked until LP-31/LP-32.",
+    "Native unavailable scanner leaves visible quarantine and retry; clean/infected tests use explicit scanner double, not live acceptance.",
+    "All 26 connected cases and all 17 preview browser cases passed without retries/skips. Seven repeated lease cases regenerated focused screenshots; not counted twice.",
+    "Desktop/mobile lease captures visually inspected with synthetic data; fixture instances can differ between API, full browser and repeated visual runs.",
+    "A concurrent local test write exposed inconsistent backup-verifier comparison counts. The corrected exported snapshot passed under controlled synthetic audit writes; no source business data modified by that probe.",
+    "Phase 4 explicit approval recorded without passing live gates or asserting Phase 5 acceptance. No Phase 6 implementation."
+  ],
+  "evidence_artifacts": [
+    {
+      "path": ".cache/phase5-accounts-tests.log",
+      "sha256": "2cd6f9b5f59dfb6a5794ee2b3863f2666d49eed63145daad4a4efb1a96db1971"
+    },
+    {
+      "path": ".cache/phase5-api-types.log",
+      "sha256": "7e36d1d0dac894c457bc7f06ba36a2a530c4e63c971bf2fd2b408cc2b1a95146"
+    },
+    {
+      "path": ".cache/phase5-backup-concurrency.log",
+      "sha256": "cef8a43d6415596afc727349e6b582ea656380ce016ee0b0928a831f09520516"
+    },
+    {
+      "path": ".cache/phase5-backup.log",
+      "sha256": "0247c2d7881e62fbaea281286d31b66f18cf3f692808de763869c9aedc7c306f"
+    },
+    {
+      "path": ".cache/phase5-browser-final.log",
+      "sha256": "0709de81bfe580830a480f7569e8499b160340a399915f74742bec47ec62fa26"
+    },
+    {
+      "path": ".cache/phase5-build.log",
+      "sha256": "3c35eacc6bc264c345e797e7135af98dbb43afe99799ea71d4d63dd88ed3915a"
+    },
+    {
+      "path": ".cache/phase5-foundation-tests.log",
+      "sha256": "f587849fae07d7f3f0711d18b7e06a4c73ddbb0ace19d8f2e5601819b359f15d"
+    },
+    {
+      "path": ".cache/phase5-leases-tests.log",
+      "sha256": "b1dc5c55f594b2b59ff945b08526e945f50926d8519554d0179e9bf2a0e80a3a"
+    },
+    {
+      "path": ".cache/phase5-migration.log",
+      "sha256": "4cd08562ead35b17696fdeff10295654939fe2073374409b721eefd4e703911c"
+    },
+    {
+      "path": ".cache/phase5-preview-browser.log",
+      "sha256": "55ac2e548316eb7ef2c8f45238f6e5772922def456fad886dd8c7f007e642262"
+    },
+    {
+      "path": ".cache/phase5-prisma.log",
+      "sha256": "e07ec7afa51e7ae4390ca9e95f552415a3144b9d85a5a232aab729876400cc9a"
+    },
+    {
+      "path": ".cache/phase5-properties-tests.log",
+      "sha256": "be11685e7dc0a7bb2249d3b582bf596a58dea1152b42b4813712bdc6dd091d27"
+    },
+    {
+      "path": ".cache/phase5-runtime-probe.log",
+      "sha256": "b4f03c6f780698a295c135cf8cfad3d145e301b72cfc536631670cedae330b71"
+    },
+    {
+      "path": ".cache/phase5-tenants-tests.log",
+      "sha256": "0619aa8228f511f0ac954bf31ec856caf443621246931d1d376d9874a6cff5d6"
+    },
+    {
+      "path": ".cache/phase5-unit.log",
+      "sha256": "c9a3a67bd6043aa3bce4a979740dcf71f3b038d9d3e7a97e91eb2cb2a56eee92"
+    },
+    {
+      "path": ".cache/phase5-visual-review.log",
+      "sha256": "2c78c9618996202409d803f0b37cd88ed4e69c743cfe02cee3577628814389ba"
+    },
+    {
+      "path": ".cache/phase5-web-build.log",
+      "sha256": "2cf6ce5e53d57b21c82996e5a105a832e8ba4cc3c05bba26926073b9be632fd5"
+    },
+    {
+      "path": ".cache/phase5-web-types.log",
+      "sha256": "f71e56f720f4c1c5f6c27c8ae46c1a7e46a2eac59b3096b8e566f3777de8530e"
+    },
+    {
+      "path": ".cache/phase5-web-unit.log",
+      "sha256": "3e6893be11b98e4348d7e2f92aaae6c8fc4a7f242e3037e4e6a07b5a3e4b6dfe"
+    },
+    {
+      "path": ".cache/phase5/backup-concurrency.json",
+      "sha256": "e6f60aac77284f10c7e4d3b2a2f45a875269085ed958e49a485dc0c6e38d85ad"
+    },
+    {
+      "path": ".cache/phase5/backup-result.json",
+      "sha256": "ff6d09e6b8d9be0b9bd67281a25b7be15d7f3a8ce2e7a1a252470c332a00b153"
+    },
+    {
+      "path": ".cache/phase5/connected-browser-results.json",
+      "sha256": "63c3e08e87976b0d1c004e12ace1dd4694b28326387dd1af7361ee53cc1d0f11"
+    },
+    {
+      "path": ".cache/phase5/preview-browser-results.json",
+      "sha256": "3fd5ec2dfc5693a63aef9577eb46f0fe5678df127235b1e990298069e8ff1fdc"
+    },
+    {
+      "path": ".cache/phase5/runtime.json",
+      "sha256": "b4f03c6f780698a295c135cf8cfad3d145e301b72cfc536631670cedae330b71"
+    },
+    {
+      "path": ".cache/phase5/secret-scan.json",
+      "sha256": "9d673d359e169f2a48e6348d48b4be3a3601dae515a529c4571212621a09cc04"
+    },
+    {
+      "path": ".cache/phase5/visual-browser-results.json",
+      "sha256": "78688ff3cf7d162b826ae6ddae1f2d6bb1b3d6f37ba39d7dcd15be722e15ade8"
+    },
+    {
+      "path": "docs/implementation/phase-5/lease-desktop.png",
+      "sha256": "f8f7e025553170c44f5c4641e80cf457310043a9521e8c7c194b2a8d816c40cd"
+    },
+    {
+      "path": "docs/implementation/phase-5/lease-portal-mobile.png",
+      "sha256": "603abd576b4f2bfc4ff78db6e19e428b55a1510e7f21d50d1394b7683d905336"
+    }
+  ],
+  "implementation_artifacts": [
+    {
+      "path": ".gitignore",
+      "sha256": "f12445f643b670d0ed962e387285366dd3f46665f5539d3d7c7bca0dc79cabf1"
+    },
+    {
+      "path": "apps/api/.env.identity.example",
+      "sha256": "b5b3663abd7d88fada2f6bc2460e45d7d95eef90cf0add855f9bc0640fac5f47"
+    },
+    {
+      "path": "apps/api/package.json",
+      "sha256": "f078d50e486aa742c8c756d53ad44c439c261cc2c35b0d38851b918e45dc61f0"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0001_foundation/migration.sql",
+      "sha256": "cfe13ba1294c9ca7a8b5141eb649f2b805926bc408f74e0922d9e24d471d70ce"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0002_accounts/migration.sql",
+      "sha256": "6b87bd80a9eee68182896341a7357d8b8bbf65a6b041e5de1397e642011d2d4d"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0003_invitation_transport/migration.sql",
+      "sha256": "5cfea15301ebfc8456725d9e0f8e9a4ddb92bad0fa3241c53beab4fb5a2e0175"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0004_invitation_claim_transport/migration.sql",
+      "sha256": "3a197e79c981879e230d45b07b11bf02eaa2ecb6f82f17bf1089ca0a813938e1"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0005_properties_ownership/migration.sql",
+      "sha256": "5486672b1de2594afe5de97da0826cb409c3e5bd7e631c43e9a0b1c1c58dd50e"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0006_property_timezone_validation/migration.sql",
+      "sha256": "c3da803c76434b0f2d4a3f717b10d06e01de703b403245d307987ec066606483"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0007_tenants_identity/migration.sql",
+      "sha256": "21a05820ecad0193d8768f884fb971efdf37cf46496ce93902b41d0a02c7441e"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0008_identity_exception_execution_time/migration.sql",
+      "sha256": "080957a06ba5a6b7c535deb94098ee1bc07b6f472e95fb862725c396571b0bd0"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0009_leases_lifecycle/migration.sql",
+      "sha256": "633f60a9e1b812a82fa25a063779e4d4d6b8141276d4232be379e04fcabc5668"
+    },
+    {
+      "path": "apps/api/prisma/schema.prisma",
+      "sha256": "f37a4726c9c7e6fc3cdc49345047a46dad98e71b184b13e517546fe69cbcc829"
+    },
+    {
+      "path": "apps/api/scripts/backup-verify.cjs",
+      "sha256": "7f7837b3c141775a7cc05182d565a19741bad0c963ca81a88af5658fa1ff4c77"
+    },
+    {
+      "path": "apps/api/scripts/migrate.cjs",
+      "sha256": "fab96a104d9ce617588638e09929460572b3771c6605a9ba993c36b8864f651e"
+    },
+    {
+      "path": "apps/api/scripts/seed.cjs",
+      "sha256": "4fdf5b12e4d15f3e0513da983d7c3b8ceba2c1d318daf698e42bba1c4c3ac84d"
+    },
+    {
+      "path": "apps/api/scripts/test.cjs",
+      "sha256": "d4357050f99b5d6bcae01da676f32a58c49cd049e7fd65664e50022e09fed487"
+    },
+    {
+      "path": "apps/api/scripts/verify-services.cjs",
+      "sha256": "691779068d9dcd8adbe771919fb9724adf9eda604c211b38bd24cfa27ea9824b"
+    },
+    {
+      "path": "apps/api/src/account-contracts.ts",
+      "sha256": "68ac449908094cef38e60bd3da903e2e6a19b44799aa33d1c676c3fc159667e9"
+    },
+    {
+      "path": "apps/api/src/accounts.ts",
+      "sha256": "67ba776d550e5e7b482286d14478b7ca4653b595f64c62f8bce2a80deecc7a90"
+    },
+    {
+      "path": "apps/api/src/auth.ts",
+      "sha256": "919a236cdd5a5178978c1cf0e1fb0f71d39aa5423938698e7572db2d8edaba21"
+    },
+    {
+      "path": "apps/api/src/commands.ts",
+      "sha256": "bd5d8b05bed8ede60e86c4fbf44bdf18f690655b5fa5de3f037f1eba1c8f4912"
+    },
+    {
+      "path": "apps/api/src/config.ts",
+      "sha256": "80dff9ae9828d5a412c5f69f9e5f112e6c03656cde86a6eae31ea8345ff4ba3d"
+    },
+    {
+      "path": "apps/api/src/contracts.ts",
+      "sha256": "19fe044440b97bec95bef0300b807a63694e3ab75cc22dfe2ef82bc0bf9e3962"
+    },
+    {
+      "path": "apps/api/src/crypto.ts",
+      "sha256": "eb74a53150f30a9ca335e93e628e9b6f10576f8d7cd46bb438ea7094f3357347"
+    },
+    {
+      "path": "apps/api/src/database.ts",
+      "sha256": "4c6d91f3b0cb40f907bcb075079156b28141bec32f580da8ce5b7c97e6b4a444"
+    },
+    {
+      "path": "apps/api/src/errors.ts",
+      "sha256": "a59a4bbb537832b17324e0fa1bca97b6037fb4df101396993fd460a4a34748ce"
+    },
+    {
+      "path": "apps/api/src/files.ts",
+      "sha256": "c921f02147b8e59e94ea6f7f63b87f82fc4fcc90416706d5dda7c0492cde609a"
+    },
+    {
+      "path": "apps/api/src/http.ts",
+      "sha256": "db6d10dc720fcb4d87308f252cecabce2d84a7a891e5080dba284274a1035f7b"
+    },
+    {
+      "path": "apps/api/src/jobs.ts",
+      "sha256": "b5bbdc1323714d73740adb1eaa02348f1e2caa547088a3da2a44737ffbeab66f"
+    },
+    {
+      "path": "apps/api/src/lease-contracts.ts",
+      "sha256": "da1a4651abd8b5361cbae13e3a887538a2c2dd0825aef761925455daed782637"
+    },
+    {
+      "path": "apps/api/src/lease-schedule.ts",
+      "sha256": "f0376d9d016f2fcede47c572d5bd1ae83bc616b106ba7ac552e147b148cf90d3"
+    },
+    {
+      "path": "apps/api/src/leases-http.ts",
+      "sha256": "6914947acc6283e4fa71273a715ad14e90dc0363c7dd6d2846cc71ecdc66607c"
+    },
+    {
+      "path": "apps/api/src/leases.ts",
+      "sha256": "101971df8bd5b43d215a35e9c43a459edf50d33867afa3f4315ede15bb67035a"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "sha256": "d3f02ab7f650d258f6b663d9eac78183c749da2b2fd729265ffd34dc1d6ce1fe"
+    },
+    {
+      "path": "apps/api/src/policy.ts",
+      "sha256": "f698a0d9babf5a27e6823eefe33f5782888e555d02ffee19650c83e9ff83d4c0"
+    },
+    {
+      "path": "apps/api/src/properties-http.ts",
+      "sha256": "48c8b5105e28b8ee806f721eca15dcb75101dde4b541cd843be60bf28f45cbf5"
+    },
+    {
+      "path": "apps/api/src/properties.ts",
+      "sha256": "4843db069af0355c61545b7476a074fbd935a807f5b45197b9b1002675459954"
+    },
+    {
+      "path": "apps/api/src/property-contracts.ts",
+      "sha256": "757d715fb18d0ddb3ca5942afd8dfc45f1b1e35965b09a6c52a5a3120e17cea4"
+    },
+    {
+      "path": "apps/api/src/queue.ts",
+      "sha256": "543350df62e7445027c2a23ee2a97ee6290cf586e5eb288c55de4cdd725c43f2"
+    },
+    {
+      "path": "apps/api/src/recovery.ts",
+      "sha256": "8857c37b2c2906674cf064f8383295622fac2a466ebe4102dd5f27466f05d6da"
+    },
+    {
+      "path": "apps/api/src/service-timeout.ts",
+      "sha256": "c7772624bd16910fcff7d02d3d28d1a04b2aceb3cd9be2926183bc701aea9104"
+    },
+    {
+      "path": "apps/api/src/storage.ts",
+      "sha256": "664d866ff2f7c215bea9673099c1f18fd5caa44c97051c834302fb3c447e5144"
+    },
+    {
+      "path": "apps/api/src/tenant-contracts.ts",
+      "sha256": "4ae3b1c81f189038cecec23549c7062856c2be3953fa99d1d9a9b3ce22fa26b0"
+    },
+    {
+      "path": "apps/api/src/tenant-crypto.ts",
+      "sha256": "b817960bf37108a72573d1c8318d4a6e9a34a131b25acbbd9f695e80e87de33f"
+    },
+    {
+      "path": "apps/api/src/tenants-http.ts",
+      "sha256": "98edc1c71aced7db8379edea705f2fc7b7a8c40e73e45ad4bffa43c47bb5cff7"
+    },
+    {
+      "path": "apps/api/src/tenants.ts",
+      "sha256": "433fededd640764c8a9b9b3426446ac9a74ec90535547866258d976607485993"
+    },
+    {
+      "path": "apps/api/src/worker.ts",
+      "sha256": "e45061034b204f98dd0daf3967d6185bb8355b0d33739990df5922f304e2f0e0"
+    },
+    {
+      "path": "apps/api/tests/accounts.cjs",
+      "sha256": "11f134a95e38d23097667d2858a702eac12911048f006d7132b6ebb9ffa8c032"
+    },
+    {
+      "path": "apps/api/tests/adapters.cjs",
+      "sha256": "cf66be1ce8ae5811040a2d411c524315302efffccf288fcab5078ab99a892e50"
+    },
+    {
+      "path": "apps/api/tests/integration.cjs",
+      "sha256": "bcdd89e9b03754b293bfa681c42bf9292a8b2a614a1ba35531c39574e450194d"
+    },
+    {
+      "path": "apps/api/tests/leases.cjs",
+      "sha256": "ab9fba969adee6d7ca2e8f833596d37eb488023aefa716200cf688aa7ef6e373"
+    },
+    {
+      "path": "apps/api/tests/properties.cjs",
+      "sha256": "21450ffd39bb12ad67d0ecc3b918eca3e9eed60b9b72c181ea94c7a7c8116dda"
+    },
+    {
+      "path": "apps/api/tests/tenants.cjs",
+      "sha256": "86911a209bd7a5b8129caf40da5e8262fa139b8f70ecc3dfcdeea303ff90c2cd"
+    },
+    {
+      "path": "apps/api/tests/unit.cjs",
+      "sha256": "265ba45e86f7f85b1e121b00c8a0d2e02a9ccc0237da910f4e21f3ee5177cf19"
+    },
+    {
+      "path": "apps/web/e2e-foundation/accounts.spec.ts",
+      "sha256": "0d23c043bcf6ba015ccdcbfa2ca9a86976cb05e2196d4b266b6a5ea726caefd3"
+    },
+    {
+      "path": "apps/web/e2e-foundation/foundation.spec.ts",
+      "sha256": "b0d1e2858f9f21ff798c9983a590138fb09a580abb6b535fbc9f37e0d719ef66"
+    },
+    {
+      "path": "apps/web/e2e-foundation/leases.spec.ts",
+      "sha256": "b49959ecd52d502f60897f9619edde465822280de5c1452941ded626087be663"
+    },
+    {
+      "path": "apps/web/e2e-foundation/properties.spec.ts",
+      "sha256": "bb8c22e14b77971eaf9de09cbd280c376624bae94ead1f6ed0f845baf754ac0d"
+    },
+    {
+      "path": "apps/web/e2e-foundation/tenants.spec.ts",
+      "sha256": "9a737f3b4c264eb7156e1810951c28975d0f6f51151962a5e8204043fe7ba448"
+    },
+    {
+      "path": "apps/web/playwright.foundation.config.ts",
+      "sha256": "fc226f414da32cbaa1fa5c5558699976f44198048d8f6ef2c5127c9d164b863b"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "93fcced6dd2e5a71d81f7d59f589d127e301716beffdfe959df91dae28d4a732"
+    },
+    {
+      "path": "apps/web/src/components/account-administration.tsx",
+      "sha256": "5f2bff94e92f7df9dc02521e9d09a259de502d7879fa33495c8b24b740d0d265"
+    },
+    {
+      "path": "apps/web/src/components/connected-invitation.tsx",
+      "sha256": "6efadafc366be523c29a0c4ee27e8b56012a47f5fda36aee0e24c53053787c2a"
+    },
+    {
+      "path": "apps/web/src/components/connected.tsx",
+      "sha256": "bccf33f2e6d5a901bc8b0d7eadbd70497a2030b651d4475aaadb7dfc4db8b030"
+    },
+    {
+      "path": "apps/web/src/components/lease-workspace.tsx",
+      "sha256": "3baab45648967c24440c5a0800cc1c576c48fb64b5c85adb959194d6721e4b8a"
+    },
+    {
+      "path": "apps/web/src/components/property-workspace.tsx",
+      "sha256": "114ac5991ba5efecee47160737101a00a1d373e6958c4f5a4471e90d9b0d8369"
+    },
+    {
+      "path": "apps/web/src/components/tenant-portal.tsx",
+      "sha256": "f9219eeacbe6d3516bf8a84ba878335d732666620afe41a27dbe44ad679fcc4a"
+    },
+    {
+      "path": "apps/web/src/components/tenant-workspace.tsx",
+      "sha256": "f889f866160bc7f698fb9a5b37ec907d2d55984cd087bcb5e357ac350ab0ccfc"
+    },
+    {
+      "path": "apps/web/src/lib/accounts-client.ts",
+      "sha256": "be709e4ebc1f7caf92a46184c12b57b454ed798e68480dd26790a811345501d3"
+    },
+    {
+      "path": "apps/web/src/lib/foundation-client.ts",
+      "sha256": "028d49e0deb5d3f5a529bf9172bb3159fcd4afb8a0b5d1125847a91622ddc298"
+    },
+    {
+      "path": "apps/web/src/lib/leases-client.ts",
+      "sha256": "3d5e7db8e534c8f6e076509d9fa041fbf5dc6ace2ca3ecb0d15ed416268d8828"
+    },
+    {
+      "path": "apps/web/src/lib/properties-client.ts",
+      "sha256": "3058cd1cd8bc59e3f10bfeca6d59ad72ea359bf4a2d22f3f0a9e582afc34e178"
+    },
+    {
+      "path": "apps/web/src/lib/tenants-client.ts",
+      "sha256": "f91a3c0b1c1a45913eeddfbf8bb2bd9611477da63d9bfd98c7b40749c8278f23"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "69d4b18c8234d3154b5e55e5d384a3f04aeb366b164872c268e8ba00af8e3ad8"
+    },
+    {
+      "path": "package.json",
+      "sha256": "5b59ea9e48675e7ce46bada70783ef267dfc9390c5d341cb91270830ea3e212f"
+    },
+    {
+      "path": "scripts/phase5/verify_delivery.py",
+      "sha256": "3766d9bc3de2f1ddefbaf10b70363e1e375dbfdf7f8766f1c9cf5d11f58c04a1"
+    },
+    {
+      "path": "scripts/services/local-postgres.py",
+      "sha256": "e91e3d39c52b9c50e2418e29637c3c12550ee084e38bd53e13843b750dac57c4"
+    }
+  ],
+  "prior_phase_approval": "docs/implementation/phase-4/APPROVAL.md",
+  "restore_concurrency": {
+    "status": "PASS_LOCAL_DEVELOPMENT_ONLY",
+    "syntheticAuditWrites": 123,
+    "writesObservedDuringDump": 7,
+    "exportedSnapshotUsed": true,
+    "sourceBusinessDataModified": false
+  },
+  "repeated_visual_checks": {
+    "passed": 7,
+    "included_in_unique_case_total": false,
+    "result": ".cache/phase5/visual-browser-results.json"
+  }
+}

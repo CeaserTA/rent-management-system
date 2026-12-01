@@ -1,0 +1,78 @@
+{
+  "recorded_on": "2026-11-27",
+  "authority": "User requested clearer larger dashboard screens and removal of the hero background color and screenshot caption",
+  "acceptance": "awaiting_user_review",
+  "source_requirements": [
+    "LAND-001",
+    "LAND-004"
+  ],
+  "work_packages": [
+    "LP-11",
+    "LP-40"
+  ],
+  "original_phase_count": 11,
+  "additional_original_phases_completed": 0,
+  "typecheck": "PASS",
+  "production_build": "PASS",
+  "browser": {
+    "startTime": "2026-11-27T13:31:17.825Z",
+    "duration": 68864.329,
+    "expected": 7,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "layouts": [
+    {
+      "width": 1366,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "violations": []
+    },
+    {
+      "width": 1024,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "violations": []
+    },
+    {
+      "width": 390,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "violations": []
+    }
+  ],
+  "visual_inspection_widths": [
+    1366,
+    1024,
+    390
+  ],
+  "caption_removed": true,
+  "hero_colored_background_removed": true,
+  "desktop_capture_viewport": {
+    "width": 1100,
+    "height": 688,
+    "device_scale_factor": 2
+  },
+  "backend_or_api_changed": false,
+  "lint": "not_configured",
+  "hashes": {
+    "apps/landing/src/app/globals.css": "aedcacbdf5a10331b70091aa3afe37570266309c93827f9fc7396c1dd48c51c6",
+    "apps/landing/src/components/portfolio-preview.tsx": "36949ddf134a516881ca04af854002668746a6bf3c6652e54c03189e7658210f",
+    "apps/landing/public/screenshots/dashboard-desktop.png": "cab95d89d283c7c095a77a705a4ab7c8e358263948c61deedef6eef140302f4b",
+    "apps/landing/public/screenshots/dashboard-phone.png": "8354d6beb26fa82f2b5a91b356d69c8298af6af18af84d9e73fb550330541026",
+    "scripts/ui/capture-marketing-dashboard.mjs": "4d327869e50b2a0b43df2aeef5b2c87ff62c65386af405e04d8a385f519da4f4",
+    "apps/landing/tests/landing.spec.ts": "676c4e7c1b71a12ccc6ebb6d63ba8e645ab641f1b540999e60ae720a83f20e76",
+    "apps/landing/README.md": "d51ba49a5bd21a010b265969c3ed96c9eedd3f578d9dc12ee7abd4f6f656aa99",
+    "apps/landing/PRODUCT.md": "15391504fc4610e8a6d4b2da741d5080d3cd82dec43c1472cedf2b7b1fded314"
+  }
+}

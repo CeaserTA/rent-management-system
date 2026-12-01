@@ -16,7 +16,7 @@ test('LP-11 ACC-001: dashboard, every landlord route and account switching', asy
   await open(page);
   await expect(page.getByRole('heading', { name: 'Good morning, Sarah.' })).toBeVisible();
   for (const [route, heading] of [
-    ['properties', 'Properties'],
+    ['properties', 'Buildings'],
     ['tenants', 'Tenants'],
     ['leases', 'Leases'],
     ['invoices', 'Invoices'],
@@ -39,23 +39,25 @@ test('LP-11 ACC-001: dashboard, every landlord route and account switching', asy
   await expect(page.getByRole('heading', { name: 'Kisaasi Residences' })).toBeVisible();
   await expect(page.getByText('Bukoto Heights')).toHaveCount(0);
   await page.goto('/properties/p-1');
-  await expect(page.getByRole('heading', { name: 'Property unavailable' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Building unavailable' })).toBeVisible();
   expect(errors).toEqual([]);
 });
-test('LP-16/17 OWN-009: create property, reject invalid shares and persist unit', async ({
+test('LP-16/17 OWN-009: create building, reject invalid shares and persist unit', async ({
   page,
 }) => {
   await open(page);
   await page.goto('/properties');
-  await page.getByRole('button', { name: 'Add property', exact: true }).click();
+  await page.getByRole('button', { name: 'Add building', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Property name').fill('Frontend Test House');
+  await dialog.getByLabel('Building name').fill('Frontend Test House');
+  await dialog.getByLabel('Total floors', { exact: true }).fill('4');
+  await dialog.getByLabel('Total parking slots', { exact: true }).fill('12');
   await dialog.getByLabel('Address / location').fill('Sample district');
   await dialog.getByLabel('Share (%)').fill('70');
-  await dialog.getByRole('button', { name: 'Add property', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add building', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('total 100%');
   await dialog.getByLabel('Share (%)').fill('100');
-  await dialog.getByRole('button', { name: 'Add property', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add building', exact: true }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('heading', { name: 'Frontend Test House' }).click();
   await page.getByRole('button', { name: 'Add unit' }).click();
@@ -145,12 +147,15 @@ test('LP-38 REP-010: CSV download and immutable ownership snapshot UI', async ({
     .getByRole('combobox', { name: 'Report', exact: true })
     .selectOption('Ownership shares', { noWaitAfter: true });
   await page
-    .getByRole('combobox', { name: 'Property', exact: true })
+    .getByRole('combobox', { name: 'Building', exact: true })
     .selectOption('p-1', { noWaitAfter: true });
   await page.getByRole('button', { name: 'Issue snapshot' }).click();
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'CSV', exact: true }).click();
-  expect((await download).suggestedFilename()).toMatch(/\.csv$/);
+  await page.getByRole('button', { name: 'Export records', exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('menuitem', { name: /^CSV/ }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.csv$/);
   await expect(page.getByRole('button', { name: /RPT-/ })).toBeVisible();
 });
 test('LP-35 NOT-013: unknown outcome review queues only local retry', async ({ page }) => {
@@ -191,12 +196,12 @@ test('LP-11 responsive navigation, drawer keyboard and accessibility', async ({ 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
   await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page.getByRole('navigation').getByRole('link', { name: 'Properties', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Properties', exact: true })).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: 'Buildings', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Buildings', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
-  await page.getByRole('button', { name: 'Add property', exact: true }).click();
+  await page.getByRole('button', { name: 'Add building', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();

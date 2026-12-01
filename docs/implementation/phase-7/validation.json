@@ -1,0 +1,110 @@
+{
+  "phase": 7,
+  "phase_name": "Cash, credit, advance, deposits and move-out financial closure",
+  "validated_on": "2026-11-22",
+  "review_gate": "G7_LOCAL_SOFTWARE_REVIEW_OPERATIONS_DEFERRED",
+  "environment": {
+    "node_version": "v24.14.0",
+    "os": "Windows",
+    "database": "PostgreSQL 18 on 127.0.0.1:55437/rental_dev",
+    "docker_installed": false,
+    "live_payment_keys_provided": false
+  },
+  "phases_summary": {
+    "total_phases": 11,
+    "phases_delivered_locally": 8,
+    "phases_remaining": 3,
+    "completed_phase_numbers": [0, 1, 2, 3, 4, 5, 6, 7],
+    "remaining_phase_numbers": [8, 9, 10]
+  },
+  "work_packages": {
+    "LP-28": { "title": "Cash receipts, funds and allocations", "status": "passed_locally" },
+    "LP-29": { "title": "Cash wizard, receipt and credit automation", "status": "passed_locally" },
+    "LP-30": { "title": "Designated future advance rent", "status": "passed_locally" },
+    "LP-31": { "title": "Refund/reversal/write-off and deposit ledger", "status": "passed_locally" },
+    "LP-32": { "title": "Move-out financial closure and vacancy gate", "status": "passed_locally" },
+    "LP-33": { "title": "Disabled future payment adapter contract", "status": "passed_locally" }
+  },
+  "test_suites": {
+    "payments_api": { "file": "apps/api/tests/payments.cjs", "passed": 10, "failed": 0 },
+    "billing_calculator_unit": { "file": "apps/api/tests/billing-calculator.cjs", "passed": 13, "failed": 0 },
+    "billing_api": { "file": "apps/api/tests/billing.cjs", "passed": 32, "failed": 0 },
+    "leases_api": { "file": "apps/api/tests/leases.cjs", "passed": 30, "failed": 0 },
+    "tenants_api": { "file": "apps/api/tests/tenants.cjs", "passed": 27, "failed": 0 },
+    "properties_api": { "file": "apps/api/tests/properties.cjs", "passed": 21, "failed": 0 },
+    "accounts_api": { "file": "apps/api/tests/accounts.cjs", "passed": 18, "failed": 0 },
+    "foundation_api": { "file": "apps/api/tests/integration.cjs", "passed": 24, "failed": 0 }
+  },
+  "total_backend_tests_passed": 175,
+  "approved_scenarios_verified": [
+    {
+      "name": "Approved Financial Journey (LP-28, LP-29)",
+      "scenario": "Two open invoices of 400,000 and 300,000; cash payment of 800,000 recorded; allocates 400,000 to oldest and 300,000 to second, leaving 100,000 ordinary tenant credit. Third invoice of 250,000 posted later consumes 100,000 credit, leaving 150,000 balance due. Retrying payment command returns existing receipt without creating additional cash.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Default Line Allocation Precedence (R-05, LP-28)",
+      "scenario": "Invoice with rent, additional charge and late fee lines is partially paid; allocations apply in order: rent first, other charges second, late fees third.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Designated Future Advance Rent (LP-30)",
+      "scenario": "Advance rent payment reserved for designated future periods; does not sweep existing arrears; consumed automatically upon invoice arrival for the target period.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Refund & Staff Correction Authority (R-02, LP-31)",
+      "scenario": "Landlord confirms refund directly with reason and audit; staff refund request creates pending correction request requiring landlord decision; executes only after landlord approval.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Payment Reversal (LP-31)",
+      "scenario": "Payment reversal appends inverse allocations (direction = -1); restores line collectible balances; preserves original calculation snapshots and payment history.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Security Deposit Ledger & Held Bounds (LP-31)",
+      "scenario": "Deposit receipt, deduction with reason, and refund entries recorded; database trigger guard_deposit_entry independently rejects negative held balances.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Deposit Paired Renewal Transfer (R-07, LP-31)",
+      "scenario": "Held deposit carried forward between adjacent linked renewal leases via paired transfer_out/transfer_in with mutual deferrable foreign-key pairing, creating zero new cash receipts.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Move-Out Financial Closure & Vacancy Gate (LP-32)",
+      "scenario": "Move-out evaluates 7 checks (inspection + final rent, credit, advance, deposit, authorization, remaining debt); blocks closure if deposit or advance are non-zero; completes closure when all checks reviewed and residual debt resolved; transitions lease to terminated and marks unit vacant.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Disabled Future Payment Adapter Contract (LP-33)",
+      "scenario": "Provider callback verifies unique external event ID and idempotency; in launch mode, returns 503 payment_provider_disabled; duplicate callbacks safely return existing result without duplicate payments.",
+      "result": "PASSED"
+    }
+  ],
+  "backup_and_restore_verification": {
+    "script": "apps/api/scripts/backup-verify.cjs",
+    "verified_tables_count": 53,
+    "clean_private_files_checksummed": 73,
+    "encrypted_identity_rows_verified": 65,
+    "exit_code": 0
+  },
+  "build_and_typecheck": {
+    "api_typecheck": "passed",
+    "api_build": "passed",
+    "web_typecheck": "passed",
+    "web_build": "passed"
+  },
+  "database_migrations": {
+    "applied_count": 12,
+    "migration_range": "0001_initial_foundation to 0012_payments_deposits_closure",
+    "row_level_security": "Enforced on all domain tables including 11 new Phase 7 tables"
+  },
+  "limitations_and_deferred_items": [
+    "No live payment provider accounts or API keys configured; cash recording is active release method.",
+    "Provider callback endpoint returns 503 payment_provider_disabled in launch mode.",
+    "Integrated live operational gates (SMTP, Redis, S3, ClamAV, remote CI/CD, hosting) remain deferred to Phase 10 under CR-003 and R-09.",
+    "Exported financial reports and ownership share distributions belong to Phase 9."
+  ]
+}

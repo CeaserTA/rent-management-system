@@ -430,7 +430,7 @@ export function Payments({ detail }: { detail?: string }) {
             <KV
               items={[
                 ['Tenant', s.tenants.find((t) => t.id === p.tenantId)?.name],
-                ['Property', s.properties.find((x) => x.id === p.propertyId)?.name],
+                ['Building', s.properties.find((x) => x.id === p.propertyId)?.name],
                 ['Received on', p.date],
                 ['Cash reference', p.reference],
                 [
@@ -486,7 +486,7 @@ export function Payments({ detail }: { detail?: string }) {
                   .reduce((a, p) => a + creditAvailable(s, p), 0),
                 currency,
               )}
-              detail="Scoped to tenant and property"
+              detail="Scoped to tenant and building"
               icon={<Wallet size={20} />}
             />
             <Metric
@@ -540,7 +540,7 @@ export function Payments({ detail }: { detail?: string }) {
                   ),
                 },
                 {
-                  label: 'Property',
+                  label: 'Building',
                   render: (p) => s.properties.find((x) => x.id === p.propertyId)?.name,
                 },
                 { label: 'Date', render: (p) => p.date, value: (p) => p.date },
@@ -589,7 +589,7 @@ export function Payments({ detail }: { detail?: string }) {
           </Card>
           <Alert>
             Ordinary credit and designated advances never move between landlord accounts, tenants,
-            properties or currencies.
+            buildings or currencies.
           </Alert>
         </>
       )}
@@ -641,7 +641,7 @@ export function Deposits() {
                   </Link>
                 ),
               },
-              { label: 'Property / unit', render: (l) => <LeaseLabel lease={l} /> },
+              { label: 'Building / unit', render: (l) => <LeaseLabel lease={l} /> },
               {
                 label: 'Expected',
                 render: (l) => money(l.deposit, propertyForLease(s, l).currency),
@@ -810,9 +810,9 @@ export function Expenses() {
   return (
     <>
       <PageHeading
-        eyebrow="PROPERTY OPERATING COSTS"
+        eyebrow="BUILDING OPERATING COSTS"
         title="Expenses"
-        description="Capture property costs and keep authorization clear."
+        description="Capture building costs and keep authorization clear."
       >
         {(canEdit(session!.role) || canFinance(session!.role)) && (
           <Button onClick={() => open({ kind: 'expense' })}>
@@ -885,7 +885,7 @@ export function Expenses() {
                 </button>
               ),
             },
-            { label: 'Property', render: (e) => e.propertyName },
+            { label: 'Building', render: (e) => e.propertyName },
             { label: 'Vendor', render: (e) => e.vendor },
             {
               label: 'Amount',
@@ -902,7 +902,7 @@ export function Expenses() {
         <Drawer title={detail.id} onClose={() => setDetail(null)}>
           <KV
             items={[
-              ['Property', s.properties.find((p) => p.id === detail.propertyId)?.name],
+              ['Building', s.properties.find((p) => p.id === detail.propertyId)?.name],
               ['Description', detail.description],
               ['Vendor', detail.vendor],
               ['Date', detail.date],

@@ -1,0 +1,9 @@
+﻿item,decision,authority,state,evidence
+CR-002,Build all frontend surfaces before backend work,"Explicit user instruction, 21 November 2026",AUTHORIZED_DELIVERY_ORDER,docs/changes/CR-002-frontend-first.md
+G1-original,Do not claim database/auth/outbox/storage/staging completion from UI evidence,Approved phase gates and CR-002 scope,BACKEND_DEFERRED,docs/implementation/frontend/API_HANDOFF.md
+Preview-data,"Fictional local browser data; no actual authentication, SMS, file upload or posting",Frontend implementation design under user-authorized scope,EXPLICIT_PREVIEW_BOUNDARY,apps/web/src/lib/adapter.ts
+R-09,Real operational values remain due at their affected backend/release gates,Final approved R-09 policy,LATER_PHASE_INPUTS,docs/implementation/phase-0/configuration-register.json
+Frontend-review,Report actual verification and stop for user review,User phase-by-phase delivery instruction,ENGINEERING_COMPLETE_AWAITING_USER_REVIEW,docs/implementation/frontend/REPORT.md
+CR-008-public-entry,"User now requests a standalone public landing/sign-up frontend; existing R-01 backend provisioning is not changed by this deferred-API milestone",Explicit user instruction 27 November 2026,UI_AUTHORIZED_BACKEND_DEFERRED,docs/changes/CR-008-landing-frontend.md
+CR-008-pricing,"Pricing Table 1 is a visual reference; plan amounts and limits were requested but not supplied. Show clearly marked draft placeholders instead of inventing rates",Current user task and unanswered optional content questions,AWAITING_CATALOG_INPUT,apps/landing/src/lib/site-content.ts
+CR-008-preview,"Account forms validate and display explicit preview completion; no account creation/sign-in/billing or browser persistence",User-requested backend/API connection later,EXPLICIT_PREVIEW_BOUNDARY,apps/landing/src/lib/account-access.ts

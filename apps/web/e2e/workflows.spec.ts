@@ -21,15 +21,8 @@ test('LP-18/21/29/31/32 TEN-013 LEASE-001 DEP-005 MOVE-008: tenancy to settled m
   await d.getByLabel('Full name', { exact: true }).fill('Zara Frontend Tenant');
   await d.getByLabel('Phone number', { exact: true }).fill('+256700000200');
   await d.getByLabel('Email address', { exact: true }).fill('zara@example.test');
-  await d
-    .getByLabel('National ID / passport identifier', { exact: true })
-    .fill('SAMPLE-TENANT-200');
-  await d
-    .getByRole('combobox', { name: 'Identity verification', exact: true })
-    .selectOption('Verified');
-  await d
-    .getByLabel('Verification basis / exception reason', { exact: true })
-    .fill('Synthetic identity reviewed for frontend test.');
+  await d.getByLabel('NIN (optional)', { exact: true }).fill('SAMPLE-TENANT-200');
+  await d.getByLabel('TIN (optional)', { exact: true }).fill('SAMPLE-TAX-200');
   await d.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(d).toBeHidden();
   await page.goto('/leases');
@@ -41,7 +34,7 @@ test('LP-18/21/29/31/32 TEN-013 LEASE-001 DEP-005 MOVE-008: tenancy to settled m
     .filter({ hasText: 'Zara Frontend Tenant' });
   const tenantId = (await option.getAttribute('value'))!;
   await d.getByRole('combobox', { name: 'Tenant', exact: true }).selectOption(tenantId);
-  await d.getByRole('combobox', { name: 'Property / unit', exact: true }).selectOption('u-2');
+  await d.getByRole('combobox', { name: 'Building / unit', exact: true }).selectOption('u-2');
   await d.getByLabel('Due day (weekly uses period start)', { exact: true }).fill('25');
   await d.getByRole('button', { name: 'Save lease draft', exact: true }).click();
   await expect(d).toBeHidden();
@@ -144,7 +137,7 @@ test('LP-11/14 OWN-008 ACC-004: optional staff and co-owner interfaces respect t
 }) => {
   await open(page, 'Accountant');
   await page.goto('/properties');
-  await expect(page.getByRole('button', { name: 'Add property', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add building', exact: true })).toHaveCount(0);
   await page.goto('/expenses');
   await expect(page.getByRole('button', { name: 'Record expense', exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: 'Preview role', exact: true }).selectOption('Assistant');
@@ -166,7 +159,7 @@ test('LP-11 error states: damaged local data, empty results, network and session
   await expect(page.getByRole('heading', { name: 'Preview data unavailable' })).toBeVisible();
   await page.getByRole('button', { name: 'Restore sample data', exact: true }).click();
   await page.goto('/properties');
-  await page.getByLabel('Search properties', { exact: true }).fill('NO MATCH EXPECTED');
+  await page.getByLabel('Search buildings', { exact: true }).fill('NO MATCH EXPECTED');
   await expect(page.getByRole('heading', { name: 'Bukoto Heights', exact: true })).toHaveCount(0);
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Preview tools', exact: true }).click();
@@ -202,7 +195,7 @@ test('LP-11 access and financial forms: automated accessibility checks', async (
   }
 });
 
-test('LP-11 SHR-001 ACC-002: tenant balances stay separated by property currency', async ({
+test('LP-11 SHR-001 ACC-002: tenant balances stay separated by building currency', async ({
   page,
 }) => {
   const data = seed();

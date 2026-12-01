@@ -136,9 +136,23 @@ async function command<T>(path: string, body: unknown, version?: number): Promis
 const root = (a: string) => '/accounts/' + a;
 export const invoicesClient = {
   capabilities: (a: string) =>
-    foundationClient.request<{ readInvoices: boolean; runBilling: boolean }>(
+    foundationClient.request<{ readInvoices: boolean; runBilling: boolean; exportInvoices?: boolean }>(
       root(a) + '/invoices/capabilities',
     ),
+  downloadPdf: (a: string, id: string, invoiceNumber: string) =>
+    foundationClient.downloadAuthorized(
+      root(a) + '/invoices/' + id + '/pdf',
+      invoiceNumber + '.pdf',
+    ),
+  exportRegister: (a: string, format: 'csv' | 'pdf', filters: Record<string, string> = {}) => {
+    const q = new URLSearchParams(
+      Object.entries({ ...filters, format }).filter(([, v]) => Boolean(v)),
+    );
+    return foundationClient.downloadAuthorized(
+      root(a) + '/invoices/export?' + q,
+      'invoice_register.' + format,
+    );
+  },
   async list(a: string, filters: Record<string, string> = {}) {
     const rows: Invoice[] = [];
     let after: string | null = null;

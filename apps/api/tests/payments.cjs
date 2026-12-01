@@ -28,9 +28,9 @@ const run = crypto.randomUUID(),
 let admin, lock, app, s, c, url, operator, owner, staff, tenant, account, otherAccount, property, unit, unit2, unit3, unit4, lease, lease2, renewalLease;
 let inv1Id, inv2Id, inv3Id;
 
-async function request(route, { token, body, headers = {} } = {}) {
+async function request(route, { token, body, headers = {}, method, raw = false } = {}) {
   const response = await fetch(url + route, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: method || (body === undefined ? 'GET' : 'POST'),
     headers: {
       Origin: c.WEB_ORIGIN,
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
@@ -39,7 +39,11 @@ async function request(route, { token, body, headers = {} } = {}) {
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  return { status: response.status, ...(await response.json()) };
+  if (raw) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    return { status: response.status, headers: response.headers, buffer: buf };
+  }
+  return { status: response.status, ...(await response.json().catch(() => ({}))) };
 }
 
 async function cmd(route, body = {}, version, token = owner?.token, key = crypto.randomUUID()) {
@@ -1015,4 +1019,247 @@ test('PAY-009 PAY-010 PAY-015 LP-33: payment provider contract returns disabled 
     },
   });
   assert.equal(disabledRes.status, 503);
+});
+
+test('PAY-004 PAY-005 PAY-006 PAY-011 PAY-012 PAY-013 OWN-008 TEN-012 REP-010 REP-011 AUD-003 LP-28 LP-31 LP-39: landlord downloads payment receipt PDF and filtered payment register with allocations, preserved reversals, no delete, and strict property/role scope', async () => {
+  const allPayments = (await request('/accounts/' + account + '/payments', { token: owner.token })).data;
+  const lumpPayment = allPayments.find((p) => p.reference === 'CASH-REF-001');
+  const reversedPayment = allPayments.find((p) => p.state === 'reversed');
+  assert(lumpPayment, 'Expected lump-sum payment with CASH-REF-001');
+  assert(reversedPayment, 'Expected reversed payment');
+
+  const inv1Num = (await request('/accounts/' + account + '/invoices/' + inv1Id, { token: owner.token })).data.invoiceNumber;
+  const inv2Num = (await request('/accounts/' + account + '/invoices/' + inv2Id, { token: owner.token })).data.invoiceNumber;
+
+  // 1. Landlord downloads individual posted payment receipt PDF with references & multi-invoice allocations
+  const recPdf = await request(
+    '/accounts/' + account + '/payments/' + lumpPayment.id + '/receipt/pdf',
+    { token: owner.token, raw: true },
+  );
+  assert.equal(recPdf.status, 200);
+  assert(recPdf.headers.get('content-type').includes('application/pdf'));
+  assert(recPdf.headers.get('content-disposition').includes(lumpPayment.receiptNumber + '.pdf'));
+  assert(recPdf.headers.get('x-export-id'));
+  assert.equal(recPdf.headers.get('x-export-sha256').length, 64);
+  assert.equal(recPdf.buffer.subarray(0, 8).toString('utf8'), '%PDF-1.4');
+  assert(recPdf.buffer.subarray(recPdf.buffer.length - 12).toString('utf8').includes('%%EOF'));
+
+  const recText = recPdf.buffer.toString('latin1');
+  assert(recText.includes('PAYMENT RECEIPT - ' + lumpPayment.receiptNumber));
+  assert(recText.includes(lumpPayment.id));
+  assert(recText.includes('CASH-REF-001'));
+  assert(recText.includes(inv1Num));
+  assert(recText.includes(inv2Num));
+  assert(recText.includes('400000.0000'));
+  assert(recText.includes('300000.0000'));
+  assert(!recText.includes(identifier));
+
+  // 2. Reversed payment receipt remains preserved with explicit REVERSED status & inverse allocation history; no DELETE endpoint exists
+  const revPdf = await request(
+    '/accounts/' + account + '/payments/' + reversedPayment.id + '/receipt/pdf',
+    { token: owner.token, raw: true },
+  );
+  assert.equal(revPdf.status, 200);
+  const revText = revPdf.buffer.toString('latin1');
+  assert(revText.includes('REVERSED PAYMENT'));
+  assert(revText.includes('[REVERSAL]'));
+
+  const delPayment = await request('/accounts/' + account + '/payments/' + lumpPayment.id, {
+    token: owner.token,
+    method: 'DELETE',
+  });
+  assert.equal(delPayment.status, 404);
+  await assert.rejects(
+    admin.query('DELETE FROM receipts WHERE payment_id=$1', [lumpPayment.id]),
+    (e) => e.code === '23514',
+  );
+
+  // 3. Filtered payment register exports (CSV & PDF) include references, allocations, and state filters
+  const postedCsv = await request('/accounts/' + account + '/payments/export?format=csv&state=posted', {
+    token: owner.token,
+    raw: true,
+  });
+  assert.equal(postedCsv.status, 200);
+  assert(postedCsv.headers.get('content-type').includes('text/csv'));
+  const postedCsvText = postedCsv.buffer.toString('utf8');
+  assert(postedCsvText.includes(lumpPayment.receiptNumber));
+  assert(postedCsvText.includes('CASH-REF-001'));
+  assert(postedCsvText.includes(inv1Num + ' (rent: 400000.0000)'));
+  assert(!postedCsvText.includes(reversedPayment.receiptNumber));
+
+  const reversedCsv = await request('/accounts/' + account + '/payments/export?format=csv&state=reversed', {
+    token: owner.token,
+    raw: true,
+  });
+  assert.equal(reversedCsv.status, 200);
+  const reversedCsvText = reversedCsv.buffer.toString('utf8');
+  assert(reversedCsvText.includes(reversedPayment.receiptNumber));
+  assert(!reversedCsvText.includes(lumpPayment.receiptNumber));
+
+  const febPdf = await request(
+    '/accounts/' + account + '/payments/export?format=pdf&from=2026-02-01&to=2026-02-28',
+    { token: owner.token, raw: true },
+  );
+  assert.equal(febPdf.status, 200);
+  assert.equal(febPdf.buffer.subarray(0, 8).toString('utf8'), '%PDF-1.4');
+
+  // 4. Property, account, co-owner, and tenant access boundaries
+  // Create a second property (propB) + unit + active lease + cash payment in the same account
+  const propBRes = await cmd('/accounts/' + account + '/properties', {
+    name: 'Second Property B ' + run,
+    propertyType: 'apartment_building',
+    addressLine1: 'Plot 88 Entebbe Road',
+    city: 'Kampala',
+    district: '',
+    countryCode: 'UG',
+    currency: 'UGX',
+    timezone: 'Africa/Nairobi',
+  });
+  assert.equal(propBRes.status, 201);
+  const propB = propBRes.data.id;
+  const profile = (await request('/accounts/' + account + '/profile', { token: owner.token })).data;
+  const arrB = await cmd('/accounts/' + account + '/properties/' + propB + '/ownership', {
+    effectiveFrom: '2000-01-01',
+    effectiveTo: null,
+    shares: [{ partyId: profile.landlordPartyId, percentage: '100' }],
+  });
+  assert.equal(arrB.status, 201);
+  await cmd('/accounts/' + account + '/properties/' + propB + '/ownership/' + arrB.data.id + '/activate', {}, arrB.data.version);
+  const propBCur = (await request('/accounts/' + account + '/properties/' + propB, { token: owner.token })).data;
+  await cmd('/accounts/' + account + '/properties/' + propB + '/activate', {}, propBCur.version);
+  const unitB = (
+    await cmd('/accounts/' + account + '/properties/' + propB + '/units', {
+      name: 'Unit B-1',
+      floorWing: 'Ground',
+      bedrooms: 1,
+      bathrooms: '1.0',
+      baseRent: '350000',
+      defaultDeposit: '350000',
+    })
+  ).data.id;
+  const leaseB = (await leaseCreate(unitB, tenant.id, '350000', '2026-01-01', '2026-07-01')).id;
+  await leaseActivate(leaseB);
+  const payBRes = await cmd('/accounts/' + account + '/payments/cash', {
+    leaseId: leaseB,
+    amount: '350000',
+    receivedAt: '2026-03-05',
+    reference: 'PROPB-REF-999',
+    confirmed: true,
+  });
+  assert.equal(payBRes.status, 201);
+  const payB = payBRes.data.payment;
+
+  // Invite property-scoped staff granted payments.read ONLY on Property A (`property`)
+  const scopedEmail = 'scoped-pay-' + run + '@example.test';
+  const scopedInv = await cmd('/accounts/' + account + '/invitations', {
+    email: scopedEmail,
+    displayName: 'Property A Payment Reader',
+    role: 'accountant',
+    grants: [{ permission: 'payments.read', resourceId: property }],
+  });
+  assert.equal(scopedInv.status, 201);
+  await request('/invitations/accept', {
+    body: { token: await tokenFor(scopedInv.data.id), password: staffPassword },
+  });
+  const scopedStaff = await scope(await login(scopedEmail, staffPassword), account);
+
+  // Scoped staff allowed on Property A receipt, denied on Property B receipt & Property B register filter
+  assert.equal(
+    (await request('/accounts/' + account + '/payments/' + lumpPayment.id + '/receipt/pdf', { token: scopedStaff.token, raw: true })).status,
+    200,
+  );
+  assert.equal(
+    (await request('/accounts/' + account + '/payments/' + payB.id + '/receipt/pdf', { token: scopedStaff.token })).status,
+    403,
+  );
+  assert.equal(
+    (await request('/accounts/' + account + '/payments/export?format=csv&propertyId=' + propB, { token: scopedStaff.token })).status,
+    403,
+  );
+  const scopedExport = await request('/accounts/' + account + '/payments/export?format=csv', {
+    token: scopedStaff.token,
+    raw: true,
+  });
+  assert.equal(scopedExport.status, 200);
+  const scopedCsvText = scopedExport.buffer.toString('utf8');
+  assert(scopedCsvText.includes(lumpPayment.receiptNumber));
+  assert(!scopedCsvText.includes(payB.receiptNumber));
+  assert(!scopedCsvText.includes('PROPB-REF-999'));
+
+  // Invite co-owner (even with reports.export on Property A, co-owners cannot access tenant payment receipts/registers)
+  const coParty = await cmd('/accounts/' + account + '/ownership-parties', {
+    partyType: 'person',
+    legalName: 'Phase 7 Co-owner',
+    operatingLandlord: false,
+  });
+  const coEmail = 'coowner-pay-' + run + '@example.test';
+  const coInv = await cmd('/accounts/' + account + '/invitations', {
+    email: coEmail,
+    displayName: 'Phase 7 Co-owner',
+    role: 'coowner',
+    ownershipPartyId: coParty.data.id,
+    grants: [
+      { permission: 'properties.read', resourceId: property },
+      { permission: 'reports.export', resourceId: property },
+    ],
+  });
+  assert.equal(coInv.status, 201);
+  await request('/invitations/accept', {
+    body: { token: await tokenFor(coInv.data.id), password: staffPassword },
+  });
+  const coCtx = await scope(await login(coEmail, staffPassword), account);
+  assert.equal(
+    (await request('/accounts/' + account + '/payments/' + lumpPayment.id + '/receipt/pdf', { token: coCtx.token })).status,
+    403,
+  );
+  assert.equal(
+    (await request('/accounts/' + account + '/payments/export?format=csv', { token: coCtx.token })).status,
+    403,
+  );
+
+  // Invite tenant portal user -> denied landlord receipt/register export endpoints (403)
+  const tCur = await detail(tenant.id);
+  const tInv = await cmd(
+    tRoot() + '/' + tenant.id + '/portal-invitations',
+    { email: 'tenant-' + run + '@example.test' },
+    tCur.version,
+  );
+  assert.equal(tInv.status, 201);
+  await request('/invitations/accept', {
+    body: { token: await tokenFor(tInv.data.id), password: tenantPassword },
+  });
+  const portalCtx = await scope(
+    await login('tenant-' + run + '@example.test', tenantPassword),
+    account,
+    'tenant',
+    tenant.id,
+  );
+  assert.equal(
+    (await request('/accounts/' + account + '/payments/' + lumpPayment.id + '/receipt/pdf', { token: portalCtx.token })).status,
+    403,
+  );
+  assert.equal(
+    (await request('/accounts/' + account + '/payments/export?format=csv', { token: portalCtx.token })).status,
+    403,
+  );
+
+  // Anonymous (401) and foreign account (404)
+  assert.equal(
+    (await request('/accounts/' + account + '/payments/' + lumpPayment.id + '/receipt/pdf')).status,
+    401,
+  );
+  assert.equal(
+    (await request('/accounts/' + otherAccount + '/payments/' + lumpPayment.id + '/receipt/pdf', { token: owner.token })).status,
+    404,
+  );
+
+  // 5. Audit & immutable export log recorded
+  const auditRows = (
+    await admin.query(
+      "SELECT action_code FROM audit_events WHERE account_id=$1 AND action_code IN ('payment.receipt_exported','payment.register_exported')",
+      [account],
+    )
+  ).rows;
+  assert(auditRows.some((r) => r.action_code === 'payment.receipt_exported'));
+  assert(auditRows.some((r) => r.action_code === 'payment.register_exported'));
 });

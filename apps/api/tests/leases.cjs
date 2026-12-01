@@ -576,21 +576,13 @@ test('LEASE-006 LEASE-009 LEASE-010 LP-21: configured precision and strict fee/w
   );
   assert.equal((await lease(l.id)).terms.advancePeriods, 3);
 });
-test('TEN-013 LEASE-002 LP-22: fresh current-document identity gates activation even after draft creation', async () => {
+test('CR-004 TEN-013 LEASE-002 LP-22: lease activation succeeds without identity verification or an ID copy', async () => {
   const t = await make(payload('unverified-phase5-' + run + '@example.test'));
   const l = await createLease(draft(units[2].id, { tenantId: t.id }));
-  assert.equal((await activateLease(l.id)).status, 409);
-  const row = await detail(t.id),
-    exception = await cmd(
-      root() + '/' + t.id + '/identity-exceptions',
-      { ...action, expiresAt: null },
-      row.version,
-    );
-  assert.equal(exception.status, 201);
   assert.equal((await activateLease(l.id)).status, 200);
   assert.equal((await lease(l.id)).activationReady, true);
 });
-test('TEN-013 AUTH-008 LEASE-001 LP-22: an exception expiring during the activation account-lock wait is rejected', async () => {
+test('TEN-013 AUTH-008 LEASE-001 LP-22: CR-004 historical exception expiry during a lock wait does not block activation', async () => {
   const t = await make(payload('lock-phase5-' + run + '@example.test')),
     l = await createLease(draft(units[3].id, { tenantId: t.id }));
   const row = await detail(t.id);
@@ -625,13 +617,13 @@ test('TEN-013 AUTH-008 LEASE-001 LP-22: an exception expiring during the activat
     assert(waiting, 'Activation must be waiting on its account lock before exception expiry');
     await new Promise((r) => setTimeout(r, 1700));
     await held.query('COMMIT');
-    assert.equal((await pending).status, 409);
+    assert.equal((await pending).status, 200);
   } finally {
     await held.query('ROLLBACK');
     held.release();
     if (pending) await pending;
   }
-  assert.equal((await lease(l.id)).storedState, 'draft');
+  assert.equal((await lease(l.id)).storedState, 'active');
 });
 test('LEASE-001 PROP-009 DEP-001 LP-22 LP-24: explicit own reservation conversion atomically commits occupancy and expected deposit', async () => {
   const l = await lease(mainLease),
@@ -1218,14 +1210,12 @@ test('AUD-001 AUD-003 AUD-005 LEASE-016 LP-21 LP-23: append-only events/audit tr
   assert(histories.length >= 5);
 });
 
-test('TEN-013 LEASE-001 LP-22: replacing a verified document after draft creation blocks activation until current revision is verified', async () => {
+test('TEN-013 LEASE-001 LP-22: CR-004 changing a historical identity record does not prevent lease activation', async () => {
   const t = await make(payload('revision-phase5-' + run + '@example.test'));
   assert.equal((await record(t.id, 'SYNTHETIC-REVISION-A-' + run)).status, 201);
   assert.equal((await verify(t.id)).status, 201);
   const l = await createLease(draft(units[7].id, { tenantId: t.id }));
   assert.equal((await record(t.id, 'SYNTHETIC-REVISION-B-' + run)).status, 201);
-  assert.equal((await activateLease(l.id)).status, 409);
-  assert.equal((await verify(t.id)).status, 201);
   assert.equal((await activateLease(l.id)).status, 200);
 });
 test('LEASE-001 LEASE-013 OWN-008 TEN-012 LP-21 LP-23: co-owner percentage/property read never grants leases or private lease documents', async () => {

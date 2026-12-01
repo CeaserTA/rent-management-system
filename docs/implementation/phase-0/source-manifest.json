@@ -1,0 +1,84 @@
+{
+  "change": "CR-001",
+  "current_status": "APPROVED",
+  "sources": [
+    {
+      "path": "Old_Versions/requirements/Property_Management_System_PRD_v1.1_APPROVED.md",
+      "sha256": "3a5d7088498cef70f8ac4be81581c871cf96573d0db7494e002216bc9663cd39",
+      "bytes": 75621,
+      "role": "historical_source_unchanged"
+    },
+    {
+      "path": "Old_Versions/requirements/Property_Management_System_FRS_v1.1.md",
+      "sha256": "55df36a63760d0dec830ede5aa665db4f6bbabbd92e79fe2edd3bbed34c2b95f",
+      "bytes": 85642,
+      "role": "historical_source_unchanged"
+    },
+    {
+      "path": "rent softwqare.docx",
+      "sha256": "af41dda31c9dd2fdc7bb18a2db4501cec0cd8c2dc73ae1e9b720cdf712715741",
+      "bytes": 29052,
+      "role": "historical_source_unchanged"
+    },
+    {
+      "path": "Old_Versions/Documentation_v1.0/01_Technical_Architecture_Document_v1.0_APPROVED.md",
+      "sha256": "e5e32a71152e9a8c96f7424fd93bd100364c677a7e1e409ecaf5963777fdf7a7",
+      "bytes": 69191,
+      "role": "historical_source_unchanged"
+    },
+    {
+      "path": "Old_Versions/Documentation_v1.0/02_Database_Design_Document_v1.0_APPROVED.md",
+      "sha256": "4c1886d5701f307bb006983f7f0f4654ad312d4b1182d91a40f00e8c1ab4253b",
+      "bytes": 66194,
+      "role": "historical_source_unchanged"
+    },
+    {
+      "path": "Old_Versions/Documentation_v1.0/03_Implementation_Phases_v1.0_APPROVED.md",
+      "sha256": "e433100e5c5245ec51ad0df6e57cf6fb66802631d15a1e25023f3adeb1c297f4",
+      "bytes": 31176,
+      "role": "historical_source_unchanged"
+    },
+    {
+      "path": "Old_Versions/Documentation_v1.0/04_End_to_End_Implementation_Plan_v1.0_APPROVED.md",
+      "sha256": "9e5e107a2e0f96860aaadf30d2127b7b8a2174c00515e2f90334a9ff0155f425",
+      "bytes": 40344,
+      "role": "historical_source_unchanged"
+    },
+    {
+      "path": "Documentation_v1.1/Property_Management_System_PRD_v1.2.md",
+      "sha256": "9cea1fc0857d5fd57363271b937fb4db76621db633fa43101feaab7971f8e104",
+      "bytes": 47020,
+      "role": "current_revised_baseline"
+    },
+    {
+      "path": "Documentation_v1.1/Property_Management_System_FRS_v1.2.md",
+      "sha256": "b9caef6d90a255c423b094e149dddb26a0391a21521e5a5c464b3dc4a6f45cd0",
+      "bytes": 47096,
+      "role": "current_revised_baseline"
+    },
+    {
+      "path": "Documentation_v1.1/01_Technical_Architecture_Document_v1.1.md",
+      "sha256": "bd61228b2b43598293a0ae1648d3475cefe70a207c0071711514cd768606803d",
+      "bytes": 40721,
+      "role": "current_revised_baseline"
+    },
+    {
+      "path": "Documentation_v1.1/02_Database_Design_Document_v1.1.md",
+      "sha256": "10363da0d7ff8969690e3652032f0a2c5ab4cec500ed0b7231c15f142a3c3fe8",
+      "bytes": 39896,
+      "role": "current_revised_baseline"
+    },
+    {
+      "path": "Documentation_v1.1/03_Implementation_Phases_v1.1.md",
+      "sha256": "e572881783a8be91d5bbfb890c5d542523c8300e6e23f6756d6baa7dd6739620",
+      "bytes": 20001,
+      "role": "current_revised_baseline"
+    },
+    {
+      "path": "Documentation_v1.1/04_End_to_End_Implementation_Plan_v1.1.md",
+      "sha256": "68317fb8338254c0d73c472b88715abc2464b27506e3bc04bff47c05ec7d9b91",
+      "bytes": 25357,
+      "role": "current_revised_baseline"
+    }
+  ]
+}

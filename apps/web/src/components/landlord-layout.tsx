@@ -12,7 +12,7 @@ import { Drawer, Field, Input, LogoutConfirmDialog, Select } from './ui';
 
 export const landlordNavigation = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, group: 'WORKSPACE' },
-  { id: 'properties', label: 'Properties', icon: Building2, group: 'WORKSPACE' },
+  { id: 'properties', label: 'Buildings', icon: Building2, group: 'WORKSPACE' },
   { id: 'tenants', label: 'Tenants', icon: Users, group: 'WORKSPACE' },
   { id: 'leases', label: 'Leases', icon: FileText, group: 'WORKSPACE' },
   { id: 'invoices', label: 'Invoices', icon: FolderOpen, group: 'FINANCES' },
@@ -23,6 +23,7 @@ export const landlordNavigation = [
   { id: 'move-outs', label: 'Move-outs', icon: DoorOpen, group: 'MANAGEMENT' },
   { id: 'reports', label: 'Reports', icon: BarChart3, group: 'MANAGEMENT' },
   { id: 'notifications', label: 'Notifications', icon: Bell, group: 'MANAGEMENT' },
+  { id: 'support', label: 'Support', icon: LifeBuoy, group: 'MANAGEMENT' },
   { id: 'team', label: 'Team & access', icon: Users, group: 'MANAGEMENT' },
   { id: 'audit', label: 'Activity & audit', icon: Activity, group: 'MANAGEMENT' },
   { id: 'settings', label: 'Settings', icon: Settings, group: 'MANAGEMENT' },
@@ -128,7 +129,7 @@ export function LandlordLayout({ user, contexts, active, section, busy, onSelect
           <a key={item.id} href={'/connected#' + item.id} className="list-item" onClick={(event) => { event.preventDefault(); onNavigate(item.id); setSearch(false); }}><item.icon size={18} />{item.label}</a>)}
       </Drawer>}
       {help && <Drawer title="Your rental workspace" description="Manage your own portfolio from the sidebar." onClose={() => setHelp(false)}>
-        <p>Start with Properties to add a property, its units and ownership. Add tenants, verify their identity, then create and activate a lease. Invoices and cash records track rent; deposits are held separately.</p>
+        <p>Start with Buildings to add a building, its units and ownership. Add tenant details, then create and activate a lease. Invoices and cash records track rent; deposits are held separately.</p>
         <p>Use Team &amp; access for optional staff and ownership contacts. Settings contains your landlord profile, documents and session controls.</p>
       </Drawer>}
       <LogoutConfirmDialog open={confirmSignOut} onOpenChange={setConfirmSignOut} onConfirm={onSignOut} />

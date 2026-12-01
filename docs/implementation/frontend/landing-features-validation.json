@@ -1,0 +1,103 @@
+{
+  "recorded_on": "2026-11-27",
+  "authority": "User requested hero and navbar cleanup, a different feature presentation and placement of the supplied image outside the hero",
+  "acceptance": "awaiting_user_review",
+  "source_requirements": [
+    "LAND-001",
+    "LAND-003",
+    "LAND-004"
+  ],
+  "regression_requirements": [
+    "LAND-002"
+  ],
+  "work_packages": [
+    "LP-11",
+    "LP-13",
+    "LP-40"
+  ],
+  "original_phase_count": 11,
+  "additional_original_phases_completed": 0,
+  "typecheck": "PASS",
+  "production_static_build": "PASS",
+  "browser": {
+    "startTime": "2026-11-27T13:59:06.088Z",
+    "duration": 186006.649,
+    "expected": 7,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "layouts": [
+    {
+      "width": 1366,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "violations": []
+    },
+    {
+      "width": 1024,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "violations": []
+    },
+    {
+      "width": 390,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "violations": []
+    }
+  ],
+  "visual_inspection_widths": [
+    1366,
+    1024,
+    390
+  ],
+  "native_feature_keyboard_checks_passed": true,
+  "retained_capability_descriptions": 6,
+  "feature_topics": 3,
+  "signup_focus_return_cases": 15,
+  "mobile_signin_focus_return": true,
+  "navbar_signup_removed": true,
+  "requested_availability_sentence_removed": true,
+  "hero_assurances_and_capability_strip_removed": true,
+  "supplied_artwork_unchanged": true,
+  "artwork_placement": "feature_overview_outside_hero",
+  "backend_changed": false,
+  "new_dependencies": false,
+  "image_generation_or_raster_editing": false,
+  "lint": "not_configured",
+  "hashes": {
+    "apps/landing/src/components/landing-page.tsx": "fd7e269f5c1faa5ae2d02ee836f19a6c9a310641bf42e6d6146724d073f09ae6",
+    "apps/landing/src/components/account-dialog.tsx": "294b7568e8fabbffc16e8022ecb2c2e0d6f8b80d78b9f1923219ee96fa767bc7",
+    "apps/landing/src/lib/site-content.ts": "b2e76c80b7b8e19b94d7407237894d03ed99a0f504d3295f4308d3163427f3a9",
+    "apps/landing/src/app/globals.css": "b71b2256b19538a39bea14ab5acc8a80ac20cf5fd27b2a0fca20f37926398cd5",
+    "apps/landing/public/images/rental-management-overview.png": "6f07091a3aef03c423832228857ed6f51dd8d85694b44fed548230167f1ac67f",
+    "apps/landing/tests/landing.spec.ts": "836003fd482cad62456e31c64fce778bc83992152aefb557fbd44c2c7bff91e1",
+    "apps/landing/README.md": "3c151ff1b1f108ab3b3df1312089bc78a8d27703b2b473ec176a5a301d7da743",
+    "apps/landing/PRODUCT.md": "ea7590dc21f057939cc2fc5ccda9847c4b7c65c2f7771a9200a8542a58bb4e5d",
+    "apps/landing/THIRD_PARTY_NOTICES.md": "7aed0917d1e635834ddbd861173dea55474bf92e4f25967f0989ccffe10415d7"
+  },
+  "screenshots": {
+    "1366": {
+      "path": ".cache/landing/features/screenshots/landing-1366.png",
+      "sha256": "91c387214141dee2760cb048eaa6bebc78d6479542423fba486b92e723b98692"
+    },
+    "1024": {
+      "path": ".cache/landing/features/screenshots/landing-1024.png",
+      "sha256": "8f10e6b23ffecebba2e300a610185681a913a6a9a99697abf18afbb2738e2f74"
+    },
+    "390": {
+      "path": ".cache/landing/features/screenshots/landing-390.png",
+      "sha256": "8f03c64c9cd247a937af25067b897bcd4b57e408c49d6c2d0bc45e1e361e7290"
+    }
+  }
+}

@@ -111,4 +111,13 @@ test('R-10 REP-010 LP-39: PDF 1.4 generator emits valid binary PDF with xref and
   const tail = pdf.subarray(pdf.length - 10).toString('utf8');
   assert(tail.includes('%%EOF'));
   assert(pdf.toString('utf8').includes('/Count 2'));
+
+  // Long lines wrap across PDF lines without truncating trailing identifiers or amounts
+  const longToken = 'END-MARKER-987654321';
+  const wrappedPdf = buildPdfReport(
+    'Invoice / Receipt Detail',
+    ['Account: Sample Landlord'],
+    ['Allocation detail: ' + 'X'.repeat(120) + ' ' + longToken],
+  );
+  assert(wrappedPdf.toString('latin1').includes(longToken));
 });

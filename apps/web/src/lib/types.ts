@@ -49,6 +49,8 @@ export interface Property {
   type: string;
   currency: Currency;
   owners: Ownership[];
+  totalFloors?: number;
+  totalParkingSlots?: number;
   archived?: boolean;
 }
 export interface Unit {
@@ -69,7 +71,9 @@ export interface Tenant {
   name: string;
   email: string;
   phone: string;
-  identity: 'Pending' | 'Verified' | 'Exception';
+  identity: 'Pending' | 'Verified' | 'Exception'; // Historical preview records only.
+  nin?: string;
+  tin?: string;
   identityNote: string;
   identifier?: string;
   identityType?: 'National ID' | 'Passport';

@@ -1,0 +1,46 @@
+{
+  "authority": "docs/changes/CR-003-software-before-hosting.md",
+  "status": "DEFERRED_BY_USER_NOT_PASSED",
+  "execution_phase": 10,
+  "local_docker_allowed": false,
+  "items": [
+    {
+      "id": "REL-01",
+      "source": "LP-06 / LP-07 / G1",
+      "check": "Install and pin the real queue runtime; verify clean dependency installation/security audit and remote CI.",
+      "state": "not_passed",
+      "note": "Package preparation may continue without hosting; actual compatibility and CI evidence remain required."
+    },
+    {
+      "id": "REL-02",
+      "source": "LP-07 / LP-09 / LP-26 / LP-27 / G1 / G6",
+      "check": "Real Redis/BullMQ billing delivery, duplicate handling, failure rollback, retry, restart persistence and exclusive scheduler configuration; native local timer and queue fixtures do not satisfy this gate.",
+      "state": "not_run"
+    },
+    {
+      "id": "REL-03",
+      "source": "LP-07 / LP-10 / LP-18 / LP-23 / FILE-001 / TEN-014 / G1\u2013G5",
+      "check": "Private S3-compatible storage and ClamAV; live conditional writes and account/tenant/lease parent sensitivity, attached-document/ticket authorization, clean/infected/outage/retry behavior.",
+      "state": "not_run"
+    },
+    {
+      "id": "REL-04",
+      "source": "AUTH-003 / AUTH-006 / AUTH-009 / ACC-010 / LP-08 / LP-13 / LP-14 / LP-19 / G1\u00e2\u20ac\u201cG4",
+      "check": "Configured real SMTP/TLS recovery and principal/staff/tenant invitation delivery to authorized test recipients; credentials, explicit recipient consent, expiry, retries, transport pinning and revocation.",
+      "state": "not_run"
+    },
+    {
+      "id": "REL-05",
+      "source": "LP-12 / LP-13\u2013LP-27 / G1\u2013G6",
+      "check": "Staging migrations/restricted roles/RLS and identity/account/property/tenant/lease/portal isolation; ownership/reservation/lease concurrency, physical occupancy/renewal/amendment/move-out gate; private objects/queue/recovery and full database/object/key restore. Billing calendar/precision, immutable source, canonical uniqueness, fee/correction approval, 100-period/20-lease continuation and account/tenant scope under staging concurrency/load.",
+      "state": "not_run"
+    },
+    {
+      "id": "REL-06",
+      "source": "Phase 10 / R-09",
+      "check": "Hosting configuration, independent protected-identity key recovery/rotation/retention settings, offsite/encrypted backup, load/noisy-neighbor/recovery targets, release approval and support handoff.",
+      "state": "not_run"
+    }
+  ],
+  "acceptance_note": "Software/protocol checks do not satisfy these live release checks. Do not deploy until the relevant release gates are demonstrated."
+}

@@ -1,0 +1,799 @@
+{
+  "recorded_at_utc": "2026-11-22T05:41:24.524009+00:00",
+  "recorded_local_date": "2026-11-22",
+  "timezone": "Africa/Nairobi",
+  "phase": 4,
+  "work_packages": [
+    "LP-18",
+    "LP-19",
+    "LP-20"
+  ],
+  "status": "LOCAL_SOFTWARE_COMPLETE_FOR_REVIEW",
+  "authority": "User instructed implement phase 4; CR-003 keeps Docker and server work last. Prior continuation is recorded without inventing Phase 3 formal acceptance.",
+  "prior_phase_continuation": "docs/implementation/phase-3/CONTINUATION.md",
+  "user_acceptance": "pending_user_review",
+  "source_requirements_accepted": false,
+  "phase_5_started": false,
+  "production_deployed": false,
+  "docker_installed": false,
+  "docker_executed": false,
+  "real_service_acceptance": "DEFERRED_BY_USER_NOT_PASSED",
+  "automated_checks": [
+    {
+      "name": "Backend unit and adapter checks",
+      "passed": 20,
+      "failed": 0,
+      "node_test_log": ".cache/phase4-unit.log",
+      "scope": "Existing utilities/adapter checks; queue doubles and loopback protocol fixtures do not establish live provider acceptance."
+    },
+    {
+      "name": "Foundation API regression",
+      "passed": 24,
+      "failed": 0,
+      "node_test_log": ".cache/phase4-foundation-tests.log",
+      "scope": "Actual HTTP/PostgreSQL/local storage; explicit queue/scanner/recovery doubles."
+    },
+    {
+      "name": "Account API regression",
+      "passed": 18,
+      "failed": 0,
+      "node_test_log": ".cache/phase4-accounts-tests.log",
+      "scope": "Real account/staff/party/invitation boundaries and local inbox; no real email."
+    },
+    {
+      "name": "Property API regression",
+      "passed": 21,
+      "failed": 0,
+      "node_test_log": ".cache/phase4-properties-tests.log",
+      "scope": "Real properties/units/ownership/reservations/RLS/constraints and scoped grants."
+    },
+    {
+      "name": "Phase 4 tenant API",
+      "passed": 27,
+      "failed": 0,
+      "node_test_log": ".cache/phase4-tenants-final.log",
+      "scope": "Actual HTTP/PostgreSQL/RLS/sensitive grants/encrypted identity/consent/own portal/idempotency/versions/history/exception expiry under lock contention. Clean/infected scanner paths use explicit double; no live provider acceptance."
+    },
+    {
+      "name": "Preview workflow regression",
+      "passed": 27,
+      "failed": 0,
+      "node_test_log": ".cache/phase4-web-unit.log",
+      "scope": "Fictional frontend adapter, separate from real rental backend acceptance."
+    },
+    {
+      "name": "Preview browser regression",
+      "passed": 17,
+      "failed": 0,
+      "playwright_result": ".cache/phase4/preview-browser-results.json",
+      "log": ".cache/phase4-preview-browser.log",
+      "scope": "Fictional browser-local workflows; recovery API explicitly stubbed; selected accessibility checks."
+    },
+    {
+      "name": "Connected browser regression and Phase 4",
+      "passed": 19,
+      "failed": 0,
+      "playwright_result": ".cache/phase4/connected-browser-results.json",
+      "log": ".cache/phase4-browser-final.log",
+      "scope": "Six new actual tenant/verification/exception/consent/mobile/copy-quarantine/delayed-reveal/verifier controls cases plus 13 prior connected cases. Actual browser upload remains quarantine without ClamAV."
+    }
+  ],
+  "automated_cases_passed": 173,
+  "phase_4_new_cases": {
+    "api": 27,
+    "connected_browser": 6
+  },
+  "build_checks": [
+    {
+      "name": "NestJS TypeScript build",
+      "passed": true,
+      "log": ".cache/phase4-build.log"
+    },
+    {
+      "name": "Backend TypeScript",
+      "passed": true,
+      "log": ".cache/phase4-api-types.log"
+    },
+    {
+      "name": "Frontend TypeScript",
+      "passed": true,
+      "log": ".cache/phase4-web-types.log"
+    },
+    {
+      "name": "Optimized Next.js build",
+      "passed": true,
+      "log": ".cache/phase4-web-build.log"
+    },
+    {
+      "name": "Prisma client generation",
+      "passed": true,
+      "log": ".cache/phase4-prisma.log"
+    },
+    {
+      "name": "Applied checksummed migrations/runtime grants",
+      "passed": true,
+      "log": ".cache/phase4-migration.log"
+    }
+  ],
+  "runtime": {
+    "recorded_at_utc": "2026-11-22T05:41:11.077Z",
+    "web": {
+      "status": 200,
+      "expected": 200
+    },
+    "apiLive": {
+      "status": 200,
+      "expected": 200
+    },
+    "readiness": {
+      "status": 503,
+      "expected": 503
+    },
+    "anonymousAccounts": {
+      "status": 401,
+      "expected": 401
+    },
+    "openApi": {
+      "status": 200,
+      "expected": 200
+    },
+    "tenantPaths": [
+      "/api/v1/accounts/{accountId}/tenants/capabilities",
+      "/api/v1/accounts/{accountId}/tenants",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/state",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/archive",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity-history",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity/{documentId}/reveal",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity-verifications",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity-exceptions",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity-exceptions/{exceptionId}/revoke",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/identity-files",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/portal-access",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/portal-invitations",
+      "/api/v1/accounts/{accountId}/tenants/{tenantId}/portal-access/revoke",
+      "/api/v1/accounts/{accountId}/tenant-portal",
+      "/api/v1/accounts/{accountId}/tenant-portal/{tenantId}"
+    ],
+    "tenantOperationCount": 21,
+    "propertyPaths": [
+      "/api/v1/accounts/{accountId}/properties/capabilities",
+      "/api/v1/accounts/{accountId}/properties",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/activate",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/archive",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/units",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/units/{unitId}",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/units/{unitId}/archive",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/ownership",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/ownership-options",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/ownership/{arrangementId}",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/ownership/{arrangementId}/activate",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/units/{unitId}/reservations",
+      "/api/v1/accounts/{accountId}/properties/{propertyId}/units/{unitId}/reservations/{reservationId}/cancel"
+    ],
+    "propertyOperationCount": 19,
+    "migrations": [
+      {
+        "name": "0001_foundation",
+        "sha256": "cfe13ba1294c9ca7a8b5141eb649f2b805926bc408f74e0922d9e24d471d70ce"
+      },
+      {
+        "name": "0002_accounts",
+        "sha256": "6b87bd80a9eee68182896341a7357d8b8bbf65a6b041e5de1397e642011d2d4d"
+      },
+      {
+        "name": "0003_invitation_transport",
+        "sha256": "5cfea15301ebfc8456725d9e0f8e9a4ddb92bad0fa3241c53beab4fb5a2e0175"
+      },
+      {
+        "name": "0004_invitation_claim_transport",
+        "sha256": "3a197e79c981879e230d45b07b11bf02eaa2ecb6f82f17bf1089ca0a813938e1"
+      },
+      {
+        "name": "0005_properties_ownership",
+        "sha256": "5486672b1de2594afe5de97da0826cb409c3e5bd7e631c43e9a0b1c1c58dd50e"
+      },
+      {
+        "name": "0006_property_timezone_validation",
+        "sha256": "c3da803c76434b0f2d4a3f717b10d06e01de703b403245d307987ec066606483"
+      },
+      {
+        "name": "0007_tenants_identity",
+        "sha256": "21a05820ecad0193d8768f884fb971efdf37cf46496ce93902b41d0a02c7441e"
+      },
+      {
+        "name": "0008_identity_exception_execution_time",
+        "sha256": "080957a06ba5a6b7c535deb94098ee1bc07b6f472e95fb862725c396571b0bd0"
+      }
+    ],
+    "roles": [
+      {
+        "rolname": "rental_accounts",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      },
+      {
+        "rolname": "rental_api",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      },
+      {
+        "rolname": "rental_backup",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": true
+      },
+      {
+        "rolname": "rental_worker",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      }
+    ],
+    "exclusionConstraints": [
+      {
+        "conname": "occupancy_blocks_account_id_unit_id_daterange_excl",
+        "table_name": "occupancy_blocks"
+      },
+      {
+        "conname": "ownership_arrangements_account_id_property_id_daterange_excl",
+        "table_name": "ownership_arrangements"
+      }
+    ],
+    "rls": [
+      {
+        "relname": "identity_exceptions",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "identity_verifications",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "occupancy_blocks",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "ownership_arrangements",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "ownership_shares",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "properties",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "tenant_identity_attachments",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "tenant_identity_documents",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "tenant_portal_deliveries",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "tenant_portal_invitations",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "tenants",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "unit_reservations",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      },
+      {
+        "relname": "units",
+        "relrowsecurity": true,
+        "relforcerowsecurity": true
+      }
+    ]
+  },
+  "restore_verification": {
+    "status": "PASS_LOCAL_DEVELOPMENT_ONLY",
+    "databaseDumpBytes": 857598,
+    "restoredDatabase": "rental_restore_0607199e67fe",
+    "rowCounts": {
+      "users": 106,
+      "memberships": 153,
+      "files": 155,
+      "audit_events": 1720,
+      "outbox_events": 230,
+      "processed_events": 9,
+      "ownership_parties": 124,
+      "account_invitations": 176,
+      "invitation_deliveries": 176,
+      "provisioning_requests": 97,
+      "membership_grants": 479,
+      "account_policy_versions": 158,
+      "properties": 52,
+      "units": 40,
+      "ownership_arrangements": 68,
+      "ownership_shares": 96,
+      "unit_reservations": 32,
+      "occupancy_blocks": 32,
+      "tenants": 58,
+      "tenant_identity_documents": 24,
+      "identity_verifications": 27,
+      "identity_exceptions": 13,
+      "tenant_identity_attachments": 5,
+      "tenant_links": 39,
+      "tenant_portal_invitations": 42,
+      "tenant_portal_deliveries": 42
+    },
+    "cleanFilesVerified": 55,
+    "identityRowsDecrypted": 24,
+    "coldKeyRecovery": false,
+    "objectStoreCopied": true,
+    "originalDatabaseUnmodified": true,
+    "offsiteOrEncryptedRecovery": false,
+    "stagingRecovery": false
+  },
+  "restore_note": "Separate local restored database and copied objects. Current available development identity key used to decrypt restored records; independent key recovery, offsite/encrypted or staging restoration not demonstrated.",
+  "secret_safety": {
+    "status": "PASS",
+    "public_text_files_scanned": 223,
+    "ignored_secret_sources": [
+      ".cache/phase1/dev-secrets.json",
+      ".cache/phase1/fixtures.json",
+      ".cache/phase2/fixtures.json",
+      ".cache/phase3/fixtures.json",
+      ".cache/phase4/fixtures.json"
+    ],
+    "identity_key_included": true,
+    "secret_values_disclosed": false,
+    "scope": "Exact current native-development credentials/key values checked against current public text; not an external general security audit."
+  },
+  "preserved_source_archive_hash_count": 53,
+  "phase_count": {
+    "total": 11,
+    "software_completed": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "software_remaining": [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "software_remaining_count": 6,
+    "integrated_gates_passed": [
+      0
+    ],
+    "live_operational_gates_deferred": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "frontend_milestone_complete_separately": true
+  },
+  "deferred_checks": "docs/implementation/release/deferred-checks.json",
+  "not_claimed": [
+    "actual_leases_or_occupied_projection",
+    "invoice_payment_history_or_financial_posting",
+    "optional_screening_photo_employment_income",
+    "live_SMTP_Redis_S3_ClamAV",
+    "independent_identity_key_recovery_rotation_or_retention_configuration",
+    "hosting_image_archive_VPS_staging_or_production_deployment",
+    "clean_install_security_audit_remote_CI_load_acceptance",
+    "stakeholder_Phase_3_or_Phase_4_acceptance",
+    "accessibility_certification_or_production_SLA"
+  ],
+  "validation_notes": [
+    "Actual isolated native PostgreSQL and HTTP tests; only synthetic profiles/identifiers/documents and local development invitation inbox.",
+    "Separate identity key/AAD encryption, keyed duplicate indexes, redacted DTOs/audit/idempotency results and audited uncached reveal; exact current key/credential values absent from public source scan.",
+    "Actual copies require identity sensitivity and explicit identity grants; scanner-double clean/infected tests and actual browser quarantine remain distinct evidence.",
+    "New migration 0008 checks exception expiry using execution clock after root-lock contention; earlier applied migrations unchanged.",
+    "Restore initially found missing backup SELECT on verification sequence; restricted read-only grant corrected and full restore succeeded.",
+    "Full connected 19 and preview 17 browser suites passed without retries, skips or failures; selected tenant mobile accessibility checks are not certification.",
+    "Desktop/mobile screenshots visually reviewed with synthetic data and identifiers hidden; current screenshot fixtures can differ from latest API fixture run.",
+    "Public delivery records preserve approved source/archive states and do not grant stakeholder acceptance or mark live operational gates passed.",
+    "No Phase 5 implementation and no Docker/service installation/hosting undertaken."
+  ],
+  "evidence_artifacts": [
+    {
+      "path": ".cache/phase4-accounts-tests.log",
+      "sha256": "30fb83dc067db5e464f13f9c983fd779263564af3211d08e7c12105923690720"
+    },
+    {
+      "path": ".cache/phase4-api-types.log",
+      "sha256": "7e36d1d0dac894c457bc7f06ba36a2a530c4e63c971bf2fd2b408cc2b1a95146"
+    },
+    {
+      "path": ".cache/phase4-backup.log",
+      "sha256": "60ae45c98258467b6cc0b50811f0021a4d453da0bab11e209741b76a712e8bb2"
+    },
+    {
+      "path": ".cache/phase4-browser-final.log",
+      "sha256": "979ed7491e66a3b4957306793ecb57f498cd896a4c3a8a2e9b92abaa37afe68d"
+    },
+    {
+      "path": ".cache/phase4-build.log",
+      "sha256": "3c35eacc6bc264c345e797e7135af98dbb43afe99799ea71d4d63dd88ed3915a"
+    },
+    {
+      "path": ".cache/phase4-foundation-tests.log",
+      "sha256": "afc5969d68747d53c11b466e09eb7cf4418a800cb4b88f7a8243cf9d99f5e7f1"
+    },
+    {
+      "path": ".cache/phase4-migration.log",
+      "sha256": "9618499ddf90a2003e0d2f7764bce529e9a69dc42a526c1eba267ddd0d59dab6"
+    },
+    {
+      "path": ".cache/phase4-preview-browser.log",
+      "sha256": "54933e1b3123009a090016301dc227da5bfbe87227e522cb8c21aca999e4fa4b"
+    },
+    {
+      "path": ".cache/phase4-prisma.log",
+      "sha256": "5acaa475a1e54f10d407c7d2352c033281ccafaec5f4f42009c8a07953a68052"
+    },
+    {
+      "path": ".cache/phase4-properties-tests.log",
+      "sha256": "94240b714b5ab58bca8df4820f917f2bbae1a9f2b5185e53d9524a7aafd4b713"
+    },
+    {
+      "path": ".cache/phase4-runtime-probe.log",
+      "sha256": "30c42430bb588c039a5e131fea5d692cdaf1c3e079fae1c74dc546e16cf0b390"
+    },
+    {
+      "path": ".cache/phase4-tenants-final.log",
+      "sha256": "4806bdb0db116c89b94774f40f352e73cdeeb945f54ff0f7906cc7b249960ca1"
+    },
+    {
+      "path": ".cache/phase4-unit.log",
+      "sha256": "50da6926f6f9bee7dd3dd2bf4cff91bd4d6b320d9971e7c5d31c5596a301d63c"
+    },
+    {
+      "path": ".cache/phase4-web-build.log",
+      "sha256": "ff8d96941dfebc502851bc8f050c953bbd2f6abc23547fde31c1fb7516a6747c"
+    },
+    {
+      "path": ".cache/phase4-web-types.log",
+      "sha256": "f71e56f720f4c1c5f6c27c8ae46c1a7e46a2eac59b3096b8e566f3777de8530e"
+    },
+    {
+      "path": ".cache/phase4-web-unit.log",
+      "sha256": "ce39e7145622dd7b1b470bcef300187338e90b00ddb60610dcf024c53a9903c6"
+    },
+    {
+      "path": ".cache/phase4/backup-result.json",
+      "sha256": "a7203ac0a276b54c8a248196df68d753809f4914dea35cc5193069a256706c42"
+    },
+    {
+      "path": ".cache/phase4/connected-browser-results.json",
+      "sha256": "980fe9f418cc45dc401beb672ba300fb2299dd913933e541b148674e09c5863f"
+    },
+    {
+      "path": ".cache/phase4/preview-browser-results.json",
+      "sha256": "22e5398c61f8c7cfb30e4fe655ee7c67f1b3fc3c61a3e3b7518768c1cafb1ab5"
+    },
+    {
+      "path": ".cache/phase4/runtime.json",
+      "sha256": "96e5b7b774e97999ec173d93a05fae70bda31154abcf3dfeebc0c58752371fc1"
+    },
+    {
+      "path": ".cache/phase4/secret-scan.json",
+      "sha256": "ff8de66b9dcd4b1bb3dcd313a67373d1a1a5535bfaa0cffbff4d92232292ecc3"
+    },
+    {
+      "path": "docs/implementation/phase-4/tenant-portal-mobile.png",
+      "sha256": "c93b881ebce83216c5884bc24e4accde1cc0d20d31cfa6552b1cee324c736094"
+    },
+    {
+      "path": "docs/implementation/phase-4/tenants-desktop.png",
+      "sha256": "b6c7ab970a26477cc40e2f1d00b9976951b80023418df409cf45a927107c25c1"
+    }
+  ],
+  "implementation_artifacts": [
+    {
+      "path": ".gitignore",
+      "sha256": "f12445f643b670d0ed962e387285366dd3f46665f5539d3d7c7bca0dc79cabf1"
+    },
+    {
+      "path": "apps/api/.env.identity.example",
+      "sha256": "b5b3663abd7d88fada2f6bc2460e45d7d95eef90cf0add855f9bc0640fac5f47"
+    },
+    {
+      "path": "apps/api/package.json",
+      "sha256": "2559a9e0d172d59b756daa679313299ca78f9fcae3654861a6f77a1b23c89a8d"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0001_foundation/migration.sql",
+      "sha256": "cfe13ba1294c9ca7a8b5141eb649f2b805926bc408f74e0922d9e24d471d70ce"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0002_accounts/migration.sql",
+      "sha256": "6b87bd80a9eee68182896341a7357d8b8bbf65a6b041e5de1397e642011d2d4d"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0003_invitation_transport/migration.sql",
+      "sha256": "5cfea15301ebfc8456725d9e0f8e9a4ddb92bad0fa3241c53beab4fb5a2e0175"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0004_invitation_claim_transport/migration.sql",
+      "sha256": "3a197e79c981879e230d45b07b11bf02eaa2ecb6f82f17bf1089ca0a813938e1"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0005_properties_ownership/migration.sql",
+      "sha256": "5486672b1de2594afe5de97da0826cb409c3e5bd7e631c43e9a0b1c1c58dd50e"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0006_property_timezone_validation/migration.sql",
+      "sha256": "c3da803c76434b0f2d4a3f717b10d06e01de703b403245d307987ec066606483"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0007_tenants_identity/migration.sql",
+      "sha256": "21a05820ecad0193d8768f884fb971efdf37cf46496ce93902b41d0a02c7441e"
+    },
+    {
+      "path": "apps/api/prisma/migrations/0008_identity_exception_execution_time/migration.sql",
+      "sha256": "080957a06ba5a6b7c535deb94098ee1bc07b6f472e95fb862725c396571b0bd0"
+    },
+    {
+      "path": "apps/api/prisma/schema.prisma",
+      "sha256": "f37a4726c9c7e6fc3cdc49345047a46dad98e71b184b13e517546fe69cbcc829"
+    },
+    {
+      "path": "apps/api/scripts/backup-verify.cjs",
+      "sha256": "38b3caa74acba7405dcda4be185aa237684bd00c70a7ce89b47cf69078f5bc26"
+    },
+    {
+      "path": "apps/api/scripts/migrate.cjs",
+      "sha256": "41fce6ff01875e46c41a715b7f66c0a3314f4dd5e77c8725d95c794732012255"
+    },
+    {
+      "path": "apps/api/scripts/seed.cjs",
+      "sha256": "4fdf5b12e4d15f3e0513da983d7c3b8ceba2c1d318daf698e42bba1c4c3ac84d"
+    },
+    {
+      "path": "apps/api/scripts/test.cjs",
+      "sha256": "d4357050f99b5d6bcae01da676f32a58c49cd049e7fd65664e50022e09fed487"
+    },
+    {
+      "path": "apps/api/scripts/verify-services.cjs",
+      "sha256": "691779068d9dcd8adbe771919fb9724adf9eda604c211b38bd24cfa27ea9824b"
+    },
+    {
+      "path": "apps/api/src/account-contracts.ts",
+      "sha256": "b8be0a39e664211f8b476d0040c84a66c0c7296137dbfc52be8a70074c90f6aa"
+    },
+    {
+      "path": "apps/api/src/accounts.ts",
+      "sha256": "f1d67bf5ec8e4da780c807056dae0fa05b359536752207e5048dfa386b0a9cdc"
+    },
+    {
+      "path": "apps/api/src/auth.ts",
+      "sha256": "919a236cdd5a5178978c1cf0e1fb0f71d39aa5423938698e7572db2d8edaba21"
+    },
+    {
+      "path": "apps/api/src/commands.ts",
+      "sha256": "bd5d8b05bed8ede60e86c4fbf44bdf18f690655b5fa5de3f037f1eba1c8f4912"
+    },
+    {
+      "path": "apps/api/src/config.ts",
+      "sha256": "80dff9ae9828d5a412c5f69f9e5f112e6c03656cde86a6eae31ea8345ff4ba3d"
+    },
+    {
+      "path": "apps/api/src/contracts.ts",
+      "sha256": "19fe044440b97bec95bef0300b807a63694e3ab75cc22dfe2ef82bc0bf9e3962"
+    },
+    {
+      "path": "apps/api/src/crypto.ts",
+      "sha256": "eb74a53150f30a9ca335e93e628e9b6f10576f8d7cd46bb438ea7094f3357347"
+    },
+    {
+      "path": "apps/api/src/database.ts",
+      "sha256": "4c6d91f3b0cb40f907bcb075079156b28141bec32f580da8ce5b7c97e6b4a444"
+    },
+    {
+      "path": "apps/api/src/errors.ts",
+      "sha256": "a59a4bbb537832b17324e0fa1bca97b6037fb4df101396993fd460a4a34748ce"
+    },
+    {
+      "path": "apps/api/src/files.ts",
+      "sha256": "8e3280902992d3e9f4fde5aaa7d0ae1f67e147cc6895c78646a4e2cd385f079b"
+    },
+    {
+      "path": "apps/api/src/http.ts",
+      "sha256": "0e8d3021355ca6b9da6915c4bf76874e5e53f20ada07631f2053a17f301787ad"
+    },
+    {
+      "path": "apps/api/src/jobs.ts",
+      "sha256": "b5bbdc1323714d73740adb1eaa02348f1e2caa547088a3da2a44737ffbeab66f"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "sha256": "d3f02ab7f650d258f6b663d9eac78183c749da2b2fd729265ffd34dc1d6ce1fe"
+    },
+    {
+      "path": "apps/api/src/policy.ts",
+      "sha256": "182330c1310361ffa8db1b2de55461dd99228e0f424252cd254fb63178dd4028"
+    },
+    {
+      "path": "apps/api/src/properties-http.ts",
+      "sha256": "48c8b5105e28b8ee806f721eca15dcb75101dde4b541cd843be60bf28f45cbf5"
+    },
+    {
+      "path": "apps/api/src/properties.ts",
+      "sha256": "9a3f02968740eae6cfe9db40fd790414a85e7eed5b866ec61a75d81abd19afac"
+    },
+    {
+      "path": "apps/api/src/property-contracts.ts",
+      "sha256": "757d715fb18d0ddb3ca5942afd8dfc45f1b1e35965b09a6c52a5a3120e17cea4"
+    },
+    {
+      "path": "apps/api/src/queue.ts",
+      "sha256": "543350df62e7445027c2a23ee2a97ee6290cf586e5eb288c55de4cdd725c43f2"
+    },
+    {
+      "path": "apps/api/src/recovery.ts",
+      "sha256": "8857c37b2c2906674cf064f8383295622fac2a466ebe4102dd5f27466f05d6da"
+    },
+    {
+      "path": "apps/api/src/service-timeout.ts",
+      "sha256": "c7772624bd16910fcff7d02d3d28d1a04b2aceb3cd9be2926183bc701aea9104"
+    },
+    {
+      "path": "apps/api/src/storage.ts",
+      "sha256": "664d866ff2f7c215bea9673099c1f18fd5caa44c97051c834302fb3c447e5144"
+    },
+    {
+      "path": "apps/api/src/tenant-contracts.ts",
+      "sha256": "4ae3b1c81f189038cecec23549c7062856c2be3953fa99d1d9a9b3ce22fa26b0"
+    },
+    {
+      "path": "apps/api/src/tenant-crypto.ts",
+      "sha256": "b817960bf37108a72573d1c8318d4a6e9a34a131b25acbbd9f695e80e87de33f"
+    },
+    {
+      "path": "apps/api/src/tenants-http.ts",
+      "sha256": "98edc1c71aced7db8379edea705f2fc7b7a8c40e73e45ad4bffa43c47bb5cff7"
+    },
+    {
+      "path": "apps/api/src/tenants.ts",
+      "sha256": "433fededd640764c8a9b9b3426446ac9a74ec90535547866258d976607485993"
+    },
+    {
+      "path": "apps/api/src/worker.ts",
+      "sha256": "e45061034b204f98dd0daf3967d6185bb8355b0d33739990df5922f304e2f0e0"
+    },
+    {
+      "path": "apps/api/tests/accounts.cjs",
+      "sha256": "11f134a95e38d23097667d2858a702eac12911048f006d7132b6ebb9ffa8c032"
+    },
+    {
+      "path": "apps/api/tests/adapters.cjs",
+      "sha256": "cf66be1ce8ae5811040a2d411c524315302efffccf288fcab5078ab99a892e50"
+    },
+    {
+      "path": "apps/api/tests/integration.cjs",
+      "sha256": "bcdd89e9b03754b293bfa681c42bf9292a8b2a614a1ba35531c39574e450194d"
+    },
+    {
+      "path": "apps/api/tests/properties.cjs",
+      "sha256": "21450ffd39bb12ad67d0ecc3b918eca3e9eed60b9b72c181ea94c7a7c8116dda"
+    },
+    {
+      "path": "apps/api/tests/tenants.cjs",
+      "sha256": "86911a209bd7a5b8129caf40da5e8262fa139b8f70ecc3dfcdeea303ff90c2cd"
+    },
+    {
+      "path": "apps/api/tests/unit.cjs",
+      "sha256": "265ba45e86f7f85b1e121b00c8a0d2e02a9ccc0237da910f4e21f3ee5177cf19"
+    },
+    {
+      "path": "apps/web/e2e-foundation/accounts.spec.ts",
+      "sha256": "0d23c043bcf6ba015ccdcbfa2ca9a86976cb05e2196d4b266b6a5ea726caefd3"
+    },
+    {
+      "path": "apps/web/e2e-foundation/foundation.spec.ts",
+      "sha256": "b0d1e2858f9f21ff798c9983a590138fb09a580abb6b535fbc9f37e0d719ef66"
+    },
+    {
+      "path": "apps/web/e2e-foundation/properties.spec.ts",
+      "sha256": "bb8c22e14b77971eaf9de09cbd280c376624bae94ead1f6ed0f845baf754ac0d"
+    },
+    {
+      "path": "apps/web/e2e-foundation/tenants.spec.ts",
+      "sha256": "9a737f3b4c264eb7156e1810951c28975d0f6f51151962a5e8204043fe7ba448"
+    },
+    {
+      "path": "apps/web/playwright.foundation.config.ts",
+      "sha256": "fc226f414da32cbaa1fa5c5558699976f44198048d8f6ef2c5127c9d164b863b"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "00730d602b6b0565e5475999be1b2988910b16c95756d500b2ed330cc1581fda"
+    },
+    {
+      "path": "apps/web/src/components/account-administration.tsx",
+      "sha256": "bff225f43578c64a4b73666d0f9985b38cc5dd9397bfadc8e26c6ae3df52098b"
+    },
+    {
+      "path": "apps/web/src/components/connected-invitation.tsx",
+      "sha256": "6efadafc366be523c29a0c4ee27e8b56012a47f5fda36aee0e24c53053787c2a"
+    },
+    {
+      "path": "apps/web/src/components/connected.tsx",
+      "sha256": "2d82ce66f2a896c78921a57af4027202245fc8948f14fa7b1d0604ae8e5acc5e"
+    },
+    {
+      "path": "apps/web/src/components/property-workspace.tsx",
+      "sha256": "7f6f33f3b7a3cea82ec168df60d288a6b9f2b4455aea6e198f8968c3b9ebe782"
+    },
+    {
+      "path": "apps/web/src/components/tenant-portal.tsx",
+      "sha256": "7a245e5fa091654a0ccb08b96d1b6d5c5bdb1908ca44c69657615cd7e9c2832f"
+    },
+    {
+      "path": "apps/web/src/components/tenant-workspace.tsx",
+      "sha256": "64bf667f6f6a43229ac5b270b75b3f99889e655ece20cc8f4f996ed2bd8715c1"
+    },
+    {
+      "path": "apps/web/src/lib/accounts-client.ts",
+      "sha256": "be709e4ebc1f7caf92a46184c12b57b454ed798e68480dd26790a811345501d3"
+    },
+    {
+      "path": "apps/web/src/lib/foundation-client.ts",
+      "sha256": "cb02081b3965eb12d4aa9cd0f3578b7894823a2315b13f4156fc7ba0dbf4b1c8"
+    },
+    {
+      "path": "apps/web/src/lib/properties-client.ts",
+      "sha256": "3058cd1cd8bc59e3f10bfeca6d59ad72ea359bf4a2d22f3f0a9e582afc34e178"
+    },
+    {
+      "path": "apps/web/src/lib/tenants-client.ts",
+      "sha256": "f91a3c0b1c1a45913eeddfbf8bb2bd9611477da63d9bfd98c7b40749c8278f23"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "69d4b18c8234d3154b5e55e5d384a3f04aeb366b164872c268e8ba00af8e3ad8"
+    },
+    {
+      "path": "package.json",
+      "sha256": "37212eccd6a3d887030e92f472e0892d44d5d276daf20b1a3af531ce6ca0dc3f"
+    },
+    {
+      "path": "scripts/phase4/verify_delivery.py",
+      "sha256": "59e9f8cf8a827c2ec62284d90b60d40782903dd7c1dd514a82056b86330490bd"
+    },
+    {
+      "path": "scripts/services/local-postgres.py",
+      "sha256": "e91e3d39c52b9c50e2418e29637c3c12550ee084e38bd53e13843b750dac57c4"
+    }
+  ]
+}

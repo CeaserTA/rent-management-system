@@ -7,6 +7,7 @@ import { AccountAdministration } from './account-administration';
 import { PlatformWorkspace } from './platform-workspace';
 import { LandlordLayout, landlordNavigation, type LandlordSection } from './landlord-layout';
 import { LandlordDashboard } from './landlord-dashboard';
+import { LandlordSupport } from './support';
 import { ConnectedAudit } from './connected-audit';
 import { PropertyWorkspace } from './property-workspace';
 import { TenantWorkspace } from './tenant-workspace';
@@ -14,6 +15,8 @@ import { TenantPortal } from './tenant-portal';
 import { LeaseWorkspace } from './lease-workspace';
 import { InvoiceWorkspace } from './invoice-workspace';
 import { FinanceWorkspace } from './finance-workspace';
+import type { Lease } from '@/lib/leases-client';
+import { formatDate } from '@/lib/display';
 import { NotificationsWorkspace } from './notifications-workspace';
 import { AccountingReportsWorkspace } from './reports-workspace';
 import {
@@ -32,7 +35,8 @@ import {
   type ConnectedFile,
   type ConnectedUser,
 } from '@/lib/foundation-client';
-import { Alert, Badge, Button, Card, DataTable, Field, KV, LogoutConfirmDialog, PageHeading, Select, SideAlert } from './ui';
+import { Alert, Badge, Button, Card, DataTable, Field, FileUploadBox, KV, LogoutConfirmDialog, PageHeading, Select } from './ui';
+import { formatDateTime, formatEnumLabel } from '@/lib/display';
 type Foundation = Awaited<ReturnType<typeof foundationClient.foundation>>;
 export function ConnectedWorkspace() {
   const router = useRouter(),
@@ -213,6 +217,28 @@ export function ConnectedWorkspace() {
   }
   const isLandlord = Boolean(user && (active ? active.role === 'landlord' : contexts.some((context) => context.role === 'landlord')));
   const visible = (sections: LandlordSection[]) => !isLandlord || sections.includes(section);
+  // The Move-outs composition shares already-loaded lease labels for display only.
+  // Keep the resource options, ordering, IDs, requests and command callbacks intact.
+  const financeWorkspace = (displayLeases: readonly Lease[] = []) => active && (
+    <FinanceWorkspace
+      key={'finance:' + active.contextId + (isLandlord ? section : '')}
+      view={isLandlord ? section as 'payments' | 'deposits' | 'move-outs' : 'all'}
+      accountId={active.accountId}
+      role={active.role}
+      leases={resources.filter((r) => r.leaseRecord).map((r) => {
+        const label = displayLeases.find((lease) => lease.id === r.id);
+        return {
+          id: r.id,
+          name: label
+            ? `${label.tenantName} · ${label.propertyName} ${label.unitName} · from ${formatDate(label.startOn)}`
+            : r.name,
+          leaseState: label?.state ?? r.leaseState,
+        };
+      })}
+      refreshVersion={propertyRefreshVersion}
+      onChanged={() => setPropertyRefreshVersion((v) => v + 1)}
+    />
+  );
   const content = (<>
         {!isLandlord && <>
         <PageHeading
@@ -221,13 +247,12 @@ export function ConnectedWorkspace() {
           description="Choose an authorized landlord account to continue."
         />
         <Alert>
-          Authentication and account boundaries are connected to the backend. Rental business
-          modules will be connected in their later phases. The frontend preview remains available
-          separately.
+          Choose the landlord account you want to work in. You only see records you have been
+          authorized to access.
         </Alert>
         </>}
         {error && <Alert tone="error">{error}</Alert>}
-        {message && <SideAlert onClose={() => setMessage('')}>{message}</SideAlert>}
+        {message && <Alert tone="success">{message}</Alert>}
         {busy && !user && (
           <p className="inline-actions">
             <LoaderCircle size={18} className="spin" />
@@ -253,6 +278,9 @@ export function ConnectedWorkspace() {
               refreshVersion={propertyRefreshVersion} onNavigate={navigate}
               onProperty={(id) => { setRequestedProperty(id); navigate('properties'); }} />}
             {isLandlord && active && section === 'audit' && <ConnectedAudit key={active.contextId} accountId={active.accountId} />}
+            {isLandlord && active && section === 'support' && <section aria-label="Support workspace">
+              <LandlordSupport key={active.contextId} accountId={active.accountId} />
+            </section>}
             {isLandlord && active && section === 'approvals' && <Alert>
               Review pending expense requests here. Invoice correction requests are available in{' '}
               <a className="text-link" href="/connected#invoices" onClick={(event) => { event.preventDefault(); navigate('invoices'); }}>Invoices</a>.
@@ -277,8 +305,8 @@ export function ConnectedWorkspace() {
               </Field>
               {!contexts.length && (
                 <p className="muted">
-                  This identity has no active landlord membership or tenant context. Platform
-                  administration does not automatically grant portfolio access.
+                  This sign-in has no landlord or tenant access yet. Platform administration does
+                  not automatically give access to a landlord’s records.
                 </p>
               )}
             </Card>}
@@ -343,25 +371,25 @@ export function ConnectedWorkspace() {
                     </Field>
                     {active.contextType === 'membership' && (
                       <>
-                        <Field
+                        <FileUploadBox
                           label="Choose a test document"
-                          hint="PDF, JPG or PNG, up to 10 MB. Use synthetic documents in this development environment."
-                        >
-                          <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            disabled={busy}
-                            onChange={(e) => setChosen(e.target.files?.[0] ?? null)}
-                          />
-                        </Field>
-                        <Button disabled={busy || !chosen || !parent} onClick={upload}>
-                          <Upload size={16} />
-                          {busy ? 'Processing…' : 'Upload and verify'}
-                        </Button>
+                          hint="PDF, JPG or PNG, up to 10 MB. Use sample documents only in this development environment."
+                          chosenFile={chosen}
+                          busy={busy}
+                          uploadLabel="Upload and verify"
+                          uploadDisabled={!parent}
+                          disabledReason={!parent ? 'Choose a parent record first.' : undefined}
+                          onFileChange={setChosen}
+                          onUpload={() => void upload()}
+                        />
                       </>
                     )}
                   </div>
                   <DataTable
+                    searchOnlyWhenPaginated
+                    searchLabel="Search files"
+                    empty="No private files uploaded yet"
+                    emptyDescription="Upload a PDF, JPG or PNG above. Files can be downloaded once the safety scan is clean."
                     rows={files}
                     columns={[
                       {
@@ -369,15 +397,19 @@ export function ConnectedWorkspace() {
                         render: (f) => (
                           <span>
                             <strong>{f.filename}</strong>
-                            <small>{f.byteSize.toLocaleString()} bytes</small>
+                            <small>
+                              {f.byteSize >= 1048576
+                                ? (f.byteSize / 1048576).toFixed(1) + ' MB'
+                                : Math.max(1, Math.round(f.byteSize / 1024)) + ' KB'}
+                            </small>
                           </span>
                         ),
                       },
                       {
-                        label: 'Scan state',
+                        label: 'Scan result',
                         render: (f) => (
                           <Badge tone={f.scanState === 'clean' ? 'green' : 'amber'}>
-                            {f.scanState}
+                            {formatEnumLabel(f.scanState)}
                           </Badge>
                         ),
                       },
@@ -464,6 +496,8 @@ export function ConnectedWorkspace() {
             {active && (active.contextType === 'membership' || active.tenantId) && visible(['leases', 'move-outs']) && (
               <LeaseWorkspace
                 key={'leases:' + active.contextId}
+                moveOutView={isLandlord && section === 'move-outs'}
+                children={isLandlord && section === 'move-outs' ? financeWorkspace : undefined}
                 accountId={active.accountId}
                 tenantView={active.contextType === 'tenant'}
                 onChanged={() => {
@@ -489,19 +523,8 @@ export function ConnectedWorkspace() {
                 refreshVersion={propertyRefreshVersion}
               />
             )}
-            {active?.contextType === 'membership' && visible(['payments', 'deposits', 'move-outs']) && (
-              <FinanceWorkspace
-                key={'finance:' + active.contextId + (isLandlord ? section : '')}
-                view={isLandlord ? section as 'payments' | 'deposits' | 'move-outs' : 'all'}
-                accountId={active.accountId}
-                role={active.role}
-                leases={resources
-                  .filter((r) => r.leaseRecord)
-                  .map((r) => ({ id: r.id, name: r.name, leaseState: r.leaseState }))}
-                refreshVersion={propertyRefreshVersion}
-                onChanged={() => setPropertyRefreshVersion((v) => v + 1)}
-              />
-            )}
+            {active?.contextType === 'membership' && visible(['payments', 'deposits', 'move-outs']) &&
+              !(isLandlord && section === 'move-outs') && financeWorkspace()}
             {active && (active.contextType === 'membership' || active.tenantId) && visible(['notifications']) && (
               <NotificationsWorkspace
                 key={'notifications:' + active.contextId}
@@ -559,20 +582,20 @@ export function ConnectedWorkspace() {
                     render: (s) => (
                       <span>
                         <strong>{s.current ? 'Current session' : 'Other session'}</strong>
-                        <small>{new Date(s.createdAt).toLocaleString()}</small>
+                        <small>{formatDateTime(s.createdAt)}</small>
                       </span>
                     ),
                   },
                   {
                     label: 'Status',
-                    render: (s) => <Badge>{s.revokedAt ? 'Revoked' : 'Active'}</Badge>,
+                    render: (s) => <Badge>{formatEnumLabel(s.revokedAt ? 'revoked' : 'active')}</Badge>,
                   },
                   {
                     label: 'Action',
                     render: (s) =>
                       !s.revokedAt ? (
                         <Button
-                          variant="ghost"
+                          variant="danger"
                           onClick={async () => {
                             try {
                               await foundationClient.revoke(s.id);

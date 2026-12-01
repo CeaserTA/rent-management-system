@@ -5,6 +5,8 @@ export type Property = {
   id: string;
   name: string;
   propertyType: string;
+  totalFloors: number | null;
+  totalParkingSlots: number | null;
   addressLine1: string;
   city: string;
   district: string;
@@ -32,6 +34,8 @@ export type PropertyInput = Pick<
   | 'countryCode'
   | 'currency'
   | 'timezone'
+  | 'totalFloors'
+  | 'totalParkingSlots'
 >;
 export type Unit = {
   id: string;
@@ -100,7 +104,7 @@ export const propertiesClient = {
       );
       result.push(...page.items);
       if (after && after === page.nextAfter)
-        throw new Error('The property list did not advance. Refresh and retry.');
+        throw new Error('The building list did not advance. Refresh and retry.');
       after = page.nextAfter;
     } while (after);
     return result.sort((a, b) => a.name.localeCompare(b.name));

@@ -113,7 +113,7 @@ export class LeasesService {
           throw conflict("The tenant's identity must be verified before activating this lease.");
         if (msg.includes('ownership coverage required'))
           throw conflict(
-            'Property ownership must be active for the lease start date before activating.',
+            'Building ownership must be active for the lease start date before activating.',
           );
         if (msg.includes('active eligible property unit tenant required'))
           throw conflict('The property, unit, and tenant must be active before activating.');
@@ -301,12 +301,7 @@ export class LeasesService {
           heldAmount: null,
           outstandingAmount: null,
         },
-        activationReady: (
-          await tx.query('SELECT tenant_identity_ready($1,$2) AS ready', [
-            ctx.accountId,
-            l.tenantId,
-          ])
-        ).rows[0].ready,
+        activationReady: (await tx.query("SELECT 1 FROM tenants WHERE account_id=$1 AND id=$2 AND archived_at IS NULL AND state<>'blacklisted'", [ctx.accountId, l.tenantId])).rowCount === 1,
       };
     }, ctx.accountId);
   }

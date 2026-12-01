@@ -1,0 +1,131 @@
+{
+  "recorded_on": "2026-11-27",
+  "authority": "User-approved landing critique refinement; CR-008 frontend boundary",
+  "scope": "standalone_landing_frontend_only",
+  "acceptance": "awaiting_user_review",
+  "original_phase_count": 11,
+  "additional_original_phase_gates_passed": 0,
+  "checks": {
+    "typecheck": "PASS",
+    "production_build": "PASS: optimized static export",
+    "browser": {
+      "startTime": "2026-11-27T09:51:22.147Z",
+      "duration": 73504.36499999999,
+      "expected": 7,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "layout": [
+      {
+        "width": 1366,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      },
+      {
+        "width": 1024,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      },
+      {
+        "width": 390,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      }
+    ],
+    "signup_entry_viewport_focus_cases": 18,
+    "custom_errors": [
+      "phone",
+      "fullName"
+    ],
+    "native_and_custom_validation_rules_preserved": true,
+    "consistent_signup_label": "Preview sign-up",
+    "availability_before_signup": "Account creation is not available yet.",
+    "all_draft_plan_amounts": null,
+    "plan_differences_confirmed": false,
+    "featured_plan_removed": true,
+    "system_capabilities_displayed_once": true,
+    "illustrative_workflow": [
+      "Building",
+      "Unit",
+      "Tenant",
+      "Lease",
+      "Rent invoice",
+      "Cash payment",
+      "Receipt / record"
+    ],
+    "original_logo_preserved": true,
+    "account_access_adapter_unchanged": true,
+    "api_or_database_changed": false,
+    "registration_or_billing_enabled": false,
+    "lint": "not_configured",
+    "impeccable_shot": "unavailable: Target.createTarget connection closed (10054); Playwright captures succeeded"
+  },
+  "remaining_inputs": [
+    "Confirmed pricing catalog and plan distinctions",
+    "Later approved account and billing API connection",
+    "Public contact/legal inputs and deployment"
+  ],
+  "hashes": {
+    "apps/landing/src/components/landing-page.tsx": "3de636971f6448aa6ed8ff8cca7cbeec4643803bfc1471cc683039bb9caa58db",
+    "apps/landing/src/components/account-dialog.tsx": "d4d852ff8a8f3cf237cce2881e4d58d70af3a5756af252ccf3390e368e2b4b9a",
+    "apps/landing/src/components/portfolio-preview.tsx": "e7f120784e2299191b010436b22d5fd16c70dc50f09fe55ed779b2e86558071a",
+    "apps/landing/src/lib/site-content.ts": "df69acf75ef656a37369b1ed58cf49ec41d115c72350532ff8824a018e30c4f2",
+    "apps/landing/src/app/globals.css": "537cfcf309c4a73cd143eb6b0ac282f765fdc5b8448969cb6467f1a1373fd4e3",
+    "apps/landing/tests/landing.spec.ts": "e0e6a48e7501522cf70d7a7deb69bd200cea18d8f4b2eade1db4a7922ae34d7a",
+    "apps/landing/README.md": "55ca39b5dab1de7c39885a3b73583d9d12dea76037dacb770cd2ee0ab40174e5",
+    "apps/landing/PRODUCT.md": "eade276206d36e05ced4c7efec35de73808c8facb7796971e770fd68f45a8d13",
+    "apps/landing/src/lib/account-access.ts": "0652e6f688ebb6ab57db48ddee633cdd7a9f850217db6713fc6a33eab578ec68",
+    "apps/landing/public/brand/logo.png": "cd5058d9feb4ed0c38fb005a33f2bfe53d9dbe2cf8c3516a062a3b489d26095a"
+  },
+  "captures": {
+    "before-1366": {
+      "path": ".cache/landing/before-polish/landing-1366.png",
+      "sha256": "f63bd46159de756a7bd47d2aa44a5d4bb5d3323b14b61d32b9282c5dd8f4d0ab"
+    },
+    "after-1366": {
+      "path": ".cache/landing/screenshots/landing-1366.png",
+      "sha256": "efbd33716fa9f2780785e5cb72a202986e7b766dd6cf3bc7e647ecbf7bf67f78"
+    },
+    "signup-1366": {
+      "path": ".cache/landing/screenshots/signup-1366.png",
+      "sha256": "5a52d9c778ecf24ce989d92a58e74f260af47c54a1adc7c977b0dfca8c239a15"
+    },
+    "before-1024": {
+      "path": ".cache/landing/before-polish/landing-1024.png",
+      "sha256": "01a891414fa262e0158911adf66d6f035e88bdd656077a0c5995781899dab992"
+    },
+    "after-1024": {
+      "path": ".cache/landing/screenshots/landing-1024.png",
+      "sha256": "60c4d523a1c0cfbc12b7d278a12d53cf57223fa5c41d4f1055c1e851e945cf5f"
+    },
+    "signup-1024": {
+      "path": ".cache/landing/screenshots/signup-1024.png",
+      "sha256": "21525edf15b88d403caf42c107039d212ca3d44463f875924ec556dea04fb040"
+    },
+    "before-390": {
+      "path": ".cache/landing/before-polish/landing-390.png",
+      "sha256": "0402331369988243f535949d9ea428c2f7c70eaf76a685280f415590aa106de0"
+    },
+    "after-390": {
+      "path": ".cache/landing/screenshots/landing-390.png",
+      "sha256": "1a37ddb7b960a34daf2065d66b634913ec14c82507df47665e6e0f4867a9124a"
+    },
+    "signup-390": {
+      "path": ".cache/landing/screenshots/signup-390.png",
+      "sha256": "4fd5da757284436cb3b0000593e91f2ea298a1b98970c2328fe21b40a0e74d1c"
+    }
+  }
+}

@@ -12,7 +12,8 @@ import {
   type PrincipalInvitationResult,
 } from '@/lib/accounts-client';
 import { Plus } from 'lucide-react';
-import { Alert, Badge, Button, Card, DataTable, Drawer, Field, Form, Input, PageHeading, Select, SideAlert } from './ui';
+import { formatDateTime, formatEnumLabel } from '@/lib/display';
+import { Alert, Badge, Button, Card, CopyReference, DataTable, Drawer, Field, Form, Input, PageHeading, Select } from './ui';
 type Resource = {
   id: string;
   name: string;
@@ -125,10 +126,10 @@ export function AccountAdministration({
         </PageHeading>
       )}
       {error && <Alert tone="error">{error}</Alert>}
-      {message && <SideAlert onClose={() => setMessage('')}>{message}</SideAlert>}
+      {message && <Alert tone="success">{message}</Alert>}
       {setup?.setupUrl && (
         <Card title={'Account setup link: ' + setup.name} className="setup-link-card">
-          <p>Share this single-use link with the intended principal landlord. It expires {new Date(setup.expiresAt).toLocaleString()}.</p>
+          <p>Share this single-use link with the intended principal landlord. It expires {formatDateTime(setup.expiresAt)}.</p>
           <Field label="Landlord setup link"><Input readOnly value={setup.setupUrl} onFocus={(e) => e.target.select()} /></Field>
           <div className="inline-actions">
             <Button variant="secondary" onClick={async () => {
@@ -140,7 +141,7 @@ export function AccountAdministration({
             <a className="button secondary" href={setup.setupUrl} target="_blank" rel="noopener noreferrer">Open setup link</a>
             <Button variant="ghost" onClick={() => setSetup(null)}>Dismiss link</Button>
           </div>
-          <p className="muted">On localhost, open the link on this computer. Sharing it to another device requires a reachable application address.</p>
+          <p className="muted">On this computer, open the link directly. To share it with another device, the application must be reachable at a public address.</p>
         </Card>
       )}
       {isOperator && (
@@ -152,14 +153,14 @@ export function AccountAdministration({
           <DataTable
             rows={platform}
             columns={[
-              { label: 'Account', render: (a) => <span><strong>{a.name}</strong><small>{a.id}</small></span> },
+              { label: 'Account', render: (a) => <span><strong>{a.name}</strong><CopyReference value={a.id} buttonLabel="Copy account ID" revealLabel={`ID ${a.id.slice(0, 8)}…`} /></span> },
               { label: 'Principal landlord', render: (a) => <span>{a.principalName}<small>{a.principalEmail}</small></span> },
-              { label: 'Currency / timezone', render: (a) => a.currency + ' · ' + a.timezone },
+              { label: 'Currency', render: (a) => <span>{a.currency}<small>{a.timezone}</small></span> },
               {
                 label: 'Status',
                 render: (a) => (
                   <Badge tone={a.state === 'active' ? 'green' : 'amber'}>
-                    {a.state === 'draft' ? 'Awaiting principal' : a.state}
+                    {a.state === 'draft' ? 'Awaiting principal' : formatEnumLabel(a.state)}
                   </Badge>
                 ),
               },
@@ -193,9 +194,15 @@ export function AccountAdministration({
           }
         >
           <p className="muted">
-            Default currency: {profile.defaultCurrency} · Timezone: {profile.timezone} · Locale:{' '}
-            {profile.locale}
+            Default currency: {profile.defaultCurrency}
           </p>
+          <details className="invoice-tech-details" style={{ margin: '0 23px 20px' }}>
+            <summary>Technical details</summary>
+            <dl className="invoice-calc-dl technical">
+              <div><dt>Calendar / timezone</dt><dd>{profile.timezone}</dd></div>
+              <div><dt>Locale</dt><dd>{profile.locale}</dd></div>
+            </dl>
+          </details>
         </Card>
       )}
       {view !== 'profile' && accountId && capabilities?.manageMembers && (
@@ -215,6 +222,10 @@ export function AccountAdministration({
         >
           <DataTable
             rows={members}
+            searchOnlyWhenPaginated
+            searchLabel="Search team"
+            empty="No team members yet"
+            emptyDescription="Invite an accountant, assistant or co-owner to give them limited access."
             columns={[
               {
                 label: 'Person',
@@ -225,8 +236,8 @@ export function AccountAdministration({
                   </span>
                 ),
               },
-              { label: 'Role', render: (m) => m.role },
-              { label: 'Status', render: (m) => <Badge>{m.state}</Badge> },
+              { label: 'Role', render: (m) => formatEnumLabel(m.role) },
+              { label: 'Status', render: (m) => <Badge>{formatEnumLabel(m.state)}</Badge> },
               {
                 label: 'Actions',
                 render: (m) =>
@@ -236,7 +247,7 @@ export function AccountAdministration({
                     <div className="inline-actions">
                       {m.state === 'active' && (
                         <Button
-                          variant="ghost"
+                          variant="secondary"
                           onClick={() => {
                             setSelectedMember(m);
                             setMode('access');
@@ -247,7 +258,7 @@ export function AccountAdministration({
                       )}
                       {m.state !== 'revoked' && (
                         <Button
-                          variant="ghost"
+                          variant="danger"
                           onClick={() => {
                             setSelectedMember(m);
                             setMode('revoke');
@@ -265,11 +276,13 @@ export function AccountAdministration({
           <DataTable
             search={false}
             rows={invitations}
+            empty="No invitations sent yet"
+            emptyDescription="Invitations you send to team members appear here with their status."
             columns={[
               { label: 'Recipient', render: (i) => i.email },
-              { label: 'Role', render: (i) => i.role },
-              { label: 'Status', render: (i) => <Badge>{i.state}</Badge> },
-              { label: 'Expires', render: (i) => new Date(i.expiresAt).toLocaleString() },
+              { label: 'Role', render: (i) => formatEnumLabel(i.role) },
+              { label: 'Status', render: (i) => <Badge>{formatEnumLabel(i.state)}</Badge> },
+              { label: 'Expires', render: (i) => formatDateTime(i.expiresAt) },
               {
                 label: 'Action',
                 render: (i) =>
@@ -312,6 +325,10 @@ export function AccountAdministration({
         >
           <DataTable
             rows={parties}
+            searchOnlyWhenPaginated
+            searchLabel="Search parties"
+            empty="No ownership parties yet"
+            emptyDescription="Add the people or companies that own your buildings to assign ownership shares."
             columns={[
               {
                 label: 'Name',
@@ -319,7 +336,7 @@ export function AccountAdministration({
                   <span>
                     <strong>{p.legalName}</strong>
                     <small>
-                      {p.id === profile?.landlordPartyId ? 'Operating landlord' : p.partyType}
+                      {p.id === profile?.landlordPartyId ? 'Operating landlord' : formatEnumLabel(p.partyType)}
                     </small>
                   </span>
                 ),
@@ -333,7 +350,7 @@ export function AccountAdministration({
                   </span>
                 ),
               },
-              { label: 'Status', render: (p) => <Badge>{p.state}</Badge> },
+              { label: 'Status', render: (p) => <Badge>{formatEnumLabel(p.state)}</Badge> },
               {
                 label: 'Action',
                 render: (p) =>
@@ -680,8 +697,7 @@ function AccessForm({
               ['audit.read', 'View account audit'],
               ['tenants.read', 'View all tenant contacts'],
               ['tenants.manage', 'Create and manage all tenant profiles'],
-              ['tenants.identity', 'Access protected tenant identifiers and copies'],
-              ['tenants.verify', 'Record tenant identity verification'],
+              ['tenants.identity', 'Access tenant TIN, NIN and national ID copies'],
               ['tenants.invite', 'Manage tenant portal invitations'],
               ['leases.read', 'View all lease terms'],
               ['leases.manage', 'Create and amend all leases'],
@@ -693,9 +709,9 @@ function AccessForm({
               ['invoices.manage', 'Add itemized invoice charges'],
               ['invoices.correct', 'Request invoice corrections'],
 
-              ['properties.read', 'View all properties and units'],
-              ['properties.manage', 'Create and manage all properties, units and reservations'],
-              ['ownership.activate', 'Manage ownership arrangements for all properties'],
+              ['properties.read', 'View all buildings and units'],
+              ['properties.manage', 'Create and manage all buildings, units and reservations'],
+              ['ownership.activate', 'Manage ownership arrangements for all buildings'],
             ].map(([code, label]) => (
               <label className="confirm" key={code}>
                 <input
@@ -712,7 +728,7 @@ function AccessForm({
           <legend>Record permissions</legend>
           {!parents.length && (
             <p className="muted">
-              No eligible records are available. Add a property before granting co-owner access.
+              No eligible records are available. Add a building before granting co-owner access.
             </p>
           )}
           {parents.map((parent) => (
@@ -724,8 +740,7 @@ function AccessForm({
                   ? [
                       ['tenants.read', 'View tenant contacts'],
                       ['tenants.manage', 'Manage tenant profile'],
-                      ['tenants.identity', 'Access protected identity and copies'],
-                      ['tenants.verify', 'Record identity verification'],
+                      ['tenants.identity', 'Access tenant TIN, NIN and national ID copies'],
                       ['tenants.invite', 'Manage tenant portal access'],
                     ]
                   : []),
@@ -744,20 +759,20 @@ function AccessForm({
                   : []),
                 ...(parent.propertyRecord
                   ? [
-                      ['properties.read', 'View property and units'],
+                      ['properties.read', 'View building and units'],
                       ...(role === 'coowner'
                         ? []
                         : [
-                            ['properties.manage', 'Manage property, units and reservations'],
-                            ['leases.read', 'View property leases'],
-                            ['leases.manage', 'Create and amend property leases'],
-                            ['leases.activate', 'Activate property leases'],
-                            ['leases.documents', 'Manage property lease documents'],
-                            ['moveouts.manage', 'Record property move-out reviews'],
-                            ['invoices.read', 'View property invoices'],
-                            ['invoices.generate', 'Generate property billing'],
-                            ['invoices.manage', 'Add property invoice charges'],
-                            ['invoices.correct', 'Request property invoice corrections'],
+                            ['properties.manage', 'Manage building, units and reservations'],
+                            ['leases.read', 'View building leases'],
+                            ['leases.manage', 'Create and amend building leases'],
+                            ['leases.activate', 'Activate building leases'],
+                            ['leases.documents', 'Manage building lease documents'],
+                            ['moveouts.manage', 'Record building move-out reviews'],
+                            ['invoices.read', 'View building invoices'],
+                            ['invoices.generate', 'Generate building billing'],
+                            ['invoices.manage', 'Add building invoice charges'],
+                            ['invoices.correct', 'Request building invoice corrections'],
 
                             ['ownership.activate', 'Manage ownership arrangements'],
                           ]),
@@ -796,7 +811,7 @@ function AccessForm({
           ))}
         </fieldset>
         <Alert>
-          Grant only the access this person needs. Co-owner access requires an explicit property
+          Grant only the access this person needs. Co-owner access requires an explicit building
           selection.
         </Alert>
       </Form>

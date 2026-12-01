@@ -1,0 +1,82 @@
+{
+  "scope": "actual local development environment; not production configuration",
+  "node": "v24.14.0",
+  "npm": "11.9.0",
+  "python": "Python 3.12.2",
+  "postgresql": "postgres (PostgreSQL) 18.6",
+  "api_dependencies": {
+    "@nestjs/common": "12.5.0",
+    "@nestjs/core": "12.5.0",
+    "@nestjs/platform-express": "12.5.0",
+    "@nestjs/swagger": "12.1.2",
+    "@prisma/client": "7.10.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "pg": "8.23.1",
+    "jose": "6.2.13",
+    "zod": "4.6.7",
+    "helmet": "8.3.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "@aws-sdk/client-s3": "3.1169.0",
+    "nodemailer": "6.10.1"
+  },
+  "api_dev_dependencies": {
+    "prisma": "7.10.1",
+    "@types/pg": "8.23.1",
+    "@types/express": "5.0.6",
+    "@types/nodemailer": "6.4.24"
+  },
+  "lockfile_sha256": "69d4b18c8234d3154b5e55e5d384a3f04aeb366b164872c268e8ba00af8e3ad8",
+  "migration_sha256": "cfe13ba1294c9ca7a8b5141eb649f2b805926bc408f74e0922d9e24d471d70ce",
+  "services": {
+    "postgresql": {
+      "state": "running_and_tested",
+      "host": "127.0.0.1",
+      "port": 55437,
+      "database": "rental_dev",
+      "workspace_isolated": true,
+      "runtime_role": "rental_api",
+      "worker_role": "rental_worker",
+      "migration_role": "rental_migrator",
+      "backup_role": "rental_backup"
+    },
+    "queue": {
+      "state": "pending_runtime_package_and_real_service",
+      "adapter": "BullMQ/Redis",
+      "runtime_package_pinned": false
+    },
+    "object_storage": {
+      "local": "actual_private_filesystem_tested",
+      "S3": "SDK_adapter_implemented_live_service_unverified"
+    },
+    "malware_scanner": {
+      "adapter": "ClamAV_INSTREAM",
+      "state": "not_available",
+      "integration_evidence": "injected test scanner only",
+      "TCP_protocol_fixture_verified": true
+    },
+    "recovery": {
+      "local": "development_spool",
+      "production_adapter": "SMTP_TLS",
+      "live_delivery_verified": false,
+      "protocol_fixture_TLS_verified": true
+    },
+    "staging": {
+      "target": null,
+      "deployed": false
+    }
+  },
+  "secrets_included": false,
+  "technical_defaults_not_business_policy": true,
+  "local_service_bundle": {
+    "compose": "infra/dev/compose.json",
+    "candidate_images": "infra/dev/images.json",
+    "launcher": "scripts/services/service_stack.py",
+    "prepared": true,
+    "image_digests_resolved": false,
+    "actual_service_acceptance": "NOT_RUN_BLOCKED",
+    "guide": "docs/implementation/phase-1/LIVE_SERVICES.md",
+    "active_on_this_laptop": false
+  },
+  "hosting_strategy": "deferred_until_final_release_under_CR003"
+}

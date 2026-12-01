@@ -44,6 +44,8 @@ export const propertyInput = z
     countryCode: z.string().regex(/^[A-Z]{2}$/),
     currency: z.string().regex(/^[A-Z]{3}$/),
     timezone,
+    totalFloors: z.number().int().min(1).max(2147483647).nullable().optional(),
+    totalParkingSlots: z.number().int().min(0).max(2147483647).nullable().optional(),
   })
   .strict();
 export const unitInput = z

@@ -1,0 +1,150 @@
+{
+  "change": "CR-001",
+  "confirmed_choices": {
+    "deployment": "shared_platform_multiple_independent_landlord_accounts",
+    "staff": "optional_accountant_or_assistant",
+    "sole_ownership": "one_owner_100_percent",
+    "joint_ownership": "positive_distinct_shares_total_100_percent"
+  },
+  "final_policies": [
+    {
+      "id": "R-01",
+      "topic": "Account provisioning",
+      "classification": "FINAL — approved policy",
+      "detail": "A platform administrator creates independent landlord accounts initially. Each landlord invites their own accountant/assistant. Public landlord self-registration and subscription billing are excluded from launch.",
+      "state": "FINAL_APPROVED",
+      "recorded_on": "2026-11-21"
+    },
+    {
+      "id": "R-02",
+      "topic": "Landlord acting alone",
+      "classification": "FINAL — approved policy",
+      "detail": "The landlord may initiate and confirm their own refunds, reversals and debt write-offs with explicit confirmation, a reason and immutable audit. Accountant/assistant requests require landlord approval; staff cannot approve their own requests. Authority, account, target version and available funds are checked on execution.",
+      "state": "FINAL_APPROVED",
+      "recorded_on": "2026-11-21"
+    },
+    {
+      "id": "R-03",
+      "topic": "Joint ownership versus access",
+      "classification": "FINAL — approved policy",
+      "detail": "Co-owners are ownership-party records with effective percentages by default. Login access requires explicit invitation and property-scoped permissions; a percentage alone grants no access. No automatic cross-account sharing, shared-property synchronization or co-owner payouts are included.",
+      "state": "FINAL_APPROVED",
+      "recorded_on": "2026-11-21"
+    },
+    {
+      "id": "R-04",
+      "topic": "Expense authorization",
+      "classification": "FINAL — approved policy",
+      "detail": "Landlord-entered expenses are authorized when explicitly saved/confirmed. Accountant/assistant expenses require landlord approval. Delegated spending authority is inactive unless configured later with explicit limits; an absent limit is not unlimited authority.",
+      "state": "FINAL_APPROVED",
+      "recorded_on": "2026-11-21"
+    },
+    {
+      "id": "R-05",
+      "topic": "Billing detail",
+      "classification": "FINAL — approved policy",
+      "detail": "Weekly rent is due at period start (offset zero). Monthly/quarterly/semi-annual/annual cycles use the configured due day in the period-start month, clamped to month end. Default line allocation is rent, then other charges, then late fees. Actual-days proration is used only when explicitly selected in the lease; no silent universal proration default.",
+      "state": "FINAL_APPROVED",
+      "recorded_on": "2026-11-21"
+    },
+    {
+      "id": "R-06",
+      "topic": "Recognition and ownership changes",
+      "classification": "FINAL — approved policy",
+      "detail": "Attribute rent to the effective ownership arrangement on the later of cash receipt and invoice allocation date, interpreted in the property timezone. Authorized expenses use their effective expense date. Preserve source/share history and issued reports; corrections use linked new revisions rather than silent rewrites.",
+      "state": "FINAL_APPROVED",
+      "recorded_on": "2026-11-21"
+    },
+    {
+      "id": "R-07",
+      "topic": "Credit and renewal deposits",
+      "classification": "FINAL — approved policy",
+      "detail": "Ordinary credit stays within the same landlord account, tenant, property and currency. Designated advance remains bound to its future periods. Renewal deposit carryover uses a linked same-account/currency transfer with no new cash receipt; no automatic cross-property/account credit transfer.",
+      "state": "FINAL_APPROVED",
+      "recorded_on": "2026-11-21"
+    },
+    {
+      "id": "R-08",
+      "topic": "Rounding and currency",
+      "classification": "FINAL — approved policy",
+      "detail": "Follow configured currency precision, round each posted line half-up and allocate joint-share residuals deterministically using largest remainders and stable ownership-party ID tie-breaks. Shares must equal the posted source total; a sole owner receives exactly 100%.",
+      "state": "FINAL_APPROVED",
+      "recorded_on": "2026-11-21"
+    },
+    {
+      "id": "R-09",
+      "topic": "Performance, recovery and retention",
+      "classification": "FINAL — approved deferral",
+      "detail": "Actual hosting capacity, workload, response/recovery targets and retention durations are deployment inputs. Supply and validate them before their affected phase/release gates. No numeric SLA, credential, retention period or measured result is invented; these later inputs do not block completion of the Phase 0 policy baseline.",
+      "state": "FINAL_APPROVED",
+      "recorded_on": "2026-11-21"
+    },
+    {
+      "id": "R-10",
+      "topic": "Launch scope",
+      "classification": "FINAL — approved policy",
+      "detail": "Include secure password reset and PDF/CSV exports at launch. Defer optional MFA, extra tenant screening/profile fields, optional email messaging and lease-expiry SMS. Required rent SMS reminders/receipts, identity verification and lease-expiry visibility remain included.",
+      "state": "FINAL_APPROVED",
+      "recorded_on": "2026-11-21"
+    }
+  ],
+  "policy_approval": "docs/changes/final-policies.json",
+  "baseline_approval": {
+    "status": "APPROVED",
+    "approved_on": "2026-11-20",
+    "approved_by": "User, by explicit instruction in this conversation",
+    "scope": "PRD/FRS1.2 and Architecture/Database/Phases/End-to-End Plan1.1",
+    "source_instruction": "for the revisions i approve them",
+    "policy_decisions": "R-01 to R-10 are presented for explicit user decisions; document approval does not supply unanswered policy choices or deployment inputs.",
+    "phase_1_authorized_to_start": false
+  },
+  "historical_register": "../../../Old_Versions/phase-0-agency-v1.0/decision-register.json",
+  "later_change_overlays": [
+    {
+      "id": "CR-004",
+      "recorded_on": "2026-11-26",
+      "authority": "User request in the current conversation; subsequent instruction to proceed with implementation",
+      "source_conflicts": [
+        "TEN-013 verification workflow",
+        "TEN-008 and LEASE-001 verification-based activation gate",
+        "R-10 identity verification inclusion"
+      ],
+      "disposition": "Later user instruction supersedes the normal manual verification workflow and activation dependency. Retain private identifiers/documents, immutable historical evidence, account isolation, ownership and physical occupancy safeguards. TIN/NIN requiredness is unconfirmed; implemented optional under an announced assumption.",
+      "record": "docs/changes/CR-004-buildings-tenant-details.md",
+      "source_documents_changed": false,
+      "original_approvals_changed": false
+    },
+    {
+      "id": "CR-005",
+      "recorded_on": "2026-11-26",
+      "authority": "Explicit current user request",
+      "source_conflicts": [
+        "CR-004 overview upload placement refined; Add/Edit upload retained",
+        "Support messaging is new scope outside the six original specifications"
+      ],
+      "disposition": "Implement simple persistent in-app landlord-to-platform-admin support; retain independent account/current principal/admin session authority, immutable history and private file rules. No source revision approvals or original phase gates changed.",
+      "record": "docs/changes/CR-005-landlord-support.md",
+      "source_documents_changed": false,
+      "original_approvals_changed": false,
+      "amendments": [
+        {
+          "recorded_on": "2026-11-26",
+          "authority": "User requested Support on its own sidebar page and removed from dashboard",
+          "disposition": "Move existing support form to /connected#support via landlord sidebar; remove dashboard placement. No messaging/backend/phase approval changes."
+        }
+      ]
+    },
+    {
+      "id": "CR-006",
+      "recorded_on": "2026-11-26",
+      "authority": "Explicit user request for platform administrator responses",
+      "source_conflicts": [
+        "Replies were outside the original CR-005 delivery"
+      ],
+      "disposition": "Current user instruction extends in-app support to immutable admin replies and principal-only landlord conversation history, retaining authority/session/account/file boundaries. It does not authorize email/provider transport, deployment or a new phase gate.",
+      "record": "docs/changes/CR-006-support-replies.md",
+      "source_documents_changed": false,
+      "original_approvals_changed": false
+    }
+  ]
+}

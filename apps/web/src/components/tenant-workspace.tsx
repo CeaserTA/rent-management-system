@@ -3,16 +3,10 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowRight,
   Building2,
-  Eye,
-  EyeOff,
-  FileCheck2,
-  KeyRound,
   Mail,
   Plus,
-  RefreshCw,
+  RotateCcw,
   Search,
-  ShieldCheck,
-  Upload,
 } from 'lucide-react';
 import {
   tenantsClient,
@@ -20,19 +14,32 @@ import {
   type Tenant,
   type TenantInput,
   type TenantDetail,
-  type IdentityHistory,
   type IdentityFile,
   type Access,
 } from '@/lib/tenants-client';
 import {
   formatChannel,
   formatDate,
+  formatEnumLabel,
   formatLanguage,
   formatTenantStatus,
-  resolveVerifierName,
-} from '@/lib/tenant-display';
+} from '@/lib/display';
 import { foundationClient } from '@/lib/foundation-client';
-import { Alert, Badge, Button, Card, DataTable, Drawer, Field, Form, Input, Select, SideAlert } from './ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  DataTable,
+  DisabledActionHint,
+  Drawer,
+  Empty,
+  Field,
+  Form,
+  Input,
+  RefreshButton,
+  Select,
+} from './ui';
 function initials(name: string) {
   return (
     name
@@ -46,15 +53,11 @@ function initials(name: string) {
 }
 type Mode =
   | 'profile'
-  | 'identity'
-  | 'verify'
-  | 'exception'
   | 'state'
   | 'archive'
-  | 'revoke-exception'
   | 'revoke-portal'
   | null;
-type TenantTab = 'overview' | 'identity' | 'portal';
+type TenantTab = 'overview' | 'portal';
 const STATUS_CHIPS: { value: string; label: string }[] = [
   { value: '', label: 'All' },
   { value: 'prospect', label: 'Prospect' },
@@ -65,10 +68,8 @@ const STATUS_CHIPS: { value: string; label: string }[] = [
 ];
 const TAB_ITEMS: { id: TenantTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'identity', label: 'Identity' },
   { id: 'portal', label: 'Portal access' },
 ];
-const emptyHistory: IdentityHistory = { documents: [], verifications: [], exceptions: [] };
 export function TenantWorkspace({
   accountId,
   accountName,
@@ -82,16 +83,13 @@ export function TenantWorkspace({
 }) {
   const [rows, setRows] = useState<Tenant[]>([]),
     [detail, setDetail] = useState<TenantDetail | null>(null),
-    [cap, setCap] = useState<{ readTenants: boolean; createTenant: boolean } | null>(null),
-    [history, setHistory] = useState<IdentityHistory>(emptyHistory),
+    [cap, setCap] = useState<{ readTenants: boolean; createTenant: boolean; captureIdentifiers: boolean } | null>(null),
     [files, setFiles] = useState<IdentityFile[]>([]),
     [access, setAccess] = useState<Access>({ links: [], invitations: [] });
   const [mode, setMode] = useState<Mode>(null),
     [activeTab, setActiveTab] = useState<TenantTab>('overview'),
     [editing, setEditing] = useState<Tenant | null>(null),
-    [exception, setException] = useState<IdentityHistory['exceptions'][number] | null>(null),
-    [revealed, setRevealed] = useState(''),
-    [chosen, setChosen] = useState<File | null>(null),
+    [revealed, setRevealed] = useState<{nin:string;tin:string} | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
@@ -100,20 +98,15 @@ export function TenantWorkspace({
   const listSeq = useRef(0),
     detailSeq = useRef(0),
     searchTimer = useRef<number | null>(null),
-    fileInputRef = useRef<HTMLInputElement | null>(null),
     tabRefs = useRef<Record<TenantTab, HTMLButtonElement | null>>({
       overview: null,
-      identity: null,
       portal: null,
     });
-  const searchInputId = useId(),
-    copyInputId = useId();
+  const searchInputId = useId();
   async function open(id: string) {
     const seq = ++detailSeq.current;
     setDetail(null);
-    setRevealed('');
-    setChosen(null);
-    setHistory(emptyHistory);
+    setRevealed(null);
     setFiles([]);
     setAccess({ links: [], invitations: [] });
     setError('');
@@ -121,17 +114,13 @@ export function TenantWorkspace({
       const d = await tenantsClient.detail(accountId, id);
       if (seq !== detailSeq.current) return;
       setDetail(d);
-      const [h, f, a] = await Promise.all([
-        d.permissions.identity || d.permissions.verify
-          ? tenantsClient.history(accountId, id)
-          : Promise.resolve(emptyHistory),
+      const [f, a] = await Promise.all([
         d.permissions.identity ? tenantsClient.files(accountId, id) : Promise.resolve([]),
         d.permissions.invite
           ? tenantsClient.access(accountId, id)
           : Promise.resolve({ links: [], invitations: [] }),
       ]);
       if (seq !== detailSeq.current) return;
-      setHistory(h);
       setFiles(f);
       setAccess(a);
     } catch (e) {
@@ -154,7 +143,7 @@ export function TenantWorkspace({
       else {
         detailSeq.current++;
         setDetail(null);
-        setRevealed('');
+        setRevealed(null);
       }
     } catch (e) {
       if (seq === listSeq.current) setError((e as Error).message);
@@ -208,27 +197,9 @@ export function TenantWorkspace({
   async function done(text: string, id = detail?.id) {
     setMode(null);
     setMessage(text);
-    setRevealed('');
+    setRevealed(null);
     await load(applied, id);
     onChanged();
-  }
-  async function upload() {
-    if (!detail || !chosen) return;
-    setBusy(true);
-    setError('');
-    try {
-      const result = await foundationClient.upload(accountId, detail.id, chosen, 'identity');
-      await done(
-        result.scanState === 'clean'
-          ? 'Identity copy scanned. Attach it to the current identity revision.'
-          : 'Identity copy is quarantined and unavailable until scanning succeeds.',
-      );
-    } catch (e) {
-      setError((e as Error).message);
-      setFiles(await tenantsClient.files(accountId, detail.id));
-    } finally {
-      setBusy(false);
-    }
   }
   const hasActiveFilter = Boolean(
     filters.search.trim() || filters.state || filters.includeArchived === 'true',
@@ -240,7 +211,7 @@ export function TenantWorkspace({
   return (
     <section className="tenant-workspace" aria-label="Tenant records">
       {error && <Alert tone="error">{error}</Alert>}
-      {message && <SideAlert onClose={() => setMessage('')}>{message}</SideAlert>}
+      {message && <Alert tone="success">{message}</Alert>}
       <div className="tenant-master-detail">
         <aside className="tenant-list-column" aria-label="Tenant list">
           <div className="card tenant-list-card">
@@ -252,16 +223,11 @@ export function TenantWorkspace({
                 </p>
               </div>
               <div className="tenant-list-actions">
-                <Button
-                  variant="secondary"
-                  className="tenant-icon-btn"
-                  aria-label="Refresh tenants"
-                  title="Refresh tenants"
-                  disabled={busy}
+                <RefreshButton
+                  label="Refresh tenants"
+                  busy={busy}
                   onClick={() => void load()}
-                >
-                  <RefreshCw size={16} aria-hidden="true" />
-                </Button>
+                />
                 {cap?.createTenant && (
                   <Button
                     onClick={() => {
@@ -276,9 +242,10 @@ export function TenantWorkspace({
               </div>
             </div>
             {cap && !cap.readTenants ? (
-              <div className="tenant-empty-state">
-                <p>Tenant access has not been granted to this membership.</p>
-              </div>
+              <Empty
+                title="Tenant access restricted"
+                description="Tenant profile access has not been granted to this membership."
+              />
             ) : (
               <>
                 <form
@@ -300,7 +267,7 @@ export function TenantWorkspace({
                       />
                     </div>
                   </div>
-                  <div className="tenant-status-chips" role="group" aria-label="Filter by status">
+                  <div className="tenant-status-chips" role="group" aria-label="Status">
                     {STATUS_CHIPS.map((chip) => {
                       const selected = filters.state === chip.value;
                       return (
@@ -316,33 +283,75 @@ export function TenantWorkspace({
                       );
                     })}
                   </div>
-                  <label className="tenant-archived-check">
-                    <input
-                      type="checkbox"
-                      checked={filters.includeArchived === 'true'}
-                      onChange={(e) =>
-                        applyFiltersNow({
-                          ...filters,
-                          includeArchived: String(e.target.checked),
-                        })
-                      }
-                    />
-                    Show archived
-                  </label>
+                  <div className="between">
+                    <label className="tenant-archived-check">
+                      <input
+                        type="checkbox"
+                        checked={filters.includeArchived === 'true'}
+                        onChange={(e) =>
+                          applyFiltersNow({
+                            ...filters,
+                            includeArchived: String(e.target.checked),
+                          })
+                        }
+                      />
+                      Show archived
+                    </label>
+                    {hasActiveFilter && (
+                      <button
+                        type="button"
+                        className="text-link app-filter-clear-btn"
+                        disabled={busy}
+                        onClick={() =>
+                          applyFiltersNow({ search: '', state: '', includeArchived: 'false' })
+                        }
+                      >
+                        <RotateCcw size={14} aria-hidden="true" />
+                        Clear filters
+                      </button>
+                    )}
+                  </div>
                 </form>
                 {busy && <p className="tenant-loading-note">Loading tenants…</p>}
                 <div className="tenant-list-scroll" role="list">
                   {rows.length === 0 ? (
-                    <div className="tenant-empty-state">
-                      <strong>
-                        {hasActiveFilter ? 'No tenants match these filters.' : 'No tenants yet.'}
-                      </strong>
-                      <p>
-                        {hasActiveFilter
-                          ? 'Try clearing your search or choosing another status.'
-                          : 'Add a tenant to start recording contact details and identity verification.'}
-                      </p>
-                    </div>
+                    <Empty
+                      title={
+                        filters.search.trim()
+                          ? `No results for '${filters.search.trim()}'`
+                          : hasActiveFilter
+                            ? 'No matching tenants'
+                            : 'No tenants added yet'
+                      }
+                      description={
+                        hasActiveFilter
+                          ? 'Clear your search or status filter to view all authorized tenants.'
+                          : 'Add a tenant to record contact details, TIN and NIN.'
+                      }
+                      action={
+                        hasActiveFilter ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() =>
+                              applyFiltersNow({ search: '', state: '', includeArchived: 'false' })
+                            }
+                          >
+                            {filters.search.trim() ? 'Clear search' : 'Clear filters'}
+                          </Button>
+                        ) : cap?.createTenant ? (
+                          <Button
+                            type="button"
+                            onClick={() => {
+                              setEditing(null);
+                              setMode('profile');
+                            }}
+                          >
+                            Add tenant
+                          </Button>
+                        ) : undefined
+                      }
+                    />
                   ) : (
                     rows.map((t) => {
                       const isSelected = detail?.id === t.id;
@@ -386,8 +395,8 @@ export function TenantWorkspace({
                 <strong>{busy ? 'Loading tenant details…' : 'Select a tenant'}</strong>
                 <p>
                   {busy
-                    ? 'Fetching profile, verification history, and portal access.'
-                    : 'Choose a tenant from the list on the left to view their profile, identity status, and portal access.'}
+                    ? 'Fetching profile, documents, and portal access.'
+                    : 'Choose a tenant from the list on the left to view their profile, documents, and portal access.'}
                 </p>
               </div>
             </div>
@@ -423,11 +432,7 @@ export function TenantWorkspace({
                     <Button variant="secondary" onClick={() => setMode('state')}>
                       Change tenant status
                     </Button>
-                    <Button
-                      variant="ghost"
-                      className="tenant-archive-btn"
-                      onClick={() => setMode('archive')}
-                    >
+                    <Button variant="danger" onClick={() => setMode('archive')}>
                       Archive tenant
                     </Button>
                   </div>
@@ -466,11 +471,6 @@ export function TenantWorkspace({
                   aria-labelledby="tenant-tab-overview"
                   className="tenant-tab-panel"
                 >
-                  <Alert tone={detail.activationReady ? 'success' : 'info'}>
-                    {detail.activationReady
-                      ? 'ID verified. This tenant can be put on a lease.'
-                      : "ID not verified yet. Verify this tenant's identity or record an exception before putting them on a lease."}
-                  </Alert>
 
                   <Card title="Contact details" subtitle="Primary contact information and preferences.">
                     <dl className="tenant-kv-list">
@@ -498,6 +498,68 @@ export function TenantWorkspace({
                       </div>
                     </dl>
                   </Card>
+
+                  {detail.permissions.identity && (
+                    <Card title="TIN and NIN" subtitle="Private tenant details.">
+                      <div className="tenant-section-body">
+                      {revealed ? <>
+                        <dl className="tenant-kv-list">
+                          <div className="tenant-kv-row"><dt>NIN</dt><dd>{revealed.nin || 'Not provided'}</dd></div>
+                          <div className="tenant-kv-row"><dt>TIN</dt><dd>{revealed.tin || 'Not provided'}</dd></div>
+                        </dl>
+                        <Button variant="ghost" onClick={() => setRevealed(null)}>Hide TIN and NIN</Button>
+                      </> : <Button variant="secondary" onClick={async () => {
+                        const seq = detailSeq.current;
+                        try { const values = await tenantsClient.identifiers(accountId, detail.id); if(seq === detailSeq.current) setRevealed(values); }
+                        catch(e) { if(seq === detailSeq.current) setError((e as Error).message); }
+                      }}>Show TIN and NIN</Button>}
+                      </div>
+                    </Card>
+                  )}
+                  {detail.permissions.identity && files.length > 0 && (
+                    <Card
+                      title="National ID documents"
+                      subtitle="Saved copies. Use Edit tenant to upload a national ID copy."
+                    >
+                        <DataTable
+                          search={false}
+                          rows={files}
+                          columns={[
+                            { label: 'Copy', render: (f) => f.filename },
+                            {
+                              label: 'Scan state',
+                              render: (f) => <Badge>{formatEnumLabel(f.scanState)}</Badge>,
+                            },
+                            {
+                              label: 'Action',
+                              render: (f) => (
+                                <div className="inline-actions">
+                                  {f.scanState !== 'clean' && !detail.archivedAt && (
+                                    <Button variant="secondary" onClick={async () => {
+                                      try { await foundationClient.retryScan(accountId, f); await done('National ID scan retried.'); }
+                                      catch(e) { setError((e as Error).message); }
+                                    }}>Retry scan</Button>
+                                  )}
+                                  {f.scanState === 'clean' && (
+                                    <Button
+                                      variant="ghost"
+                                      onClick={() =>
+                                        void foundationClient
+                                          .download(accountId, f)
+                                          .catch((e) => setError(e.message))
+                                      }
+                                    >
+                                      Download national ID copy
+                                    </Button>
+                                  )}
+
+                                </div>
+                              ),
+                            },
+                          ]}
+                        />
+                    </Card>
+                  )}
 
                   <Card title="Next step" subtitle="Continue managing this tenancy from the workspace.">
                     <div className="tenant-next-step">
@@ -538,326 +600,6 @@ export function TenantWorkspace({
                 </div>
               )}
 
-              {activeTab === 'identity' && (
-                <div
-                  role="tabpanel"
-                  id="tenant-panel-identity"
-                  aria-labelledby="tenant-tab-identity"
-                  className="tenant-tab-panel"
-                >
-                  <Card
-                    title="Identity verification"
-                    subtitle="Identity details are stored separately from contact records."
-                    action={
-                      !detail.archivedAt ? (
-                        <div className="inline-actions">
-                          {detail.permissions.identity && (
-                            <Button onClick={() => setMode('identity')}>Record identity</Button>
-                          )}
-                          {detail.permissions.verify && detail.currentIdentityId && (
-                            <Button variant="secondary" onClick={() => setMode('verify')}>
-                              Record verification
-                            </Button>
-                          )}
-                          {detail.permissions.exception && (
-                            <Button variant="secondary" onClick={() => setMode('exception')}>
-                              Authorize identity exception
-                            </Button>
-                          )}
-                        </div>
-                      ) : undefined
-                    }
-                  >
-                    <div className="tenant-section-body">
-                      <div className="tenant-identity-summary">
-                        <div className="tenant-info-tile">
-                          <span className="tenant-info-label">
-                            <ShieldCheck size={14} aria-hidden="true" />
-                            Verification status
-                          </span>
-                          <div className="tenant-inline-meta">
-                            <Badge>{detail.verification.result}</Badge>
-                            {detail.verification.verifiedAt && (
-                              <small>{formatDate(detail.verification.verifiedAt, true)}</small>
-                            )}
-                            {detail.verification.verifiedByName && (
-                              <small>· {detail.verification.verifiedByName}</small>
-                            )}
-                          </div>
-                        </div>
-                        <div className="tenant-info-tile">
-                          <span className="tenant-info-label">
-                            <FileCheck2 size={14} aria-hidden="true" />
-                            Recorded document
-                          </span>
-                          {detail.identity ? (
-                            <strong>
-                              {detail.identity.documentType === 'passport'
-                                ? 'Passport'
-                                : 'National ID'}{' '}
-                              · {detail.identity.issuingCountry}
-                            </strong>
-                          ) : (
-                            <span className="tenant-muted-text">No ID document recorded yet.</span>
-                          )}
-                        </div>
-                      </div>
-
-                      {detail.permissions.identity && detail.currentIdentityId && (
-                        <div className="tenant-reveal-bar">
-                          <div className="tenant-reveal-meta">
-                            <KeyRound size={16} aria-hidden="true" />
-                            <span>Document number</span>
-                          </div>
-                          <div className="inline-actions">
-                            {revealed ? (
-                              <>
-                                <output
-                                  aria-label="Revealed identifier"
-                                  className="tenant-revealed-output"
-                                >
-                                  {revealed}
-                                </output>
-                                <Button variant="ghost" onClick={() => setRevealed('')}>
-                                  <EyeOff size={15} aria-hidden="true" />
-                                  Hide identifier
-                                </Button>
-                              </>
-                            ) : (
-                              <>
-                                <span className="tenant-masked-id" aria-hidden="true">
-                                  ••••••••
-                                </span>
-                                <Button
-                                  variant="secondary"
-                                  onClick={async () => {
-                                    const seq = detailSeq.current;
-                                    try {
-                                      const r = await tenantsClient.reveal(
-                                        accountId,
-                                        detail.id,
-                                        detail.currentIdentityId!,
-                                      );
-                                      if (seq === detailSeq.current) setRevealed(r.identifier);
-                                    } catch (e) {
-                                      if (seq === detailSeq.current) setError((e as Error).message);
-                                    }
-                                  }}
-                                >
-                                  <Eye size={15} aria-hidden="true" />
-                                  Reveal identifier
-                                </Button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </Card>
-
-                  {(detail.permissions.identity || detail.permissions.verify) && (
-                    <>
-                      <Card
-                        title="Verification history"
-                        subtitle="Recorded identity checks for this tenant."
-                      >
-                        {history.verifications.length === 0 ? (
-                          <div className="tenant-empty-state">
-                            <strong>No verification history yet.</strong>
-                            <p>
-                              {detail.permissions.verify &&
-                              detail.currentIdentityId &&
-                              !detail.archivedAt
-                                ? 'Use Record verification above once you have checked this tenant’s ID.'
-                                : 'Verification results will appear here once an identity document is reviewed.'}
-                            </p>
-                          </div>
-                        ) : (
-                          <DataTable
-                            search={false}
-                            rows={history.verifications}
-                            columns={[
-                              { label: 'Result', render: (v) => <Badge>{v.result}</Badge> },
-                              {
-                                label: 'Verified at',
-                                render: (v) => formatDate(v.verifiedAt, true),
-                              },
-                              {
-                                label: 'Verifier',
-                                render: (v) =>
-                                  resolveVerifierName(v.verifiedBy, detail.verification),
-                              },
-                              { label: 'Notes', render: (v) => v.notes ?? 'Restricted' },
-                            ]}
-                          />
-                        )}
-                      </Card>
-
-                      <Card
-                        title="Identity exceptions"
-                        subtitle="Landlord-approved exceptions allowing activation without completed verification."
-                      >
-                        {history.exceptions.length === 0 ? (
-                          <div className="tenant-empty-state">
-                            <strong>No exceptions recorded.</strong>
-                            <p>
-                              {!detail.activationReady &&
-                              detail.permissions.exception &&
-                              !detail.archivedAt
-                                ? 'If this tenant cannot be verified yet, use Authorize identity exception above.'
-                                : 'Exceptions appear here only when a landlord authorizes one.'}
-                            </p>
-                          </div>
-                        ) : (
-                          <DataTable
-                            search={false}
-                            rows={history.exceptions}
-                            columns={[
-                              {
-                                label: 'Exception',
-                                render: (e) => (
-                                  <span className="tenant-exception-cell">
-                                    <Badge>{e.state}</Badge>
-                                    <small>{e.reason ?? 'Reason restricted'}</small>
-                                  </span>
-                                ),
-                              },
-                              {
-                                label: 'Authorized at',
-                                render: (e) => formatDate(e.authorizedAt, true),
-                              },
-                              {
-                                label: 'Expires',
-                                render: (e) =>
-                                  e.expiresAt ? formatDate(e.expiresAt, true) : 'No expiry',
-                              },
-                              {
-                                label: 'Action',
-                                render: (e) =>
-                                  detail.permissions.exception && e.state === 'active' ? (
-                                    <Button
-                                      variant="danger"
-                                      onClick={() => {
-                                        setException(e);
-                                        setMode('revoke-exception');
-                                      }}
-                                    >
-                                      Revoke identity exception
-                                    </Button>
-                                  ) : null,
-                              },
-                            ]}
-                          />
-                        )}
-                      </Card>
-                    </>
-                  )}
-
-                  {detail.permissions.identity && (
-                    <Card
-                      title="Identity copies (optional)"
-                      subtitle="Upload a scanned copy of the tenant's ID. Clean files can be attached or downloaded."
-                    >
-                      {!detail.archivedAt && (
-                        <div className="tenant-dropzone">
-                          <label htmlFor={copyInputId} className="tenant-dropzone-label">
-                            Identity document copy
-                          </label>
-                          <p className="tenant-dropzone-hint">
-                            PDF, JPG, or PNG file.{' '}
-                            {chosen ? `Selected: ${chosen.name}` : 'No file selected yet.'}
-                          </p>
-                          <input
-                            ref={fileInputRef}
-                            id={copyInputId}
-                            type="file"
-                            className="tenant-file-input"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            disabled={busy}
-                            onChange={(e) => setChosen(e.target.files?.[0] ?? null)}
-                          />
-                          <div className="inline-actions">
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              disabled={busy}
-                              onClick={() => fileInputRef.current?.click()}
-                            >
-                              Choose file
-                            </Button>
-                            <Button
-                              disabled={busy || !chosen || !detail.currentIdentityId}
-                              onClick={() => void upload()}
-                            >
-                              <Upload size={15} aria-hidden="true" />
-                              Upload identity copy
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                      {files.length === 0 ? (
-                        <div className="tenant-empty-state">
-                          <strong>No scanned copy attached yet.</strong>
-                          <p>
-                            Choose a PDF, JPG, or PNG above to store an optional copy against this
-                            tenant’s current identity record.
-                          </p>
-                        </div>
-                      ) : (
-                        <DataTable
-                          search={false}
-                          rows={files}
-                          columns={[
-                            { label: 'Copy', render: (f) => f.filename },
-                            { label: 'Scan state', render: (f) => <Badge>{f.scanState}</Badge> },
-                            {
-                              label: 'Association',
-                              render: (f) =>
-                                f.documentId ? 'Attached to identity revision' : 'Not attached',
-                            },
-                            {
-                              label: 'Action',
-                              render: (f) => (
-                                <div className="inline-actions">
-                                  {f.scanState === 'clean' && (
-                                    <Button
-                                      variant="ghost"
-                                      onClick={() =>
-                                        void foundationClient
-                                          .download(accountId, f)
-                                          .catch((e) => setError(e.message))
-                                      }
-                                    >
-                                      Download identity copy
-                                    </Button>
-                                  )}
-                                  {f.scanState === 'clean' &&
-                                    !f.documentId &&
-                                    !detail.archivedAt &&
-                                    detail.currentIdentityId && (
-                                      <Button
-                                        variant="secondary"
-                                        onClick={() =>
-                                          void tenantsClient
-                                            .attach(accountId, detail, f.id)
-                                            .then(() => done('Identity copy attached.'))
-                                            .catch((e) => setError(e.message))
-                                        }
-                                      >
-                                        Attach identity copy
-                                      </Button>
-                                    )}
-                                </div>
-                              ),
-                            },
-                          ]}
-                        />
-                      )}
-                    </Card>
-                  )}
-                </div>
-              )}
-
               {activeTab === 'portal' && (
                 <div
                   role="tabpanel"
@@ -884,19 +626,25 @@ export function TenantWorkspace({
                           !detail.archivedAt && hasPortalLinks ? (
                             <div className="inline-actions">
                               {canInviteNew && (
-                                <Button
+                                <DisabledActionHint
                                   disabled={!detail.email}
-                                  onClick={() =>
-                                    void tenantsClient
-                                      .invite(accountId, detail)
-                                      .then(() => done('Tenant portal invitation created.'))
-                                      .catch((e) => setError(e.message))
-                                  }
+                                  reason="Add an email address to the tenant’s profile before sending an invitation."
                                 >
-                                  {access.links.some((l) => l.state === 'invited')
-                                    ? 'Reissue tenant invitation'
-                                    : 'Invite to tenant portal'}
-                                </Button>
+                                  <Button
+                                    disabled={!detail.email}
+                                    disabledReason="Add an email address to the tenant’s profile before sending an invitation."
+                                    onClick={() =>
+                                      void tenantsClient
+                                        .invite(accountId, detail)
+                                        .then(() => done('Tenant portal invitation created.'))
+                                        .catch((e) => setError(e.message))
+                                    }
+                                  >
+                                    {access.links.some((l) => l.state === 'invited')
+                                      ? 'Reissue tenant invitation'
+                                      : 'Invite to tenant portal'}
+                                  </Button>
+                                </DisabledActionHint>
                               )}
                               {access.links.some((l) => ['active', 'invited'].includes(l.state)) && (
                                 <Button variant="danger" onClick={() => setMode('revoke-portal')}>
@@ -920,24 +668,30 @@ export function TenantWorkspace({
                         </div>
                         {access.links.length === 0 ? (
                           <div className="tenant-empty-state">
-                            <strong>This tenant doesn&apos;t have portal access yet.</strong>
+                            <strong>No portal access yet.</strong>
                             <p>
-                              Send an invitation so they can view their lease, invoices, and
-                              receipts.
+                              Invite the tenant to give them access to view their lease, shared
+                              documents and invoices.
                             </p>
                             {canInviteNew && (
                               <div className="tenant-empty-action">
-                                <Button
+                                <DisabledActionHint
                                   disabled={!detail.email}
-                                  onClick={() =>
-                                    void tenantsClient
-                                      .invite(accountId, detail)
-                                      .then(() => done('Tenant portal invitation created.'))
-                                      .catch((e) => setError(e.message))
-                                  }
+                                  reason="Add an email address to the tenant’s profile before sending an invitation."
                                 >
-                                  Invite to tenant portal
-                                </Button>
+                                  <Button
+                                    disabled={!detail.email}
+                                    disabledReason="Add an email address to the tenant’s profile before sending an invitation."
+                                    onClick={() =>
+                                      void tenantsClient
+                                        .invite(accountId, detail)
+                                        .then(() => done('Tenant portal invitation created.'))
+                                        .catch((e) => setError(e.message))
+                                    }
+                                  >
+                                    Invite to tenant portal
+                                  </Button>
+                                </DisabledActionHint>
                               </div>
                             )}
                           </div>
@@ -946,8 +700,11 @@ export function TenantWorkspace({
                             search={false}
                             rows={access.links}
                             columns={[
-                              { label: 'Identity email', render: (l) => l.email },
-                              { label: 'Access', render: (l) => <Badge>{l.state}</Badge> },
+                              { label: 'Login email', render: (l) => l.email },
+                              {
+                                label: 'Access',
+                                render: (l) => <Badge>{formatEnumLabel(l.state)}</Badge>,
+                              },
                             ]}
                           />
                         )}
@@ -959,7 +716,7 @@ export function TenantWorkspace({
                       >
                         {access.invitations.length === 0 ? (
                           <div className="tenant-empty-state">
-                            <strong>No invitations sent.</strong>
+                            <strong>No portal invitations sent yet.</strong>
                             <p>
                               Invitations appear here once you invite this tenant to the portal.
                             </p>
@@ -973,10 +730,12 @@ export function TenantWorkspace({
                                 label: 'Invitation state',
                                 render: (i) => (
                                   <Badge>
-                                    {i.state === 'pending' &&
-                                    new Date(i.expiresAt).getTime() <= Date.now()
-                                      ? 'expired'
-                                      : i.state}
+                                    {formatEnumLabel(
+                                      i.state === 'pending' &&
+                                        new Date(i.expiresAt).getTime() <= Date.now()
+                                        ? 'expired'
+                                        : i.state,
+                                    )}
                                   </Badge>
                                 ),
                               },
@@ -999,110 +758,26 @@ export function TenantWorkspace({
       {mode === 'profile' && (
         <TenantProfileForm
           tenant={editing}
+          canEditIdentifiers={editing ? Boolean(detail?.permissions.identity) : Boolean(cap?.captureIdentifiers)}
           onCancel={() => setMode(null)}
-          onSave={async (input) => {
+          onSave={async (input, nationalIdCopy) => {
             const result = editing
               ? await tenantsClient.edit(accountId, editing, input)
               : await tenantsClient.create(accountId, input);
-            await done('Tenant profile saved.', result.id);
-          }}
-        />
-      )}
-      {detail && mode === 'identity' && (
-        <Drawer
-          title="Record tenant identity"
-          description="Create a protected identity revision. Prior verification history is preserved."
-          onClose={() => setMode(null)}
-        >
-          <Form
-            submit="Save protected identity"
-            onCancel={() => setMode(null)}
-            onSubmit={async (f) => {
-              await tenantsClient.identity(accountId, detail, {
-                documentType: String(f.get('type')),
-                issuingCountry: String(f.get('country')).toUpperCase(),
-                identifier: String(f.get('identifier')),
-                reason: String(f.get('reason')),
-              });
-              await done(
-                'Protected identity revision saved. Verify this current revision separately.',
-              );
-            }}
-          >
-            <Field label="Identity document type">
-              <Select name="type">
-                <option value="national_id">National ID</option>
-                <option value="passport">Passport</option>
-              </Select>
-            </Field>
-            <Field label="Issuing country code">
-              <Input name="country" required pattern="[A-Za-z]{2}" maxLength={2} />
-            </Field>
-            <Field label="Identity identifier">
-              <Input
-                name="identifier"
-                type="password"
-                autoComplete="off"
-                required
-                minLength={3}
-                maxLength={100}
-              />
-            </Field>
-            <Field label="Identity change reason">
-              <Input name="reason" required minLength={3} maxLength={500} />
-            </Field>
-          </Form>
-        </Drawer>
-      )}
-      {detail && mode === 'verify' && (
-        <Drawer
-          title="Record manual verification"
-          description="Record the outcome of the review you performed on the current identity revision."
-          onClose={() => setMode(null)}
-        >
-          <Form
-            submit="Save verification result"
-            onCancel={() => setMode(null)}
-            onSubmit={async (f) => {
-              await tenantsClient.verify(
-                accountId,
-                detail,
-                String(f.get('result')),
-                String(f.get('notes')),
-              );
-              await done('Identity verification recorded.');
-            }}
-          >
-            <Field label="Verification result">
-              <Select name="result">
-                <option value="verified">Verified</option>
-                <option value="rejected">Rejected</option>
-                <option value="pending">Pending</option>
-              </Select>
-            </Field>
-            <Field label="Protected verification notes">
-              <Input name="notes" maxLength={1000} />
-            </Field>
-            <label className="confirm">
-              <input type="checkbox" required />I confirm this is the review outcome for the current
-              identity.
-            </label>
-          </Form>
-        </Drawer>
-      )}
-      {detail && mode === 'exception' && (
-        <ExceptionForm
-          onCancel={() => setMode(null)}
-          onSave={async (reason, expiry) => {
-            await tenantsClient.exception(accountId, detail, reason, expiry);
-            await done('Landlord identity exception recorded.');
+            let notice = 'Tenant profile saved.';
+            if(nationalIdCopy) {
+              try { const uploaded = await foundationClient.upload(accountId, result.id, nationalIdCopy, 'identity');
+                notice += uploaded.scanState === 'clean' ? ' National ID copy uploaded.' : ' National ID copy is awaiting a successful scan.';
+              } catch { notice += ' The national ID copy did not finish processing. Check its scan status or use Edit tenant to retry the upload.'; }
+            }
+            await done(notice, result.id);
           }}
         />
       )}
       {detail && mode === 'state' && (
         <Drawer
           title="Change tenant status"
-          description="Activation requires verified identity or a current authorized exception."
+          description="Choose the tenant status and record a reason for the change."
           onClose={() => setMode(null)}
         >
           <Form
@@ -1125,7 +800,7 @@ export function TenantWorkspace({
               >
                 {['prospect', 'active', 'notice_given', 'past', 'blacklisted'].map((v) => (
                   <option key={v} value={v}>
-                    {v.replace('_', ' ')}
+                    {formatEnumLabel(v)}
                   </option>
                 ))}
               </Select>
@@ -1135,14 +810,12 @@ export function TenantWorkspace({
           </Form>
         </Drawer>
       )}
-      {detail && ['archive', 'revoke-exception', 'revoke-portal'].includes(mode ?? '') && (
+      {detail && ['archive', 'revoke-portal'].includes(mode ?? '') && (
         <Drawer
           title={
             mode === 'archive'
               ? 'Archive tenant'
-              : mode === 'revoke-exception'
-                ? 'Revoke identity exception'
-                : 'Revoke tenant portal access'
+              : 'Revoke tenant portal access'
           }
           description="Confirm this change with a reason. Existing history is preserved."
           onClose={() => setMode(null)}
@@ -1153,14 +826,6 @@ export function TenantWorkspace({
             onSubmit={async (f) => {
               const reason = String(f.get('reason'));
               if (mode === 'archive') await tenantsClient.archive(accountId, detail, reason);
-              else if (mode === 'revoke-exception' && exception)
-                await tenantsClient.revokeException(
-                  accountId,
-                  detail,
-                  exception.id,
-                  exception.version,
-                  reason,
-                );
               else await tenantsClient.revokeAccess(accountId, detail, reason);
               await done('Tenant access or lifecycle change recorded.');
             }}
@@ -1206,26 +871,46 @@ function TenantProfileForm({
   tenant,
   onCancel,
   onSave,
+  canEditIdentifiers,
 }: {
   tenant: Tenant | null;
+  canEditIdentifiers: boolean;
   onCancel: () => void;
-  onSave: (input: TenantInput) => Promise<void>;
+  onSave: (input: TenantInput, nationalIdCopy: File | null) => Promise<void>;
 }) {
   return (
     <Drawer
       title={tenant ? 'Edit tenant profile' : 'Add tenant'}
-      description="Record a name and at least one usable contact. Identity is recorded separately."
+      description="Record contact details, TIN and NIN. A national ID copy is optional."
       onClose={onCancel}
     >
       <Form
         submit="Save tenant profile"
         onCancel={onCancel}
-        onSubmit={async (f) => onSave({ fullName: String(f.get('name')), ...readContacts(f) })}
+        onSubmit={async (f) => {
+          const identifiers = canEditIdentifiers ? {
+            ...(!tenant || String(f.get('nin') ?? '').trim() ? {nin: String(f.get('nin') ?? '').trim()} : {}),
+            ...(!tenant || String(f.get('tin') ?? '').trim() ? {tin: String(f.get('tin') ?? '').trim()} : {}),
+          } : {};
+          const file = f.get('nationalIdCopy');
+          await onSave({ fullName: String(f.get('name')), ...readContacts(f), ...identifiers }, file instanceof File && file.size ? file : null);
+        }}
       >
         <Field label="Tenant full name">
           <Input name="name" required maxLength={200} defaultValue={tenant?.fullName} />
         </Field>
         <ContactFields value={tenant ?? {}} />
+        {canEditIdentifiers && <>
+          <Field label="NIN (optional)" hint={tenant ? 'Leave blank to keep the saved NIN.' : 'National Identification Number.'}>
+            <Input name="nin" maxLength={100} autoComplete="off" />
+          </Field>
+          <Field label="TIN (optional)" hint={tenant ? 'Leave blank to keep the saved TIN.' : 'Taxpayer Identification Number.'}>
+            <Input name="tin" maxLength={100} autoComplete="off" />
+          </Field>
+          <Field label="National ID copy (optional)" hint="PDF, JPG or PNG, up to 10 MB. You can also upload a copy after saving.">
+            <Input name="nationalIdCopy" type="file" accept="application/pdf,image/jpeg,image/png" />
+          </Field>
+        </>}
       </Form>
     </Drawer>
   );
@@ -1242,48 +927,5 @@ function Confirm() {
     <label className="confirm">
       <input type="checkbox" required />I confirm this change.
     </label>
-  );
-}
-function ExceptionForm({
-  onCancel,
-  onSave,
-}: {
-  onCancel: () => void;
-  onSave: (reason: string, expiry: string | null) => Promise<void>;
-}) {
-  const [noExpiry, setNoExpiry] = useState(false);
-  return (
-    <Drawer
-      title="Authorize identity exception"
-      description="Landlord authorization only. Record a reason and an explicit expiry choice."
-      onClose={onCancel}
-    >
-      <Form
-        submit="Confirm identity exception"
-        onCancel={onCancel}
-        onSubmit={async (f) =>
-          onSave(
-            String(f.get('reason')),
-            noExpiry ? null : new Date(String(f.get('expiry'))).toISOString(),
-          )
-        }
-      >
-        <ReasonField />
-        <label className="confirm">
-          <input
-            type="checkbox"
-            checked={noExpiry}
-            onChange={(e) => setNoExpiry(e.target.checked)}
-          />
-          No expiry for this exception
-        </label>
-        {!noExpiry && (
-          <Field label="Exception expiry (your device time)">
-            <Input name="expiry" type="datetime-local" required />
-          </Field>
-        )}
-        <Confirm />
-      </Form>
-    </Drawer>
   );
 }

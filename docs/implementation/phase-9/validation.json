@@ -1,0 +1,67 @@
+{
+  "phase": 9,
+  "phase_name": "Accounting, tax, performance reports, and data exports",
+  "validated_on": "2026-11-23",
+  "review_gate": "G9_LOCAL_SOFTWARE_REVIEW_OPERATIONS_DEFERRED",
+  "environment": {
+    "node_version": "v24.14.0",
+    "os": "Windows",
+    "database": "PostgreSQL 18 on 127.0.0.1:55437/rental_dev",
+    "docker_installed": false
+  },
+  "phases_summary": {
+    "total_phases": 11,
+    "phases_delivered_locally": 10,
+    "phases_remaining": 1,
+    "completed_phase_numbers": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    "remaining_phase_numbers": [10]
+  },
+  "migrations_applied": 15,
+  "work_packages": {
+    "LP-36": { "title": "Property expense evidence and landlord authorization", "status": "passed_locally" },
+    "LP-37": { "title": "Rental source summaries and historical ownership shares", "status": "passed_locally" },
+    "LP-38": { "title": "Monthly landlord and sole/joint share reports", "status": "passed_locally" },
+    "LP-39": { "title": "Complete dashboards, scoped exports and history", "status": "passed_locally" }
+  },
+  "test_suites": {
+    "reports_calculator_unit": { "file": "apps/api/tests/reports-calculator.cjs", "passed": 7, "failed": 0 },
+    "reports_api": { "file": "apps/api/tests/reports.cjs", "passed": 8, "failed": 0 },
+    "prior_phases_backend_suites": { "passed": 186, "failed": 0 }
+  },
+  "total_backend_tests_passed": 201,
+  "scenarios_verified": [
+    {
+      "name": "R-04 Expense Authorization & Self-Approval Prevention (LP-36)",
+      "scenario": "Landlord confirmation authorizes directly; staff expense saves as pending_approval; staff self-approval denied (403); stale version rejected (409); landlord approval transitions to authorized.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Approved Numeric Ownership-Share Reconciliation (AT-20/21/26/31/36, R-06, R-08)",
+      "scenario": "10,000,000 allocated rent minus 500,000 authorized expense = 9,500,000 collectedLessAuthorizedExpenses; sole 100% = 9,500,000; joint 60/40 = 5,700,000 + 3,800,000; 600,000 deposit and 500,000 unapplied credit excluded.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Accounting & Tax Summary (LP-37, LP-38)",
+      "scenario": "Excludes security deposits and unapplied credit from gross recognized rental income; separates deductible vs non-deductible authorized expenses; computes netRentalIncomeBeforeTax.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Immutable Issued Reports & Linked Revisions (R-06, LP-38)",
+      "scenario": "DB trigger blocks UPDATE on issued_reports; linked revision increments revisionNumber with revisionOfId and supersedesReason while preserving v1 intact.",
+      "result": "PASSED"
+    },
+    {
+      "name": "Authorized CSV & Binary PDF 1.4 Exports + Co-Owner Property Scope (R-03, R-10, REP-010, REP-011)",
+      "scenario": "CSV and PDF exports return valid content, log to report_exports and audit_events; co-owner granted only jointProperty can export jointProperty (200) and is denied soleProperty (403).",
+      "result": "PASSED"
+    }
+  ],
+  "compilation_checks": {
+    "api_typecheck": "PASSED",
+    "api_build": "PASSED"
+  },
+  "backup_and_recovery_verification": {
+    "script": "apps/api/scripts/backup-verify.cjs",
+    "status": "PASSED"
+  }
+}

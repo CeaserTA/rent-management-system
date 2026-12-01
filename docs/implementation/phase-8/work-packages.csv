@@ -1,0 +1,3 @@
+work_package_id,title,phase,status,verification_file
+LP-34,SMS account credentials/sender and adapter,8,passed_locally,apps/api/tests/notifications.cjs
+LP-35,"Reminder schedules, delivery attempts, retries, dynamic balance recheck, payment receipt notices",8,passed_locally,apps/api/tests/notifications.cjs

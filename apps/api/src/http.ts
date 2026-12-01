@@ -44,6 +44,7 @@ import {
 } from './contracts.js';
 import { FilesService } from './files.js';
 import { AccountsService } from './accounts.js';
+import { supportMessageInput, supportTicketInput, supportTicketStatusInput, supportTicketDeleteInput } from './support-contracts.js';
 import { TenantsService } from './tenants.js';
 import { LeasesService } from './leases.js';
 import { BillingService } from './billing.js';
@@ -519,6 +520,44 @@ class HealthController {
 @Controller()
 class AccountsController {
   constructor(@Inject('FOUNDATION') readonly svc: Services) {}
+  @Post('accounts/:accountId/support-messages') support(
+    @Req() req: HttpRequest, @Body() body: unknown, @Headers('idempotency-key') key: string,
+  ) {
+    const input = parse(supportTicketInput, body);
+    return this.svc.accounts.sendSupport(req.context, input.message, key ?? '', req.requestId, input.subject);
+  }
+  @Get('platform/support-messages') supportInbox(@Req() req: HttpRequest, @Query() query: unknown) {
+    return this.svc.accounts.supportInbox(req.context, parse(accountPageInput, query).after, req.requestId);
+  }
+  @Get('accounts/:accountId/support-messages') landlordSupport(@Req() req: HttpRequest, @Query() query: unknown) {
+    return this.svc.accounts.landlordSupportMessages(req.context, parse(accountPageInput, query).after);
+  }
+  @Get('accounts/:accountId/support-messages/:messageId/replies') landlordReplies(
+    @Req() req: HttpRequest, @Param('messageId') id: string, @Query() query: unknown,
+  ) {
+    return this.svc.accounts.supportReplies(req.context, uuid(id), parse(accountPageInput, query).after, false, req.requestId);
+  }
+  @Get('platform/support-messages/:messageId/replies') platformReplies(
+    @Req() req: HttpRequest, @Param('messageId') id: string, @Query() query: unknown,
+  ) {
+    return this.svc.accounts.supportReplies(req.context, uuid(id), parse(accountPageInput, query).after, true, req.requestId);
+  }
+  @Post('platform/support-messages/:messageId/replies') replySupport(
+    @Req() req: HttpRequest, @Param('messageId') id: string, @Body() body: unknown, @Headers('idempotency-key') key: string,
+  ) {
+    return this.svc.accounts.replySupport(req.context, uuid(id), parse(supportMessageInput, body).message, key ?? '', req.requestId);
+  }
+  @Post('platform/support-messages/:messageId/status') supportStatus(
+    @Req() req: HttpRequest, @Param('messageId') id: string, @Body() body: unknown, @Headers('idempotency-key') key: string,
+  ) {
+    const input = parse(supportTicketStatusInput, body);
+    return this.svc.accounts.changeSupportTicket(req.context, uuid(id), input.version, input.status, false, key ?? '', req.requestId);
+  }
+  @Post('platform/support-messages/:messageId/delete') deleteSupportTicket(
+    @Req() req: HttpRequest, @Param('messageId') id: string, @Body() body: unknown, @Headers('idempotency-key') key: string,
+  ) {
+    return this.svc.accounts.changeSupportTicket(req.context, uuid(id), parse(supportTicketDeleteInput, body).version, undefined, true, key ?? '', req.requestId);
+  }
   @Get('platform/accounts') list(@Req() req: HttpRequest, @Query() query: unknown) {
     return this.svc.accounts.platformList(req.context, parse(accountPageInput, query).after);
   }

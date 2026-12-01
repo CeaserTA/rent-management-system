@@ -29,9 +29,12 @@ export const contactInput = z
     (v) => (v.preferredChannel === 'sms' ? Boolean(v.phone) : Boolean(v.email)),
     'Preferred channel needs its contact.',
   );
+const identifier = z.string().trim().max(100).regex(/^[A-Za-z0-9 ./-]*$/);
 export const tenantInput = z
   .object({
     fullName: z.string().trim().min(1).max(200),
+    nin: identifier.optional(),
+    tin: identifier.optional(),
     phone,
     email,
     preferredChannel: z.enum(['sms', 'email']),

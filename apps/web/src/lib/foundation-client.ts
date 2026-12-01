@@ -260,6 +260,13 @@ class FoundationClient {
       },
     );
   }
+  async retryScan(account: string, file: Pick<ConnectedFile, 'id' | 'version'>) {
+    return this.request<ConnectedFile>('/accounts/' + account + '/files/' + file.id + '/complete', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': crypto.randomUUID(), 'If-Match': String(file.version) },
+      body: '{}',
+    });
+  }
   async download(account: string, file: Pick<ConnectedFile, 'id' | 'filename'>) {
     const ticket = await this.request<{ url: string }>(
       '/accounts/' + account + '/files/' + file.id + '/download',

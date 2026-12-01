@@ -1,0 +1,224 @@
+{
+  "unit_tests": [
+    {
+      "title": "ACC-001/002 LP-11: switching account returns only its records",
+      "status": "passed"
+    },
+    {
+      "title": "TEN-010/012 LP-20: tenant views only linked leases, funds and notices",
+      "status": "passed"
+    },
+    {
+      "title": "OWN-008 ACC-008 LP-15: co-owner needs explicit property grant",
+      "status": "passed"
+    },
+    {
+      "title": "ACC-004 LP-14: revoked staff cannot mutate records",
+      "status": "passed"
+    },
+    {
+      "title": "ACC-002 PAY-001 LP-28: reject foreign account references",
+      "status": "passed"
+    },
+    {
+      "title": "OWN-009 ACC-011 LP-17: sole/joint shares, identity and totals",
+      "status": "passed"
+    },
+    {
+      "title": "SHR-002 LP-37: largest remainder conserves source with stable ID ties",
+      "status": "passed"
+    },
+    {
+      "title": "BILL-008 LP-25: five anchored cycles and seven-day issue lead",
+      "status": "passed"
+    },
+    {
+      "title": "LEASE-005 LP-21: open-ended schedule stays bounded by requested count",
+      "status": "passed"
+    },
+    {
+      "title": "PROP-011 LEASE-004 LP-22: overlap rejected and identity gates activation",
+      "status": "passed"
+    },
+    {
+      "title": "LEASE-016 LP-23: active original terms immutable; amendment affects future schedule",
+      "status": "passed"
+    },
+    {
+      "title": "PAY-006/007/008 LP-28: scoped partial allocation and excess credit conserve cash",
+      "status": "passed"
+    },
+    {
+      "title": "PAY-004 LP-29: duplicate cash reference rejected without mutation",
+      "status": "passed"
+    },
+    {
+      "title": "PAY-013 LP-31: reversal preserves receipt and restores invoice balance",
+      "status": "passed"
+    },
+    {
+      "title": "PAY-008 LP-31: refund cannot exceed available credit",
+      "status": "passed"
+    },
+    {
+      "title": "EXP-004 LP-36: staff expense pending; landlord approves; no self approval",
+      "status": "passed"
+    },
+    {
+      "title": "DEP-004/005 LP-31: held deposit bounds enforced",
+      "status": "passed"
+    },
+    {
+      "title": "BILL-007 LP-26: duplicate period rejected",
+      "status": "passed"
+    },
+    {
+      "title": "BILL-013/014 LP-26: fee after grace only, once even after waiver",
+      "status": "passed"
+    },
+    {
+      "title": "MOVE-007/008 LP-32: premature closure cannot free a unit",
+      "status": "passed"
+    },
+    {
+      "title": "SHR-001/002 LP-37: reporting excludes ordinary credit and attributes historic shares",
+      "status": "passed"
+    },
+    {
+      "title": "SHR-002 LP-38: issued report snapshots cannot be overwritten",
+      "status": "passed"
+    },
+    {
+      "title": "DEP-006 REN-002 LP-31: paired carryover conserves deposits without creating cash",
+      "status": "passed"
+    },
+    {
+      "title": "EXP-002 SHR-002 LP-36: property currency precision and finite amounts",
+      "status": "passed"
+    },
+    {
+      "title": "BILL-011 LP-27: waiver history is preserved and one fee cannot be waived twice",
+      "status": "passed"
+    },
+    {
+      "title": "ACC-004 AUTH-007 LP-14: staff property grants narrow portfolio and financial views",
+      "status": "passed"
+    },
+    {
+      "title": "BILL-006 SHR-002 LP-26: invoice lines round before allocation and totals reconcile",
+      "status": "passed"
+    }
+  ],
+  "browser_tests": [
+    {
+      "title": "LP-11 ACC-001: dashboard, every landlord route and account switching",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 7224
+    },
+    {
+      "title": "LP-16/17 OWN-009: create property, reject invalid shares and persist unit",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 4383
+    },
+    {
+      "title": "LP-29 PAY-001/007/008: cash allocation, credit and receipt preview",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 3284
+    },
+    {
+      "title": "LP-36 EXP-004: assistant expense awaits landlord approval",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 4154
+    },
+    {
+      "title": "LP-20 TEN-010/012: tenant portal own data and permission state",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 2715
+    },
+    {
+      "title": "LP-13 ACC-010: administrator provisioning, no public signup",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 2457
+    },
+    {
+      "title": "LP-38 REP-010: CSV download and immutable ownership snapshot UI",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 1790
+    },
+    {
+      "title": "LP-35 NOT-013: unknown outcome review queues only local retry",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 3001
+    },
+    {
+      "title": "LP-08 AUTH-009: recovery form honest backend handoff",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 1643
+    },
+    {
+      "title": "LP-11 responsive navigation, drawer keyboard and accessibility",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 4571
+    },
+    {
+      "title": "LP-11 dashboard accessibility and screenshots",
+      "file": "frontend.spec.ts",
+      "status": "passed",
+      "duration_ms": 3651
+    },
+    {
+      "title": "LP-18/21/29/31/32 TEN-013 LEASE-001 DEP-005 MOVE-008: tenancy to settled move-out",
+      "file": "workflows.spec.ts",
+      "status": "passed",
+      "duration_ms": 11276
+    },
+    {
+      "title": "LP-23/31 REN-002 DEP-006: linked renewal keeps original terms and pairs deposit carryover",
+      "file": "workflows.spec.ts",
+      "status": "passed",
+      "duration_ms": 4251
+    },
+    {
+      "title": "LP-11/14 OWN-008 ACC-004: optional staff and co-owner interfaces respect their grants",
+      "file": "workflows.spec.ts",
+      "status": "passed",
+      "duration_ms": 2652
+    },
+    {
+      "title": "LP-11 error states: damaged local data, empty results, network and session recovery",
+      "file": "workflows.spec.ts",
+      "status": "passed",
+      "duration_ms": 3157
+    },
+    {
+      "title": "LP-11 access and financial forms: automated accessibility checks",
+      "file": "workflows.spec.ts",
+      "status": "passed",
+      "duration_ms": 6518
+    },
+    {
+      "title": "LP-11 SHR-001 ACC-002: tenant balances stay separated by property currency",
+      "file": "workflows.spec.ts",
+      "status": "passed",
+      "duration_ms": 1434
+    }
+  ],
+  "browser_stats": {
+    "startTime": "2026-11-21T14:10:24.832Z",
+    "duration": 71910.267,
+    "expected": 17,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

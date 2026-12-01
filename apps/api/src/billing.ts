@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { z } from 'zod';
 import type { Database } from './database.js';
@@ -8,13 +8,16 @@ import { Commands } from './commands.js';
 import { bad, denied, missing, conflict, Problem } from './errors.js';
 import { calculatePeriod, feeAmount, moneyUnits } from './billing-calculator.js';
 import { decimal } from './lease-schedule.js';
+import { buildCsv, buildPdfReport } from './reports-calculator.js';
 import {
   invoiceFilter,
+  invoiceExportFilter,
   invoiceCharge,
   correctionInput,
   correctionDecision,
 } from './billing-contracts.js';
 const codes = ['invoices.read', 'invoices.generate', 'invoices.manage', 'invoices.correct'];
+const exportCodes = [...codes, 'reports.export'];
 const header = `i.id,i.lease_id AS "leaseId",i.tenant_id AS "tenantId",i.unit_id AS "unitId",i.property_id AS "propertyId",i.invoice_number AS "invoiceNumber",i.currency,i.issue_on::text AS "issueOn",i.due_on::text AS "dueOn",i.grace_end_on::text AS "graceEndOn",i.document_state AS "documentState",i.version,b.period_start::text AS "periodStart",b.end_exclusive::text AS "endExclusive",b.scheduled_issue_on::text AS "scheduledIssueOn",t.full_name AS "tenantName",u.name AS "unitName",p.name AS "propertyName",p.timezone,
  v.net_charges::text AS "netCharges",v.net_allocated::text AS "amountPaid",v.balance::text AS "balanceDue",v.unpaid_rent::text AS "rentDue",v.other_charges::text AS "additionalCharges",v.late_fees::text AS "lateFees",
  CASE WHEN v.net_charges=0 THEN 'settled' WHEN v.net_allocated=0 THEN 'unpaid' WHEN v.balance=0 THEN 'paid' ELSE 'part_paid' END AS "paymentState",
@@ -116,18 +119,354 @@ export class BillingService {
   async capabilities(ctx: Context) {
     return this.db.tx(async (tx) => {
       await this.scope(tx, ctx);
-      if (ctx.contextType === 'tenant') return { readInvoices: true, runBilling: false };
-      if (ctx.role === 'coowner') return { readInvoices: false, runBilling: false };
+      if (ctx.contextType === 'tenant')
+        return { readInvoices: true, runBilling: false, exportInvoices: false };
+      if (ctx.role === 'coowner')
+        return { readInvoices: false, runBilling: false, exportInvoices: false };
       const principal = await this.security.tenants.principal(tx, ctx);
       const g = (
         await tx.query(
           'SELECT permission_code FROM membership_grants WHERE account_id=$1 AND membership_id=$2 AND permission_code=ANY($3::text[])',
-          [ctx.accountId, ctx.contextId, codes],
+          [ctx.accountId, ctx.contextId, exportCodes],
         )
       ).rows;
+      const hasInvoicePerm = g.some((x) => codes.includes(x.permission_code));
       return {
-        readInvoices: principal || g.length > 0,
+        readInvoices: principal || hasInvoicePerm,
         runBilling: principal || g.some((x) => x.permission_code === 'invoices.generate'),
+        exportInvoices: principal || g.length > 0,
+      };
+    }, ctx.accountId);
+  }
+  async exportInvoicePdf(ctx: Context, id: string, requestId: string = randomUUID()) {
+    return this.db.tx(async (tx) => {
+      await this.scope(tx, ctx);
+      if (ctx.contextType !== 'membership' || ctx.role === 'coowner') throw denied();
+      const r = await this.row(tx, ctx, id);
+      await this.allow(tx, ctx, exportCodes, r);
+      if (r.documentState !== 'issued') {
+        throw conflict(
+          'Only issued invoices can be downloaded as an invoice PDF; void or waived records remain preserved in the invoice register.',
+        );
+      }
+      const acctRow = (
+        await tx.query('SELECT name FROM landlord_accounts WHERE id=$1', [ctx.accountId])
+      ).rows[0];
+      const snapRow = (
+        await tx.query(
+          'SELECT calculation_snapshot AS snapshot FROM rent_invoices WHERE account_id=$1 AND id=$2',
+          [ctx.accountId, id],
+        )
+      ).rows[0];
+      const snap = (snapRow?.snapshot ?? {}) as Record<string, unknown>;
+      const lines = (
+        await tx.query(
+          `SELECT l.id,l.line_number AS "lineNumber",l.component,l.description,l.amount::text,
+                  (l.amount+COALESCE((SELECT sum(a.signed_amount) FROM invoice_adjustments a WHERE a.account_id=l.account_id AND a.line_id=l.id),0))::text AS "netAmount",
+                  l.currency
+           FROM invoice_lines l
+           WHERE l.account_id=$1 AND l.invoice_id=$2
+           ORDER BY l.line_number`,
+          [ctx.accountId, id],
+        )
+      ).rows;
+      const adjustments = (
+        await tx.query(
+          'SELECT id,line_id AS "lineId",signed_amount::text AS "signedAmount",posting_date::text AS "postingDate" FROM invoice_adjustments WHERE account_id=$1 AND invoice_id=$2 ORDER BY created_at,id',
+          [ctx.accountId, id],
+        )
+      ).rows;
+      const fee =
+        (
+          await tx.query(
+            'SELECT applied_on::text AS "appliedOn",rule_type AS "ruleType",rule_value::text AS "ruleValue",unpaid_rent_base::text AS "unpaidRentBase",fee_amount::text AS "feeAmount" FROM late_fee_assessments WHERE account_id=$1 AND invoice_id=$2',
+            [ctx.accountId, id],
+          )
+        ).rows[0] ?? null;
+
+      const title = `RENT INVOICE - ${r.invoiceNumber}`;
+      const subtitleLines = [
+        `Landlord Account: ${acctRow?.name ?? ctx.accountId} | Document State: ${String(r.documentState).toUpperCase()}`,
+        `Property: ${r.propertyName} | Unit: ${r.unitName}`,
+        `Tenant: ${r.tenantName}`,
+        `Lease ID: ${r.leaseId} | Currency: ${r.currency} | Timezone: ${r.timezone}`,
+      ];
+      const bodyLines: string[] = [
+        `Billing Period: ${r.periodStart} to ${r.endExclusive} (exclusive)`,
+        `Scheduled Issue Date: ${r.scheduledIssueOn} | Issued Date: ${r.issueOn}`,
+        `Due Date: ${r.dueOn} | Grace Period Ends: ${r.graceEndOn}`,
+        `Payment Status: ${r.paymentState} | Delinquency: ${r.delinquency}`,
+        '',
+        'ITEMIZED INVOICE LINES (Saved Issued Details):',
+      ];
+      for (const l of lines) {
+        bodyLines.push(
+          `#${l.lineNumber} | ${l.component} | ${l.description} | Issued: ${l.amount} ${l.currency} | Collectible: ${l.netAmount} ${l.currency}`,
+        );
+      }
+      if (adjustments.length > 0) {
+        bodyLines.push('');
+        bodyLines.push('APPROVED LINE ADJUSTMENTS:');
+        for (const a of adjustments) {
+          bodyLines.push(
+            `Posted ${a.postingDate} | Line ${a.lineId} | Signed Adjustment: ${a.signedAmount} ${r.currency}`,
+          );
+        }
+      }
+      bodyLines.push('');
+      bodyLines.push('SAVED CALCULATION SNAPSHOT (Immutable Issued Inputs):');
+      bodyLines.push(
+        `Cycle: ${snap.billingCycle ?? ''} | Period Index: ${snap.periodIndex ?? ''} | Original Anchor: ${snap.originalAnchor ?? ''}`,
+      );
+      bodyLines.push(
+        `Contractual Period Rent: ${snap.originalRent ?? ''} ${snap.currency ?? r.currency} | Calculated Issued Rent: ${snap.rentAmount ?? ''} ${snap.currency ?? r.currency}`,
+      );
+      bodyLines.push(
+        `Proration: ${snap.prorationRule ?? ''} (${snap.usedDays ?? ''} of ${snap.fullDays ?? ''} days) | Rounding: ${snap.rounding ?? ''} (${snap.minorUnits ?? ''} dp)`,
+      );
+      bodyLines.push(`Committed Terms Version: ${snap.termsVersionId ?? ''}`);
+      bodyLines.push(
+        `Late Fee Rule: ${
+          snap.feeEnabled
+            ? `${snap.feeValue}${snap.feeType === 'percentage' ? '% of unpaid rent' : ' ' + r.currency} once after grace`
+            : 'disabled'
+        }`,
+      );
+      if (fee) {
+        bodyLines.push(
+          `Assessed One-Time Late Fee: ${fee.appliedOn} | Unpaid Rent Base: ${fee.unpaidRentBase} ${r.currency} | Fee: ${fee.feeAmount} ${r.currency}`,
+        );
+      }
+      bodyLines.push('');
+      bodyLines.push(`INVOICE SUMMARY (${r.currency}):`);
+      bodyLines.push(
+        `Rent Due: ${r.rentDue} | Additional Charges: ${r.additionalCharges} | Late Fees: ${r.lateFees}`,
+      );
+      bodyLines.push(
+        `Net Collectible Charges: ${r.netCharges} | Recorded Allocations: ${r.amountPaid} | Balance Due: ${r.balanceDue}`,
+      );
+
+      const buffer = buildPdfReport(title, subtitleLines, bodyLines);
+      const sha256 = createHash('sha256').update(buffer).digest('hex');
+      const exportId = randomUUID();
+      await tx.query(
+        `INSERT INTO report_exports (id, account_id, report_type, format, filters, byte_size, content_sha256, exported_by)
+         VALUES ($1,$2,'invoice_pdf','pdf',$3,$4,$5,$6)`,
+        [
+          exportId,
+          ctx.accountId,
+          JSON.stringify({
+            invoiceId: id,
+            invoiceNumber: r.invoiceNumber,
+            propertyId: r.propertyId,
+            leaseId: r.leaseId,
+            version: r.version,
+          }),
+          buffer.byteLength,
+          sha256,
+          ctx.userId,
+        ],
+      );
+      await tx.query(
+        `INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change)
+         VALUES($1,$2,'invoice.pdf_exported','invoice',$3,$4,$5)`,
+        [
+          ctx.accountId,
+          ctx.userId,
+          id,
+          requestId,
+          JSON.stringify({
+            exportId,
+            invoiceNumber: r.invoiceNumber,
+            byteSize: buffer.byteLength,
+            sha256,
+          }),
+        ],
+      );
+      return {
+        exportId,
+        filename: `${r.invoiceNumber}.pdf`,
+        contentType: 'application/pdf',
+        byteSize: buffer.byteLength,
+        sha256,
+        buffer,
+      };
+    }, ctx.accountId);
+  }
+  async exportRegister(
+    ctx: Context,
+    f: z.infer<typeof invoiceExportFilter>,
+    requestId: string = randomUUID(),
+  ) {
+    return this.db.tx(async (tx) => {
+      await this.scope(tx, ctx);
+      if (ctx.contextType !== 'membership' || ctx.role === 'coowner') throw denied();
+      const principal = await this.security.tenants.principal(tx, ctx);
+      if (!principal) {
+        const anyGrant = await tx.query(
+          'SELECT 1 FROM membership_grants WHERE account_id=$1 AND membership_id=$2 AND permission_code=ANY($3::text[]) LIMIT 1',
+          [ctx.accountId, ctx.contextId, exportCodes],
+        );
+        if (!anyGrant.rowCount) throw denied();
+        if (f.propertyId) {
+          await this.allow(tx, ctx, exportCodes, { propertyId: f.propertyId });
+        }
+        if (f.leaseId) {
+          const lRes = await tx.query(
+            'SELECT id, property_id AS "propertyId" FROM leases WHERE account_id=$1 AND id=$2',
+            [ctx.accountId, f.leaseId],
+          );
+          if (!lRes.rowCount) throw missing();
+          await this.allow(tx, ctx, exportCodes, {
+            leaseId: f.leaseId,
+            propertyId: lRes.rows[0].propertyId,
+          });
+        }
+      }
+      const rows = (
+        await tx.query(
+          'SELECT * FROM (SELECT ' +
+            header +
+            joins +
+            `WHERE i.account_id=$1 AND ($2::uuid IS NULL OR i.lease_id=$2) AND ($3::uuid IS NULL OR i.tenant_id=$3) AND ($4::uuid IS NULL OR i.property_id=$4)
+    AND ($5::boolean OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=i.account_id AND g.membership_id=$6 AND g.permission_code=ANY($7::text[]) AND(g.resource_id IS NULL OR g.resource_id=i.id OR g.resource_id=i.lease_id OR g.resource_id=i.property_id)))
+    AND ($8::date IS NULL OR b.period_start>=$8) AND ($9::date IS NULL OR b.period_start<=$9)) q
+    WHERE ($10::text IS NULL OR "documentState"=$10) AND ($11::text IS NULL OR "paymentState"=$11) AND ($12::text IS NULL OR delinquency=$12)
+    ORDER BY "periodStart" DESC, "invoiceNumber" ASC LIMIT 5000`,
+          [
+            ctx.accountId,
+            f.leaseId ?? null,
+            f.tenantId ?? null,
+            f.propertyId ?? null,
+            principal,
+            ctx.contextId,
+            exportCodes,
+            f.from ?? null,
+            f.to ?? null,
+            f.documentState ?? null,
+            f.paymentState ?? null,
+            f.delinquency ?? null,
+          ],
+        )
+      ).rows;
+
+      const headers = [
+        'Invoice #',
+        'Document State',
+        'Payment State',
+        'Delinquency',
+        'Building',
+        'Unit',
+        'Tenant',
+        'Lease ID',
+        'Period Start',
+        'Period End (Excl)',
+        'Issue Date',
+        'Due Date',
+        'Grace End',
+        'Currency',
+        'Rent Due',
+        'Additional Charges',
+        'Late Fees',
+        'Net Charges',
+        'Amount Paid',
+        'Balance Due',
+      ];
+      const tableRows = rows.map((r) => [
+        r.invoiceNumber,
+        r.documentState,
+        r.paymentState,
+        r.delinquency,
+        r.propertyName,
+        r.unitName,
+        r.tenantName,
+        r.leaseId,
+        r.periodStart,
+        r.endExclusive,
+        r.issueOn,
+        r.dueOn,
+        r.graceEndOn,
+        r.currency,
+        r.rentDue,
+        r.additionalCharges,
+        r.lateFees,
+        r.netCharges,
+        r.amountPaid,
+        r.balanceDue,
+      ]);
+
+      let buffer: Buffer;
+      let contentType: string;
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const filename = `invoice_register_${dateStamp}.${f.format}`;
+      if (f.format === 'csv') {
+        buffer = Buffer.from(buildCsv(headers, tableRows), 'utf8');
+        contentType = 'text/csv; charset=utf-8';
+      } else {
+        const subtitleLines = [
+          `Account ID: ${ctx.accountId} | Generated At: ${new Date().toISOString()}`,
+          `Filters: doc=${f.documentState ?? 'all'}, payment=${f.paymentState ?? 'all'}, due=${f.delinquency ?? 'all'}, from=${f.from ?? 'any'}, to=${f.to ?? 'any'}`,
+          `Total Invoices: ${tableRows.length} (Void and waived records remain preserved in history)`,
+        ];
+        const bodyLines: string[] = [headers.join(' | ')];
+        for (const tr of tableRows) {
+          bodyLines.push(tr.map((c) => (c === null || c === undefined ? '' : String(c))).join(' | '));
+        }
+        if (tableRows.length === 0) {
+          bodyLines.push('(No invoices matched the selected filters and authorized scope)');
+        }
+        buffer = buildPdfReport('Invoice Register Export', subtitleLines, bodyLines);
+        contentType = 'application/pdf';
+      }
+
+      const sha256 = createHash('sha256').update(buffer).digest('hex');
+      const exportId = randomUUID();
+      await tx.query(
+        `INSERT INTO report_exports (id, account_id, report_type, format, filters, byte_size, content_sha256, exported_by)
+         VALUES ($1,$2,'invoice_register',$3,$4,$5,$6,$7)`,
+        [
+          exportId,
+          ctx.accountId,
+          f.format,
+          JSON.stringify({
+            leaseId: f.leaseId ?? null,
+            tenantId: f.tenantId ?? null,
+            propertyId: f.propertyId ?? null,
+            documentState: f.documentState ?? null,
+            paymentState: f.paymentState ?? null,
+            delinquency: f.delinquency ?? null,
+            from: f.from ?? null,
+            to: f.to ?? null,
+          }),
+          buffer.byteLength,
+          sha256,
+          ctx.userId,
+        ],
+      );
+      await tx.query(
+        `INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change)
+         VALUES($1,$2,'invoice.register_exported','report_export',$3,$4,$5)`,
+        [
+          ctx.accountId,
+          ctx.userId,
+          exportId,
+          requestId,
+          JSON.stringify({
+            reportType: 'invoice_register',
+            format: f.format,
+            rowCount: tableRows.length,
+            byteSize: buffer.byteLength,
+            sha256,
+          }),
+        ],
+      );
+      return {
+        exportId,
+        filename,
+        contentType,
+        byteSize: buffer.byteLength,
+        sha256,
+        buffer,
       };
     }, ctx.accountId);
   }

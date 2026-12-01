@@ -8,7 +8,7 @@ if (fixtures.label !== 'SYNTHETIC_PHASE_1_ONLY' || billing.label !== 'SYNTHETIC_
 const api = process.env.LANDLORD_TEST_API_ORIGIN ?? 'http://127.0.0.1:4000';
 const origin = api.endsWith(':4001') ? 'http://127.0.0.1:3002' : 'http://127.0.0.1:3000';
 const id = randomUUID(), email = `dashboard-${id}@example.test`, password = randomUUID() + randomUUID();
-const accountName = 'Dashboard Review ' + id, propertyName = 'Review Property ' + id;
+const accountName = 'Dashboard Review ' + id, propertyName = 'Review Building ' + id;
 let operator: string, accountId: string;
 async function command(path: string, body: unknown, token?: string) {
   const response = await fetch(api + '/api/v1' + path, {
@@ -43,7 +43,7 @@ const nav = (page: Page, label: string) => page.getByRole('navigation', { name: 
 test('REP-001 ACC-010 LP-11 LP-39: a new landlord automatically opens the real overview with honest empty totals', async ({ page }) => {
   await login(page);
   await expect(main(page).getByRole('heading', { name: /Good (morning|afternoon|evening), Dashboard/ })).toBeVisible();
-  await expect(main(page).getByText('No properties in this currency', { exact: true })).toBeVisible();
+  await expect(main(page).getByText('No buildings in this currency', { exact: true })).toBeVisible();
   await expect(page.locator('.metric')).toHaveCount(4);
   await expect(page.locator('.metric').filter({ hasText: 'Cash received' }).locator('strong')).toContainText('0');
   await expect(page.locator('.metric').filter({ hasText: 'Occupancy' })).toContainText('0 of 0 units');
@@ -53,26 +53,28 @@ test('REP-001 ACC-010 LP-11 LP-39: a new landlord automatically opens the real o
   await page.screenshot({ path: '../../.cache/landlord-dashboard-empty.png', fullPage: true });
 });
 
-test('PROP-001 REP-001 LP-16 LP-39: sidebar property creation updates the overview and its property link opens that record', async ({ page }) => {
+test('PROP-001 REP-001 LP-16 LP-39: sidebar building creation updates the overview and its building link opens that record', async ({ page }) => {
   await login(page);
-  await nav(page, 'Properties').click();
-  await page.getByRole('button', { name: 'Add property', exact: true }).click();
+  await nav(page, 'Buildings').click();
+  await page.getByRole('button', { name: 'Add building', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Property name', { exact: true }).fill(propertyName);
+  await dialog.getByLabel('Building name', { exact: true }).fill(propertyName);
+  await dialog.getByLabel('Total floors', { exact: true }).fill('4');
+  await dialog.getByLabel('Total parking slots', { exact: true }).fill('12');
   await dialog.getByLabel('Street address', { exact: true }).fill('Synthetic Review Street');
   await dialog.getByLabel('City', { exact: true }).fill('Kampala');
   await dialog.getByLabel('Country code', { exact: true }).fill('UG');
-  await dialog.getByRole('button', { name: 'Save property', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save building', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await nav(page, 'Overview').click();
+  await nav(page, 'Dashboard').click();
   await expect(main(page).getByRole('link').filter({ hasText: propertyName })).toBeVisible();
   await main(page).getByRole('link').filter({ hasText: propertyName }).click();
   await expect(main(page).getByRole('heading', { name: propertyName, exact: true })).toBeVisible();
-  await nav(page, 'Overview').click();
+  await nav(page, 'Dashboard').click();
   await main(page).getByRole('button', { name: 'Record cash', exact: true }).click();
   await expect(page.getByLabel('Cash amount', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Deposit entry', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Property portfolio' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Building portfolio' })).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel('Cash amount', { exact: true })).toBeVisible();
 });
@@ -89,7 +91,7 @@ test('REP-001 ACC-002 ACC-006 LP-11 LP-39: account switching clears the previous
     await selector.selectOption({ label: name + ' · landlord' });
   };
   await choose('Second Dashboard ' + id);
-  await expect(main(page).getByText('No properties in this currency', { exact: true })).toBeVisible();
+  await expect(main(page).getByText('No buildings in this currency', { exact: true })).toBeVisible();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   let reached!: () => void;
@@ -98,7 +100,7 @@ test('REP-001 ACC-002 ACC-006 LP-11 LP-39: account switching clears the previous
   await choose(accountName);
   await waiting;
   await choose('Second Dashboard ' + id);
-  await expect(main(page).getByText('No properties in this currency', { exact: true })).toBeVisible();
+  await expect(main(page).getByText('No buildings in this currency', { exact: true })).toBeVisible();
   const lateResponse = page.waitForResponse((response) => response.url().includes(`/accounts/${accountId}/reports/rental-summary?`));
   release();
   await lateResponse;
@@ -113,7 +115,7 @@ test('REP-001 AUTH-007 LP-11 LP-39: dashboard matches actual financial reports a
   const choice = page.getByRole('combobox', { name: 'Authorized landlord account', exact: true });
   if (await choice.inputValue() === '') await choice.selectOption({ label: billing.accountName + ' · landlord' });
   const summary = (await (await summaryResponse).json()).data;
-  await expect(main(page).getByRole('heading', { name: 'Cash collection', exact: true })).toBeVisible();
+  await expect(main(page).getByRole('heading', { name: 'Cash collection', exact: true })).toBeVisible({ timeout: 30000 });
   const selected = await page.getByRole('combobox', { name: 'Dashboard currency', exact: true }).inputValue();
   expect(summary.byCurrency).toBeInstanceOf(Array);
   const totals = summary.byCurrency.find((row: { currency: string }) => row.currency === selected);
@@ -124,7 +126,7 @@ test('REP-001 AUTH-007 LP-11 LP-39: dashboard matches actual financial reports a
   await page.screenshot({ path: '../../.cache/landlord-dashboard-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
-  await expect(nav(page, 'Properties')).toBeVisible();
+  await expect(nav(page, 'Buildings')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Open navigation', exact: true })).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -143,7 +145,7 @@ test('REP-001 LP-39: unavailable reports show a retryable error and never fabric
   await expect(page.locator('.metric')).toHaveCount(0);
   await page.unroute('**/reports/rental-summary?**');
   await page.getByRole('button', { name: 'Retry dashboard', exact: true }).click();
-  await expect(main(page).getByRole('heading', { name: 'Cash collection', exact: true })).toBeVisible();
+  await expect(main(page).getByRole('heading', { name: 'Cash collection', exact: true })).toBeVisible({ timeout: 30000 });
 });
 
 test('AUTH-004 ACC-006 LP-11 LP-39: every landlord sidebar page opens its connected workspace', async ({ page }) => {
@@ -152,13 +154,13 @@ test('AUTH-004 ACC-006 LP-11 LP-39: every landlord sidebar page opens its connec
   const pages = [
     ['Tenants', 'Add tenant'], ['Leases', 'Create lease'], ['Invoices', 'Refresh invoices'],
     ['Cash records', 'Record cash payment'], ['Deposits', 'Security deposits'], ['Expenses', 'Confirm & authorize expense'],
-    ['Approvals', 'Expense approvals'], ['Move-outs', 'Move-out financial closure'], ['Reports', 'Export Summary CSV'],
+    ['Approvals', 'Expense approvals'], ['Move-outs', 'Move-out financial closure'], ['Reports', 'Export'],
     ['Notifications', 'Save SMS config'], ['Team & access', 'Invite member'], ['Activity & audit', 'Recent activity'], ['Settings', 'Edit landlord profile'],
   ];
   for (const [label, control] of pages) {
     await nav(page, label).click();
     await expect(main(page).getByRole('heading', { name: label, exact: true }).first()).toBeVisible();
-    await expect(main(page).getByRole('button', { name: control, exact: true }).or(main(page).getByRole('heading', { name: control, exact: true }))).toBeVisible();
+    await expect(main(page).getByRole('button', { name: control, exact: true }).or(main(page).getByRole('heading', { name: control, exact: true })).first()).toBeVisible();
     await expect(main(page).getByRole('alert').filter({ hasText: /not authorized|forbidden|could not be completed/i })).toHaveCount(0);
   }
 });

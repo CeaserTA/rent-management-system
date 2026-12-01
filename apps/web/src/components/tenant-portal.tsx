@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { tenantsClient, type Portal } from '@/lib/tenants-client';
-import { Alert, Badge, Button, Card, Drawer, Form, PageHeading, SideAlert } from './ui';
+import { formatChannel, formatDateTime, formatEnumLabel, formatLanguage } from '@/lib/display';
+import { Alert, Badge, Button, Card, Drawer, Form, PageHeading } from './ui';
 import { ContactFields, readContacts } from './tenant-workspace';
 export function TenantPortal({ accountId }: { accountId: string }) {
   const [profile, setProfile] = useState<Portal | null>(null),
@@ -34,11 +35,11 @@ export function TenantPortal({ accountId }: { accountId: string }) {
       <PageHeading
         eyebrow="YOUR RENTAL PROFILE"
         title="My tenant profile"
-        description="Your contact details and identity-verification status in the selected landlord account."
+        description="Your contact details and preferences in the selected landlord account."
       />
       {error && <Alert tone="error">{error}</Alert>}
-      {message && <SideAlert onClose={() => setMessage('')}>{message}</SideAlert>}
-      {busy && <p>Loading your profile…</p>}
+      {message && <Alert tone="success">{message}</Alert>}
+      {busy && <p role="status" className="muted">Loading your profile…</p>}
       {profile && (
         <Card
           title={profile.fullName}
@@ -49,29 +50,20 @@ export function TenantPortal({ accountId }: { accountId: string }) {
             </Button>
           }
         >
-          <p>
-            {profile.phone ?? 'No phone'} · {profile.email ?? 'No email'}
-          </p>
-          <p>
-            Preferred contact: {profile.preferredChannel} · Language: {profile.language}
-          </p>
-          <p>
-            Status: <Badge>{profile.state.replace('_', ' ')}</Badge>
-          </p>
-          <p>
-            Identity verification: <Badge>{profile.identityStatus}</Badge>
-            {profile.verifiedAt ? ' · ' + new Date(profile.verifiedAt).toLocaleString() : ''}
-          </p>
-          {profile.activationReady && profile.identityStatus !== 'verified' && (
-            <p>A current landlord-authorized identity exception is recorded.</p>
-          )}
+          <dl className="invoice-calc-dl" style={{ margin: '20px 23px' }}>
+            <div><dt>Phone</dt><dd>{profile.phone ?? 'Not provided'}</dd></div>
+            <div><dt>Email</dt><dd>{profile.email ?? 'Not provided'}</dd></div>
+            <div><dt>Preferred contact</dt><dd>{formatChannel(profile.preferredChannel)}</dd></div>
+            <div><dt>Language</dt><dd>{formatLanguage(profile.language)}</dd></div>
+            <div><dt>Tenant status</dt><dd><Badge>{formatEnumLabel(profile.state)}</Badge></dd></div>
+          </dl>
           <Alert>
-            You can update contacts and preferences. Identity verification, rental terms and
-            financial records are managed separately.
+            You can update your contact details and preferences. TIN, NIN, rental terms
+            and financial records are managed by your landlord.
           </Alert>
           <p className="muted">
-            Your leases, shared documents and invoices appear below. Payment history will appear
-            when payment recording is connected.
+            Your leases, shared documents and invoices appear below. Cash payments are recorded by
+            your landlord and show against your invoices.
           </p>
         </Card>
       )}

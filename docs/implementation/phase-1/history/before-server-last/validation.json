@@ -1,0 +1,298 @@
+{
+  "recorded_at_utc": "2026-11-21T17:38:43.620973+00:00",
+  "status": "LOCAL_FOUNDATION_VERIFIED_INTEGRATED_GATE_OPEN",
+  "gate": "G1_INCOMPLETE",
+  "phase": 1,
+  "work_packages": [
+    "LP-06",
+    "LP-07",
+    "LP-08",
+    "LP-09",
+    "LP-10",
+    "LP-11",
+    "LP-12"
+  ],
+  "phase_2_started": false,
+  "automated_checks": [
+    {
+      "name": "Backend unit checks",
+      "passed": 20,
+      "failed": 0,
+      "node_test_log": ".cache/phase1-continuation-unit.log",
+      "scope": "Actual utility checks plus Redis runtime doubles and loopback ClamAV/AWS-SDK/SMTP-STARTTLS protocol fixtures. These are not live provider acceptance."
+    },
+    {
+      "name": "Backend integration checks",
+      "passed": 24,
+      "failed": 0,
+      "node_test_log": ".cache/phase1-continuation-integration.log",
+      "scope": "Actual NestJS HTTP/PostgreSQL/private local files, including a bounded readiness test. Queue/scanner/delivery integration doubles remain explicit."
+    },
+    {
+      "name": "Frontend workflow regression",
+      "passed": 27,
+      "failed": 0,
+      "node_test_log": ".cache/phase1-web-unit.log",
+      "scope": "Fictional local workflow adapter; no rental business backend acceptance"
+    },
+    {
+      "name": "Frontend browser regression",
+      "passed": 17,
+      "failed": 0,
+      "playwright_result": ".cache/frontend-playwright-results.json",
+      "log": ".cache/phase1-preview-browser-final.log",
+      "scope": "Existing preview workflows and selected accessibility checks; recovery form API explicitly stubbed"
+    },
+    {
+      "name": "Connected foundation browser",
+      "passed": 3,
+      "failed": 0,
+      "playwright_result": ".cache/phase1-browser-results.json",
+      "log": ".cache/phase1-continuation-browser.log",
+      "scope": "Actual running API and PostgreSQL: login/context switching/refresh cookies, session revocation, restricted tenant parent and mobile accessibility"
+    },
+    {
+      "name": "Local service setup safety",
+      "passed": 4,
+      "failed": 0,
+      "python_test_log": ".cache/phase1-services-setup-tests.log",
+      "scope": "Pins, interrupted pulls, preserved credentials/native env and loopback configuration; no Docker service execution claimed."
+    }
+  ],
+  "automated_cases_passed": 95,
+  "build_checks": [
+    {
+      "name": "NestJS TypeScript build",
+      "passed": true,
+      "log": ".cache/phase1-continuation-build.log"
+    },
+    {
+      "name": "Frontend TypeScript",
+      "passed": true,
+      "log": ".cache/phase1-web-types.log"
+    },
+    {
+      "name": "Next.js production build",
+      "passed": true,
+      "log": ".cache/phase1-web-build.log"
+    },
+    {
+      "name": "Prisma generation from this project schema",
+      "passed": true,
+      "log": ".cache/phase1-prisma-generate.log"
+    },
+    {
+      "name": "Real checksummed migration and runtime grants",
+      "passed": true,
+      "log": ".cache/phase1-migrate.log"
+    }
+  ],
+  "restore_verification": {
+    "status": "PASS_LOCAL_DEVELOPMENT_ONLY",
+    "databaseDumpBytes": 110035,
+    "restoredDatabase": "rental_restore_5373d911c97b",
+    "rowCounts": {
+      "users": 7,
+      "memberships": 4,
+      "files": 36,
+      "audit_events": 114,
+      "outbox_events": 54,
+      "processed_events": 2
+    },
+    "cleanFilesVerified": 15,
+    "objectStoreCopied": true,
+    "originalDatabaseUnmodified": true,
+    "offsiteOrEncryptedRecovery": false,
+    "stagingRecovery": false
+  },
+  "runtime": {
+    "web": {
+      "status": 200,
+      "expected": 200
+    },
+    "apiLive": {
+      "status": 200,
+      "expected": 200
+    },
+    "readiness": {
+      "status": 503,
+      "expected": 503
+    },
+    "anonymousAccounts": {
+      "status": 401,
+      "expected": 401
+    },
+    "openApi": {
+      "status": 200,
+      "expected": 200
+    },
+    "migration": [
+      {
+        "name": "0001_foundation",
+        "sha256": "cfe13ba1294c9ca7a8b5141eb649f2b805926bc408f74e0922d9e24d471d70ce"
+      }
+    ],
+    "roles": [
+      {
+        "rolname": "rental_api",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      },
+      {
+        "rolname": "rental_backup",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": true
+      },
+      {
+        "rolname": "rental_worker",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      }
+    ]
+  },
+  "open_checks": [
+    "clean_registry_install_and_current_dependency_audit",
+    "pinned_BullMQ_and_actual_Redis_worker_retry_restart",
+    "live_private_S3_and_ClamAV",
+    "configured_live_SMTP_recovery_delivery",
+    "executed_remote_CI",
+    "staging_migration_auth_file_queue_recovery_and_restore_evidence"
+  ],
+  "not_claimed": [
+    "financial_posting_or_business_domain_APIs",
+    "production_deployment",
+    "real_customer_accounts_or_documents",
+    "source_requirement_acceptance",
+    "live_external_service_proof_from_test_doubles"
+  ],
+  "phase_count": {
+    "total": 11,
+    "completed": [
+      0
+    ],
+    "remaining": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "remaining_count": 10,
+    "frontend_milestone_complete_separately": true
+  },
+  "validation_notes": [
+    "Earlier concurrent Playwright runners collided in their shared trace directory and exceeded a cold development compile timeout. Foundation artifacts now use a separate directory. Both final suites ran sequentially and passed without retries.",
+    "The outbox fault-injection test initially targeted whichever queued event happened first; it now targets its own synthetic event. The passing run uses real PostgreSQL, with a test transport for acknowledgement-loss simulation.",
+    "Live worker launch fails because its runtime dependency/service is missing. API readiness is honestly 503; liveness is 200.",
+    "Continuation: cold development page load timed out before the first sign-in. After warming, the full connected suite passed all three cases without retries. Earlier failed log retained at .cache/phase1-continuation-browser-cold.log. No production performance claim."
+  ],
+  "evidence_artifacts": [
+    {
+      "path": ".cache/phase1-continuation-unit.log",
+      "sha256": "bf1a58eb56cfbcb0f1ba79ba7428e3a3182373578be11513f0e2d1d1a937e60f"
+    },
+    {
+      "path": ".cache/phase1-continuation-integration.log",
+      "sha256": "63b8e4c15963659ac839e1fa540a5352543a09883e83ac3b15f4707f72ca8000"
+    },
+    {
+      "path": ".cache/phase1-web-unit.log",
+      "sha256": "55f59fdab4b3b22245897e31fa47abdfc2999eee0c6e45c5b3dddf800c97bc61"
+    },
+    {
+      "path": ".cache/phase1-preview-browser-final.log",
+      "sha256": "cde065f4ddf07e4fa6827ad0a05d98865e51a69bb7a785f63b505677c26c5581"
+    },
+    {
+      "path": ".cache/phase1-continuation-browser.log",
+      "sha256": "ba20e63e3ffb22afa0b164d99b6216cf23e739af2402c24a22534ee41f0ed5eb"
+    },
+    {
+      "path": ".cache/phase1-services-setup-tests.log",
+      "sha256": "5d8eaf2c78af88b2c68630d4ed93c38f653b4244c72ebce587380704a5a2a8d8"
+    },
+    {
+      "path": ".cache/phase1-continuation-build.log",
+      "sha256": "3c35eacc6bc264c345e797e7135af98dbb43afe99799ea71d4d63dd88ed3915a"
+    },
+    {
+      "path": ".cache/phase1-web-types.log",
+      "sha256": "f71e56f720f4c1c5f6c27c8ae46c1a7e46a2eac59b3096b8e566f3777de8530e"
+    },
+    {
+      "path": ".cache/phase1-web-build.log",
+      "sha256": "484c7e5f95c398279658339b56603d7cc01cb95d8e67e5751ed2fac76be9dee8"
+    },
+    {
+      "path": ".cache/phase1-prisma-generate.log",
+      "sha256": "2753cd1a6ee9da97dd6478bc3238f71bc352ab4a205165ad9d2fc352c856f175"
+    },
+    {
+      "path": ".cache/phase1-migrate.log",
+      "sha256": "9618499ddf90a2003e0d2f7764bce529e9a69dc42a526c1eba267ddd0d59dab6"
+    },
+    {
+      "path": ".cache/phase1-services-prepare.log",
+      "sha256": "296cb4869c19094ca5ec6d6e6262a8534466eee829e2cb5089875e69a286b920"
+    },
+    {
+      "path": ".cache/phase1-services-doctor.log",
+      "sha256": "9eebe4ce9a5a5d174f4be26f65a96ccce2a118c38121902da9faac549fe4da24"
+    },
+    {
+      "path": ".cache/phase1-services-acceptance.log",
+      "sha256": "ade3d4622ea7ef57ba75f98ec514b9466ab3f747f64d0bf132171f7c471a6387"
+    },
+    {
+      "path": ".cache/phase1-backup.log",
+      "sha256": "731269a1255c5a891790fe07b4e6bc8fb330396eb923ef147bc67bc550d87a75"
+    },
+    {
+      "path": ".cache/phase1-continuation-runtime-probe.log",
+      "sha256": "ff0c02c0762926002d7e30eaec5b5bf5ac9c94ab7b9ec5805d922a20ff285fe6"
+    }
+  ],
+  "local_service_setup": {
+    "prepared": true,
+    "compose_executed": false,
+    "docker_available": false,
+    "image_digests_resolved": false,
+    "acceptance": {
+      "scope": "ISOLATED_LOCAL_REAL_SERVICES_ONLY",
+      "status": "NOT_RUN_BLOCKED",
+      "cases": [],
+      "externalDeliveryVerified": false,
+      "stagingVerified": false,
+      "reason": "The real BullMQ dependency is not installed. A network-enabled exact dependency install is required."
+    },
+    "doctor": {
+      "docker_cli_available": false,
+      "openssl_available": true,
+      "image_digests_resolved": false,
+      "local_files_prepared": true,
+      "daemon_available": false,
+      "compose_available": false,
+      "ports": {
+        "redis": "free",
+        "storage": "free",
+        "scanner": "free",
+        "smtp": "free",
+        "mailbox": "free"
+      },
+      "staging_configured": false
+    },
+    "guide": "docs/implementation/phase-1/LIVE_SERVICES.md"
+  },
+  "continuation_note": "Twelve additional adapter tests, one API readiness test and four service-setup safety tests passed. Frontend workflow/preview regression evidence is retained from the unchanged UI delivery; connected browser cases rerun against the updated API."
+}

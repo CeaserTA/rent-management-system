@@ -1,0 +1,75 @@
+{
+  "recorded_on": "2026-11-27",
+  "authority": "CR-008",
+  "scope": "standalone_frontend_only",
+  "acceptance": "awaiting_user_review",
+  "original_phase_count": 11,
+  "additional_original_phase_gates_passed": 0,
+  "checks": {
+    "typecheck": "PASS",
+    "production_build": "PASS: static export out/index.html",
+    "browser": {
+      "startTime": "2026-11-27T08:28:34.377Z",
+      "duration": 43768.966,
+      "expected": 5,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "layout": [
+      {
+        "width": 1366,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      },
+      {
+        "width": 1024,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      },
+      {
+        "width": 390,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      }
+    ],
+    "original_logo_preserved": true,
+    "api_or_database_changed": false,
+    "registration_or_billing_enabled": false
+  },
+  "remaining_inputs": [
+    "Confirmed plan names, currency, independent monthly/annual prices and limits",
+    "Optional public contact/legal copy",
+    "Later approved registration/authentication/billing API connection"
+  ],
+  "hashes": {
+    "package.json": "b33e72fa4dde5d08d9850814ac54872db313458cd74269bd0856903142938094",
+    "package-lock.json": "e2c48ee8f89312c7b3778a793105c4a313738cbd83fedc931bf31ba9afb13f77",
+    "apps/landing/package.json": "e33082899156ca13bf2e3bdd7526f8a749b5c0babc85b8b45819710229d437dd",
+    "apps/landing/next.config.ts": "928a6ed67beb3a060bcae68b1c0f783c4799a4bf7116836a94a47fe237bf207d",
+    "apps/landing/tsconfig.json": "aaddc5a12eae0d6119c4c86ef5fb131c393a9c28b6fa2c59abcada8854963349",
+    "apps/landing/src/app/layout.tsx": "00998fb9c9f853aa32cd858b4f6eaac49290a5fa3e57fc73aa598c2a0863cea4",
+    "apps/landing/src/app/page.tsx": "73ae3675b8860f69cd6c14fca0699c26a9a4c5e27c9bd0eb700db0ce88a4346a",
+    "apps/landing/src/app/globals.css": "d604ab0bdd05cdcac9fd6ea5cd10d0a819136ad935937355d8565703dba2b107",
+    "apps/landing/src/components/landing-page.tsx": "a893cfdb3c87ae8a3b18dd739e8fd9c623d51a2781ca360f36b78ee790e378a9",
+    "apps/landing/src/components/account-dialog.tsx": "af9210220c8a81fe9f10f80ad3fed3674939e7fc04710f48c358c4d6f6e45fbc",
+    "apps/landing/src/components/portfolio-preview.tsx": "7f4352545905ecc4f5942b4349d31299d3bc62e598affabbcc06c83cb5f82e9b",
+    "apps/landing/src/lib/site-content.ts": "78adaaaf9ba3f3cb85a23c4a2c9b14369bd30a630c7690bb0b64840aaf1f7337",
+    "apps/landing/src/lib/account-access.ts": "0652e6f688ebb6ab57db48ddee633cdd7a9f850217db6713fc6a33eab578ec68",
+    "apps/landing/playwright.config.ts": "506f1e83be23bb0adcee1a3a8d9cf42828630ac0e5faeb5dfa3b745d16053694",
+    "apps/landing/tests/landing.spec.ts": "d3a2e368b4d1c587d4ccc0578710cb85b2b8efc6fa90bf3559e2a2c315655dfd",
+    "apps/landing/public/brand/logo.png": "cd5058d9feb4ed0c38fb005a33f2bfe53d9dbe2cf8c3516a062a3b489d26095a"
+  }
+}

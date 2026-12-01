@@ -183,6 +183,20 @@ function escapePdfText(text: string): string {
     .replace(/\)/g, '\\)');
 }
 
+function wrapPdfLine(text: string, maxLen = 106): string[] {
+  if (text.length <= maxLen) return [text];
+  const out: string[] = [];
+  let rest = text;
+  while (rest.length > maxLen) {
+    let splitAt = rest.lastIndexOf(' ', maxLen);
+    if (splitAt < 40) splitAt = maxLen;
+    out.push(rest.slice(0, splitAt));
+    rest = '  ' + rest.slice(splitAt).trimStart();
+  }
+  if (rest.trim().length > 0) out.push(rest);
+  return out;
+}
+
 /**
  * Zero-dependency valid PDF 1.4 binary document generator (R-10, REP-010).
  * Produces multi-page readable reports with standard Helvetica font and exact xref table.
@@ -190,10 +204,10 @@ function escapePdfText(text: string): string {
 export function buildPdfReport(title: string, subtitleLines: string[], bodyLines: string[]): Buffer {
   const LINES_PER_PAGE = 46;
   const allLines: Array<{ text: string; size: number; bold?: boolean }> = [
-    { text: title, size: 15, bold: true },
-    ...subtitleLines.map((t) => ({ text: t, size: 9 })),
+    ...wrapPdfLine(title, 80).map((t) => ({ text: t, size: 15, bold: true })),
+    ...subtitleLines.flatMap((t) => wrapPdfLine(t).map((w) => ({ text: w, size: 9 }))),
     { text: '------------------------------------------------------------------------------------------------', size: 8 },
-    ...bodyLines.map((t) => ({ text: t, size: 9 })),
+    ...bodyLines.flatMap((t) => wrapPdfLine(t).map((w) => ({ text: w, size: 9 }))),
   ];
 
   const pages: Array<Array<{ text: string; size: number; bold?: boolean }>> = [];

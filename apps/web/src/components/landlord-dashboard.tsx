@@ -84,7 +84,7 @@ export function LandlordDashboard({ accountId, name, defaultCurrency, timezone, 
   const recent = data?.receipts.filter((receipt) => receipt.currency === currency && receipt.state === 'posted').slice(0, 4) ?? [];
   return <>
     <PageHeading title={`${greeting}, ${name.split(' ')[0]}.`}
-      description="Here’s what’s happening across your rental properties.">
+      description="Here’s what’s happening across your rental buildings.">
       <Select aria-label="Dashboard currency" value={currency} onChange={(event) => setCurrency(event.target.value)}>{currencies.map((code) => <option key={code}>{code}</option>)}</Select>
       <Button onClick={() => onNavigate('payments')}><Plus size={17} />Record cash</Button>
     </PageHeading>
@@ -116,8 +116,8 @@ export function LandlordDashboard({ accountId, name, defaultCurrency, timezone, 
           </a>)}
         </Card>
       </div>
-      <Card title="Property performance" subtitle="Rent cash and occupancy for your selected currency"
-        action={<a className="text-link" href="/connected#properties" onClick={(event) => { event.preventDefault(); onNavigate('properties'); }}>View properties</a>}>
+      <Card title="Building performance" subtitle="Rent cash and occupancy for your selected currency"
+        action={<a className="text-link" href="/connected#properties" onClick={(event) => { event.preventDefault(); onNavigate('properties'); }}>View buildings</a>}>
         <div className="performance-grid">
           {properties.map((property, index) => <a className="performance-property" href="/connected#properties" key={property.id} onClick={(event) => { event.preventDefault(); onProperty(property.id); }}>
             <div className={'mini-art art-' + (index % 3 + 1)}><Building2 size={25} /></div>
@@ -126,13 +126,13 @@ export function LandlordDashboard({ accountId, name, defaultCurrency, timezone, 
             <div className="between muted"><span>{property.occupied}/{property.units} occupied</span><strong>{money(Number(data.summary.byProperty.find((row) => row.propertyId === property.id && row.currency === currency)?.cashReceived ?? 0), currency)}</strong></div>
           </a>)}
         </div>
-        {!properties.length && <Empty title="No properties in this currency" description="Add your first property to start building your portfolio." action={<Button onClick={() => onNavigate('properties')}>Add property</Button>} />}
+        {!properties.length && <Empty title="No buildings in this currency" description="Add your first building to start building your portfolio." action={<Button onClick={() => onNavigate('properties')}>Add building</Button>} />}
       </Card>
       <Card title="Recent cash receipts" subtitle="Your latest posted collections" action={<a className="text-link" href="/connected#payments" onClick={(event) => { event.preventDefault(); onNavigate('payments'); }}>View all receipts</a>}>
         <DataTable search={false} rows={recent} columns={[
           { label: 'Receipt', render: (receipt) => <a className="text-link" href="/connected#payments" onClick={(event) => { event.preventDefault(); onNavigate('payments'); }}>{receipt.receiptNumber}</a> },
           { label: 'Tenant', render: (receipt) => receipt.tenantName ?? 'Tenant' },
-          { label: 'Property', render: (receipt) => receipt.propertyName ?? data.properties.find((property) => property.id === receipt.propertyId)?.name },
+          { label: 'Building', render: (receipt) => receipt.propertyName ?? data.properties.find((property) => property.id === receipt.propertyId)?.name },
           { label: 'Date received', render: (receipt) => dateInZone(data.properties.find((property) => property.id === receipt.propertyId)?.timezone ?? timezone, new Date(receipt.receivedAt)) },
           { label: 'Amount', render: (receipt) => <strong>{money(Number(receipt.amountReceived), currency)}</strong>, className: 'numeric' },
           { label: 'Method', render: (receipt) => <Badge tone="neutral">{receipt.method}</Badge> },

@@ -8,7 +8,30 @@ import {
   type OwnershipShareReport,
   type TaxSummaryReport,
 } from '@/lib/reports-client';
-import { Alert, Badge, Button, Card, DataTable, Field, Input, KV, Select, SideAlert } from './ui';
+import { Download } from 'lucide-react';
+import {
+  formatDate,
+  formatDateTime,
+  formatEnumLabel,
+  formatMoney,
+  formatPercent,
+} from '@/lib/display';
+import {
+  ActionMenu,
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CopyReference,
+  DataTable,
+  DateInput,
+  DateRangeField,
+  DisabledActionHint,
+  Field,
+  Input,
+  KV,
+  Select,
+} from './ui';
 
 interface PropertyOption {
   id: string;
@@ -197,16 +220,16 @@ export function AccountingReportsWorkspace({
   return (
     <>
       {error && <Alert tone="error">{error}</Alert>}
-      {message && <SideAlert onClose={() => setMessage('')}>{message}</SideAlert>}
+      {message && <Alert tone="success">{message}</Alert>}
       {view !== 'reports' && role !== 'coowner' && (
         <Card
-          title={view === 'all' ? 'Property Operating Expenses (Live)' : view === 'approvals' ? 'Expense approvals' : 'Property operating expenses'}
-          subtitle="Record property expenses and review requests awaiting landlord approval."
+          title={view === 'all' ? 'Building Operating Expenses (Live)' : view === 'approvals' ? 'Expense approvals' : 'Building operating expenses'}
+          subtitle="Record building expenses and review requests awaiting landlord approval."
         >
-          {view !== 'approvals' && <div className="connected-upload">
-            <Field label="Property">
+          {view !== 'approvals' && <div className="app-inline-form-grid">
+            <Field label="Building">
               <Select value={expPropId} onChange={(e) => setExpPropId(e.target.value)} disabled={busy}>
-                <option value="">Select property…</option>
+                <option value="">Select building…</option>
                 {properties.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -225,19 +248,17 @@ export function AccountingReportsWorkspace({
                 disabled={busy}
               />
             </Field>
-            <Field label="Effective Date">
-              <Input
-                type="date"
-                value={expDate}
-                onChange={(e) => setExpDate(e.target.value)}
-                disabled={busy}
-              />
-            </Field>
+            <DateInput
+              label="Effective date"
+              value={expDate}
+              onChange={setExpDate}
+              disabled={busy}
+            />
             <Field label="Category">
               <Select value={expCategory} onChange={(e) => setExpCategory(e.target.value)} disabled={busy}>
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
-                    {c.replaceAll('_', ' ')}
+                    {formatEnumLabel(c)}
                   </option>
                 ))}
               </Select>
@@ -258,12 +279,34 @@ export function AccountingReportsWorkspace({
                 disabled={busy}
               />
             </Field>
-            <Button onClick={handleCreateExpense} disabled={busy || !expPropId || !expAmount || !expDesc}>
-              {role === 'landlord' ? 'Confirm & authorize expense' : 'Submit for approval'}
-            </Button>
+            <DisabledActionHint
+              disabled={busy || !expPropId || !expAmount || !expDesc}
+              reason={
+                !expPropId
+                  ? 'Choose a building.'
+                  : !expAmount
+                    ? 'Enter an amount.'
+                    : !expDesc
+                      ? 'Describe the expense.'
+                      : undefined
+              }
+            >
+              <Button onClick={handleCreateExpense} disabled={busy || !expPropId || !expAmount || !expDesc}>
+                {role === 'landlord' ? 'Confirm & authorize expense' : 'Submit for approval'}
+              </Button>
+            </DisabledActionHint>
           </div>}
 
           <DataTable
+            searchOnlyWhenPaginated
+            searchLabel="Search expenses"
+            placeholder="Search description, vendor or building…"
+            empty={view === 'approvals' ? 'No expense requests awaiting approval' : 'No expenses recorded yet'}
+            emptyDescription={
+              view === 'approvals'
+                ? 'Expense requests submitted by staff for landlord approval will appear here.'
+                : 'Record a building expense above to track authorized spending.'
+            }
             rows={view === 'approvals' ? expenses.filter((expense) => expense.status === 'pending_approval') : expenses}
             columns={[
               {
@@ -272,14 +315,15 @@ export function AccountingReportsWorkspace({
                   <span>
                     <strong>{e.description}</strong>
                     <small>
-                      {e.propertyName} · {e.expenseDate} · {e.category.replaceAll('_', ' ')}
+                      {e.propertyName} · {formatDate(e.expenseDate)} · {formatEnumLabel(e.category)}
                     </small>
                   </span>
                 ),
               },
               {
                 label: 'Amount',
-                render: (e) => `${e.currency} ${e.amount.toLocaleString()}`,
+                className: 'numeric',
+                render: (e) => <strong>{formatMoney(e.amount, e.currency)}</strong>,
               },
               {
                 label: 'Status',
@@ -293,7 +337,7 @@ export function AccountingReportsWorkspace({
                           : 'red'
                     }
                   >
-                    {e.status.replaceAll('_', ' ')}
+                    {formatEnumLabel(e.status)}
                   </Badge>
                 ),
               },
@@ -301,11 +345,11 @@ export function AccountingReportsWorkspace({
                 label: 'Action',
                 render: (e) =>
                   role === 'landlord' && e.status === 'pending_approval' ? (
-                    <span style={{ display: 'flex', gap: 6 }}>
-                      <Button variant="ghost" onClick={() => handleDecideExpense(e, 'authorize')} disabled={busy}>
+                    <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <Button variant="secondary" onClick={() => handleDecideExpense(e, 'authorize')} disabled={busy}>
                         Authorize
                       </Button>
-                      <Button variant="ghost" onClick={() => handleDecideExpense(e, 'reject')} disabled={busy}>
+                      <Button variant="danger" onClick={() => handleDecideExpense(e, 'reject')} disabled={busy}>
                         Reject
                       </Button>
                     </span>
@@ -322,30 +366,24 @@ export function AccountingReportsWorkspace({
         title={view === 'all' ? 'Accounting, Tax, Ownership Shares & Exports (Live)' : 'Accounting, tax & ownership reports'}
         subtitle="Review account summaries, issue report snapshots and download CSV or PDF reports."
       >
-        <div className="connected-upload">
-          <Field label="Period start">
-            <Input
-              type="date"
-              value={periodStart}
-              onChange={(e) => setPeriodStart(e.target.value)}
-              disabled={busy}
-            />
-          </Field>
-          <Field label="Period end">
-            <Input
-              type="date"
-              value={periodEnd}
-              onChange={(e) => setPeriodEnd(e.target.value)}
-              disabled={busy}
-            />
-          </Field>
-          <Field label="Property filter">
+        <div className="app-inline-form-grid">
+          <DateRangeField
+            groupLabel="Report period"
+            fromLabel="Period start"
+            toLabel="Period end"
+            fromValue={periodStart}
+            toValue={periodEnd}
+            disabled={busy}
+            onFromChange={setPeriodStart}
+            onToChange={setPeriodEnd}
+          />
+          <Field label="Building">
             <Select
               value={filterPropertyId}
               onChange={(e) => setFilterPropertyId(e.target.value)}
               disabled={busy}
             >
-              <option value="">All authorized properties</option>
+              <option value="">All authorized buildings</option>
               {properties.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -353,20 +391,35 @@ export function AccountingReportsWorkspace({
               ))}
             </Select>
           </Field>
-          <Button variant="ghost" onClick={() => handleExport('monthly_landlord_summary', 'csv')} disabled={busy}>
-            Export Summary CSV
-          </Button>
-          <Button variant="ghost" onClick={() => handleExport('tax_summary', 'pdf')} disabled={busy}>
-            Export Tax PDF
-          </Button>
-          <Button variant="ghost" onClick={() => handleExport('ownership_share_summary', 'csv')} disabled={busy}>
-            Export Shares CSV
-          </Button>
-          {role !== 'coowner' && (
-            <Button onClick={() => handleIssueSnapshot('ownership_share_summary')} disabled={busy}>
-              Issue immutable snapshot
-            </Button>
-          )}
+          <div className="app-inline-form-actions">
+            <ActionMenu
+              label="Export"
+              icon={<Download size={16} aria-hidden="true" />}
+              disabled={busy}
+              items={[
+                {
+                  label: 'Export Summary CSV',
+                  description: 'Monthly landlord summary',
+                  onSelect: () => void handleExport('monthly_landlord_summary', 'csv'),
+                },
+                {
+                  label: 'Export Tax PDF',
+                  description: 'Accounting and tax summary',
+                  onSelect: () => void handleExport('tax_summary', 'pdf'),
+                },
+                {
+                  label: 'Export Shares CSV',
+                  description: 'Ownership share summary',
+                  onSelect: () => void handleExport('ownership_share_summary', 'csv'),
+                },
+              ]}
+            />
+            {role !== 'coowner' && (
+              <Button variant="secondary" onClick={() => handleIssueSnapshot('ownership_share_summary')} disabled={busy}>
+                Issue immutable snapshot
+              </Button>
+            )}
+          </div>
         </div>
 
         {dashboard && (
@@ -374,13 +427,13 @@ export function AccountingReportsWorkspace({
             <h4>Portfolio & Financial Overview</h4>
             <KV
               items={[
-                ['Properties / Units', `${dashboard.portfolio.propertiesCount} properties · ${dashboard.portfolio.totalUnits} units (${dashboard.portfolio.occupiedUnits} occupied, ${dashboard.portfolio.vacantUnits} vacant)`],
-                ['Occupancy rate', `${dashboard.portfolio.occupancyRatePercent}%`],
+                ['Buildings / Units', `${dashboard.portfolio.propertiesCount} properties · ${dashboard.portfolio.totalUnits} units (${dashboard.portfolio.occupiedUnits} occupied, ${dashboard.portfolio.vacantUnits} vacant)`],
+                ['Occupancy rate', formatPercent(dashboard.portfolio.occupancyRatePercent)],
                 ['Overdue invoices', `${dashboard.overdueSummary.overdueInvoicesCount}`],
                 ...dashboard.financialByCurrency.map(
                   (f): [string, string] => [
                     `Totals (${f.currency})`,
-                    `Allocated ${f.totalAllocated.toLocaleString()} · Auth Expenses ${f.authorizedExpenses.toLocaleString()} · Net ${f.collectedLessAuthorizedExpenses.toLocaleString()} · Deposits Held ${f.securityDepositsHeld.toLocaleString()} · Credit ${f.unappliedOrdinaryCredit.toLocaleString()}`,
+                    `Allocated ${formatMoney(f.totalAllocated, f.currency)} · Authorized expenses ${formatMoney(f.authorizedExpenses, f.currency)} · Net ${formatMoney(f.collectedLessAuthorizedExpenses, f.currency)} · Deposits held ${formatMoney(f.securityDepositsHeld, f.currency)} · Credit ${formatMoney(f.unappliedOrdinaryCredit, f.currency)}`,
                   ],
                 ),
               ]}
@@ -410,11 +463,11 @@ export function AccountingReportsWorkspace({
                 })),
               )}
               columns={[
-                { label: 'Property', render: (r) => `${r.propertyName} (${r.mode})` },
-                { label: 'Owner Party', render: (r) => `${r.partyName} (${r.percentage}%)` },
-                { label: 'Attributed Income', render: (r) => `${r.currency} ${r.income.toLocaleString()}` },
-                { label: 'Attributed Auth Expenses', render: (r) => `${r.currency} ${r.expenses.toLocaleString()}` },
-                { label: 'Attributed Net Measure', render: (r) => <strong>{`${r.currency} ${r.net.toLocaleString()}`}</strong> },
+                { label: 'Building', render: (r) => `${r.propertyName} (${formatEnumLabel(r.mode)})` },
+                { label: 'Owner party', render: (r) => `${r.partyName} (${formatPercent(r.percentage)})` },
+                { label: 'Attributed income', className: 'numeric', render: (r) => formatMoney(r.income, r.currency) },
+                { label: 'Attributed authorized expenses', className: 'numeric', render: (r) => formatMoney(r.expenses, r.currency) },
+                { label: 'Attributed net measure', className: 'numeric', render: (r) => <strong>{formatMoney(r.net, r.currency)}</strong> },
               ]}
             />
           </div>
@@ -430,11 +483,11 @@ export function AccountingReportsWorkspace({
               search={false}
               rows={tax.byProperty.map((p) => ({ id: `${p.propertyId}:${p.currency}`, ...p }))}
               columns={[
-                { label: 'Property', render: (p) => p.propertyName },
-                { label: 'Recognized Income', render: (p) => `${p.currency} ${p.grossRecognizedRentalIncome.toLocaleString()}` },
-                { label: 'Deductible Expenses', render: (p) => `${p.currency} ${p.deductibleAuthorizedExpenses.toLocaleString()}` },
-                { label: 'Net Before Tax', render: (p) => <strong>{`${p.currency} ${p.netRentalIncomeBeforeTax.toLocaleString()}`}</strong> },
-                { label: 'Excluded Deposits', render: (p) => `${p.currency} ${p.excludedSecurityDepositsHeld.toLocaleString()}` },
+                { label: 'Building', render: (p) => p.propertyName },
+                { label: 'Recognized income', className: 'numeric', render: (p) => formatMoney(p.grossRecognizedRentalIncome, p.currency) },
+                { label: 'Deductible expenses', className: 'numeric', render: (p) => formatMoney(p.deductibleAuthorizedExpenses, p.currency) },
+                { label: 'Net before tax', className: 'numeric', render: (p) => <strong>{formatMoney(p.netRentalIncomeBeforeTax, p.currency)}</strong> },
+                { label: 'Excluded deposits', className: 'numeric', render: (p) => formatMoney(p.excludedSecurityDepositsHeld, p.currency) },
               ]}
             />
           </div>
@@ -451,15 +504,20 @@ export function AccountingReportsWorkspace({
                   label: 'Report',
                   render: (r) => (
                     <span>
-                      <strong>{r.reportType.replaceAll('_', ' ')}</strong>
+                      <strong>{formatEnumLabel(r.reportType)}</strong>
                       <small>
-                        {r.periodStart} to {r.periodEnd} · rev {r.revisionNumber}
+                        {formatDate(r.periodStart)} to {formatDate(r.periodEnd)} · revision {r.revisionNumber}
                       </small>
                     </span>
                   ),
                 },
-                { label: 'SHA-256', render: (r) => <code>{r.snapshotSha256.slice(0, 16)}…</code> },
-                { label: 'Issued At', render: (r) => new Date(r.issuedAt).toLocaleString() },
+                {
+                  label: 'Checksum',
+                  render: (r) => (
+                    <CopyReference value={r.snapshotSha256} buttonLabel="Copy checksum" revealLabel={r.snapshotSha256.slice(0, 12) + '…'} />
+                  ),
+                },
+                { label: 'Issued', render: (r) => formatDateTime(r.issuedAt) },
               ]}
             />
           </div>

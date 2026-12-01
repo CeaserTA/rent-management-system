@@ -1,0 +1,63 @@
+{
+  "recorded_on": "2026-11-26",
+  "change_request": "CR-006",
+  "status": "local_complete_for_review",
+  "acceptance": "awaiting_user_review",
+  "account_platform_api_passed": 25,
+  "connected_browser_passed": 1,
+  "web_unit_passed": 30,
+  "api_compilation": "passed",
+  "web_typecheck": "passed",
+  "web_production_build": "passed",
+  "work_packages": [
+    "LP-11",
+    "LP-13",
+    "LP-40"
+  ],
+  "new_requirement": "SUP-003",
+  "checks": [
+    "Admin-only responses",
+    "Principal-only account history and replies",
+    "Independent landlord/staff/tenant denials",
+    "Same-account parent foreign key",
+    "Database responder authority",
+    "Revoked session and replay rejection",
+    "Immutable replies",
+    "Concurrent retry deduplication including UUID casing",
+    "Bounded pagination past 100 replies and original messages",
+    "No raw response in generic audit/replay results",
+    "Privileged reply reads audited against request ID",
+    "Failure preserves reply draft; successful send clears it",
+    "Safe text rendering",
+    "Landlord can read response after refresh/reload",
+    "Support stays on sidebar and off dashboard",
+    "Selected mobile accessibility"
+  ],
+  "migrations": [
+    "0021_support_replies",
+    "0022_support_reply_authority_lock"
+  ],
+  "previous_applied_migrations_0001_to_0020_unchanged": true,
+  "source_archive_unique_hash_checks": 47,
+  "source_archive_unchanged": true,
+  "desktop_mobile_screenshots_visually_reviewed": true,
+  "initial_failures_resolved": [
+    "Invoker row-lock permission on privileged grants corrected with a controlled trigger function, without broadening account role privileges",
+    "Browser failure injection narrowed to POST because landlord history now also uses GET on the support resource"
+  ],
+  "delivery": "Persistent in-app responses; refresh controls retrieve replies. No external email or response-SLA automation added.",
+  "test_data": "Explicit synthetic accounts, messages and responses only",
+  "original_phase_count": 11,
+  "additional_original_phases_completed": 0,
+  "original_phase_acceptance_changed": false,
+  "external_deployment_performed": false,
+  "evidence_sha256": {
+    ".cache/support-replies-api-final.log": "d45abffd12c3af5f47840829d495cd9b8b9ec534eb8435d64100c76eaa0de4a5",
+    ".cache/support-replies-browser-final.log": "b36df7e2aa17bdbaa641775a92955ae88450f5f1005dc182122df122a47a1eb1",
+    ".cache/support-replies-web-unit.log": "bb63538b8a151973c16d1726987a939c600925c6ddf96fa708ccc8e4a5d3262b",
+    ".cache/support-replies-web-build.log": "520bc268d45e14d7691d47fd339870f774ab15efb42abc27070212ad26716560",
+    ".cache/support-replies-web-typecheck.log": "44cf36c36608725dca7526281cceebfb784af3e71950f4ac3111571a71b4f293",
+    ".cache/support-replies-landlord-mobile.png": "8feebf1409bf8e3661f6eb1c0a334b25cb4ce8b50613aa5d830486b329b5c06f",
+    ".cache/support-replies-admin-desktop.png": "9757ae4515c3e313925016acfadcf2634edcdbdd452dd4cd31700255ab11264c"
+  }
+}

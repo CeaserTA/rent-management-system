@@ -107,7 +107,7 @@ export function execute(source: State, session: Session, command: Command): Stat
   const allowedProperties = new Set(member?.properties ?? []);
   const assertProperty = (propertyId: string) => {
     if (member && !allowedProperties.has(propertyId))
-      throw new Error('This property is outside the staff grant.');
+      throw new Error('This building is outside the staff grant.');
   };
   if ('value' in command && command.type !== 'account') {
     const v = command.value as unknown as Record<string, unknown>;
@@ -124,7 +124,7 @@ export function execute(source: State, session: Session, command: Command): Stat
       ensure(
         !s.properties.some((p) => p.id === command.value.id) ||
           allowedProperties.has(command.value.id),
-        'Property access is required.',
+        'Building access is required.',
       );
   }
   if (command.type !== 'account') {
@@ -141,7 +141,7 @@ export function execute(source: State, session: Session, command: Command): Stat
   switch (command.type) {
     case 'property': {
       const p = command.value;
-      ensure(canEdit(session.role), 'Property access required.');
+      ensure(canEdit(session.role), 'Building access required.');
       for (const h of p.owners) {
         const error = ownershipError(h.shares, account!.principal);
         ensure(!error, error);
@@ -162,9 +162,11 @@ export function execute(source: State, session: Session, command: Command): Stat
       if (p.archived)
         ensure(
           !s.leases.some((l) => l.status === 'Active' && propertyForLease(s, l).id === p.id),
-          'End active tenancies through move-out before archiving the property.',
+          'End active tenancies through move-out before archiving the building.',
         );
-      ensure(p.name.trim() && p.address.trim(), 'Enter a property name and address.');
+      ensure(p.name.trim() && p.address.trim(), 'Enter a building name and address.');
+      ensure(p.totalFloors === undefined || (Number.isInteger(p.totalFloors) && p.totalFloors > 0), 'Enter a positive whole number of floors.');
+      ensure(p.totalParkingSlots === undefined || (Number.isInteger(p.totalParkingSlots) && p.totalParkingSlots >= 0), 'Enter a nonnegative whole number of parking slots.');
       save('properties', p);
       entity = p.id;
       break;
@@ -189,7 +191,7 @@ export function execute(source: State, session: Session, command: Command): Stat
             x.propertyId === u.propertyId &&
             x.name.toLowerCase() === u.name.toLowerCase(),
         ),
-        'Unit names must be unique within a property.',
+        'Unit names must be unique within a building.',
       );
       save('units', u);
       entity = u.id;
@@ -201,13 +203,6 @@ export function execute(source: State, session: Session, command: Command): Stat
         t.name.trim() && (t.phone.trim() || t.email.trim()),
         'A name and at least one contact method are required.',
       );
-      if (t.identity === 'Exception')
-        ensure(
-          session.role === 'Landlord' && t.identityNote.trim(),
-          'Only the landlord may authorize a reasoned identity exception.',
-        );
-      if (t.identity === 'Verified')
-        ensure(t.identityNote.trim() && t.identifier?.trim(), 'Record the verification basis.');
       save('tenants', t);
       entity = t.id;
       break;
@@ -290,11 +285,11 @@ export function execute(source: State, session: Session, command: Command): Stat
             l.tenantId === p.tenantId &&
             propertyForLease(s, l).id === p.propertyId,
         ),
-        'Select a property rented by this tenant.',
+        'Select a building rented by this tenant.',
       );
       ensure(
         Number.isFinite(p.amount) && p.amount > 0 && p.currency === prop!.currency,
-        'Check cash amount and property currency.',
+        'Check cash amount and building currency.',
       );
       ensure(
         !s.payments.some((x) => x.accountId === p.accountId && x.reference === p.reference),
@@ -431,7 +426,7 @@ export function execute(source: State, session: Session, command: Command): Stat
         b!.predecessor === a!.id &&
           a!.tenantId === b!.tenantId &&
           propertyForLease(s, a!).id === propertyForLease(s, b!).id,
-        'Select the linked renewal for the same tenant and property.',
+        'Select the linked renewal for the same tenant and building.',
       );
       ensure(
         Number.isFinite(command.amount) &&
@@ -480,7 +475,7 @@ export function execute(source: State, session: Session, command: Command): Stat
           m.properties.every((p) =>
             s.properties.some((x) => x.accountId === session.accountId && x.id === p),
           ),
-        'Select at least one property from this account.',
+        'Select at least one building from this account.',
       );
       ensure(m.email.includes('@') && m.name.trim(), 'Enter a name and valid email.');
       save('members', m);

@@ -159,8 +159,6 @@ export function leaseError(s: State, l: Lease) {
   if (!unit || !tenant) return 'Select a tenant and unit from this landlord account.';
   if (l.end && l.start > l.end) return 'End date must be on or after start date.';
   if (l.rent <= 0 || l.deposit < 0) return 'Check rent and deposit amounts.';
-  if (l.status === 'Active' && tenant.identity === 'Pending')
-    return 'Verify the tenant identity or authorize an exception before activation.';
   if (
     l.status === 'Active' &&
     s.leases.some(

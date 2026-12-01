@@ -1,0 +1,84 @@
+{
+  "change": "CR-001",
+  "result": "PASS",
+  "checks_passed": 14,
+  "checks": [
+    {
+      "check": "Seven original sources and archived readiness bytes unchanged",
+      "result": "PASS",
+      "count": 7
+    },
+    {
+      "check": "Six complete revision documents have current source hashes and honest review status",
+      "result": "PASS",
+      "count": 6
+    },
+    {
+      "check": "All legacy statements/priorities and current PRD/FRS IDs reconcile without repurposed retired IDs",
+      "result": "PASS",
+      "count": 190
+    },
+    {
+      "check": "Work graph and requirement/test references resolve; no application completion fabricated",
+      "result": "PASS",
+      "count": 251
+    },
+    {
+      "check": "All nonfunctional original bullets retain lineage",
+      "result": "PASS",
+      "count": 46
+    },
+    {
+      "check": "Confirmed choices and final policy values separated from later operational inputs",
+      "result": "PASS",
+      "count": 29
+    },
+    {
+      "check": "Sole/joint, invalid shares, rental-source and retained financial/date fixtures independently recomputed",
+      "result": "PASS",
+      "count": 22
+    },
+    {
+      "check": "All ten user-accepted policies are final in every current Markdown specification",
+      "result": "PASS",
+      "count": 10
+    },
+    {
+      "check": "Password reset/PDF/CSV launch inclusion and optional-feature deferrals propagated consistently",
+      "result": "PASS",
+      "count": 15
+    },
+    {
+      "check": "Expected landlord/staff authority, expense and recognition examples match final policies",
+      "result": "PASS",
+      "count": 8
+    },
+    {
+      "check": "Phase count is eleven, ten development/delivery phases remain, and all archived versions stay intact",
+      "result": "PASS",
+      "count": 11
+    },
+    {
+      "check": "Six local prototypes have valid labels/nav/assets/context references and no network/persistence",
+      "result": "PASS",
+      "count": 6
+    },
+    {
+      "check": "Current documentation/readiness local links resolve",
+      "result": "PASS",
+      "count": 13
+    },
+    {
+      "check": "Current project state records sole/joint choices and preserves Phase 1 stop",
+      "result": "PASS"
+    }
+  ],
+  "scope": "Source/document/traceability/expected-fixture/static-prototype readiness checks only.",
+  "application_tests_executed": 0,
+  "browser_qa": "not_executed_no_browser_tool_available",
+  "phase_1_started": false,
+  "final_policy_checks_passed": true,
+  "final_policy_count": 10,
+  "implementation_phase_count": 11,
+  "remaining_phase_count": 10
+}

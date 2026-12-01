@@ -52,3 +52,17 @@ export const invoiceFilter = z
   })
   .strict()
   .refine((x) => !x.from || !x.to || x.to >= x.from, 'End filter cannot precede start.');
+export const invoiceExportFilter = z
+  .object({
+    format: z.enum(['csv', 'pdf']).default('csv'),
+    leaseId: z.uuid().optional(),
+    tenantId: z.uuid().optional(),
+    propertyId: z.uuid().optional(),
+    documentState: z.enum(['issued', 'void', 'waived']).optional(),
+    paymentState: z.enum(['unpaid', 'part_paid', 'paid', 'settled']).optional(),
+    delinquency: z.enum(['upcoming', 'due_today', 'within_grace', 'overdue', 'none']).optional(),
+    from: businessDate.optional(),
+    to: businessDate.optional(),
+  })
+  .strict()
+  .refine((x) => !x.from || !x.to || x.to >= x.from, 'End filter cannot precede start.');

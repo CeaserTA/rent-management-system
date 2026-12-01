@@ -1,5 +1,7 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Plus } from 'lucide-react';
 import {
   leasesClient,
   type Lease,
@@ -11,16 +13,54 @@ import {
   type Schedule,
   type LeaseInput,
 } from '@/lib/leases-client';
+import {
+  formatBillingCycle,
+  formatDate,
+  formatDateRange,
+  formatDateTime,
+  formatEnumLabel,
+  formatLeaseEventName,
+  formatLeaseSourceKind,
+  formatMoney,
+  formatMoveOutCheck,
+  formatProrationSummary,
+  isCompleteIsoDate,
+  stripNumericTrailingZeros,
+} from '@/lib/display';
 import { foundationClient } from '@/lib/foundation-client';
-import { Alert, Badge, Button, Card, DataTable, Drawer, Field, Form, Input, Select, SideAlert } from './ui';
-const human = (x: string) => x.replaceAll('_', ' ');
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CopyReference,
+  DataTable,
+  DateInput,
+  DisabledActionHint,
+  Drawer,
+  Empty,
+  Field,
+  FileUploadBox,
+  FilterBar,
+  Form,
+  Input,
+  RefreshButton,
+  Select,
+} from './ui';
+
+type LeaseDetailTab = 'summary' | 'schedule' | 'documents' | 'history' | 'moveout';
+
 export function LeaseWorkspace({
   accountId,
   tenantView = false,
+  moveOutView = false,
+  children,
   onChanged,
 }: {
   accountId: string;
   tenantView?: boolean;
+  moveOutView?: boolean;
+  children?: (displayLeases: readonly Lease[]) => ReactNode;
   onChanged?: () => void;
 }) {
   const [cap, setCap] = useState<{ readLeases: boolean; createLease: boolean } | null>(null),
@@ -30,6 +70,7 @@ export function LeaseWorkspace({
     [files, setFiles] = useState<LeaseFile[]>([]),
     [moveout, setMoveout] = useState<MoveOut | null>(null),
     [schedule, setSchedule] = useState<Schedule | null>(null),
+    [detailTab, setDetailTab] = useState<LeaseDetailTab>('summary'),
     [mode, setMode] = useState<string | null>(null),
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
@@ -37,12 +78,24 @@ export function LeaseWorkspace({
     [state, setState] = useState(''),
     [expiry, setExpiry] = useState(''),
     [upload, setUpload] = useState<File | null>(null);
+
   const seq = useRef(0),
     filter = useRef<Record<string, string>>({}),
-    selectedId = useRef<string | null>(null);
+    selectedId = useRef<string | null>(null),
+    expiryTimer = useRef<number | null>(null),
+    tabRefs = useRef<Record<LeaseDetailTab, HTMLButtonElement | null>>({
+      summary: null,
+      schedule: null,
+      documents: null,
+      history: null,
+      moveout: null,
+    });
+
   async function open(id: string) {
     const n = ++seq.current;
+    const switchingLease = selectedId.current !== id;
     selectedId.current = id;
+    if (switchingLease) setDetailTab('summary');
     setSelected(null);
     setSchedule(null);
     setFiles([]);
@@ -72,6 +125,7 @@ export function LeaseWorkspace({
       if (n === seq.current) setBusy(false);
     }
   }
+
   async function load(id?: string) {
     const n = ++seq.current;
     setBusy(true);
@@ -100,19 +154,45 @@ export function LeaseWorkspace({
       if (n === seq.current) setBusy(false);
     }
   }
+
   useEffect(() => {
     void load();
     return () => {
       seq.current++;
       selectedId.current = null;
+      if (expiryTimer.current) window.clearTimeout(expiryTimer.current);
     };
   }, [accountId]);
+
+  function applyFilters(nextState: string, nextExpiry: string, debounceMs = 0) {
+    if (expiryTimer.current) window.clearTimeout(expiryTimer.current);
+    if (nextExpiry && !isCompleteIsoDate(nextExpiry)) return;
+    const run = () => {
+      filter.current = { state: nextState, expiryOnOrBefore: nextExpiry };
+      void load();
+    };
+    if (debounceMs > 0) {
+      expiryTimer.current = window.setTimeout(run, debounceMs);
+    } else {
+      run();
+    }
+  }
+
+  function clearFilters() {
+    if (expiryTimer.current) window.clearTimeout(expiryTimer.current);
+    setState('');
+    setExpiry('');
+    filter.current = {};
+    void load();
+  }
+
   async function done(text: string, id = selectedId.current ?? undefined) {
     setMode(null);
     setMessage(text);
     await load(id);
     onChanged?.();
   }
+
   async function prepare(next: string) {
     setError('');
     try {
@@ -122,487 +202,883 @@ export function LeaseWorkspace({
       setError((e as Error).message);
     }
   }
+
   if (cap && !cap.readLeases) return null;
+
+  const hasActiveFilters = Boolean(state || expiry);
+  const showDocumentsTab = Boolean(selected && (tenantView || selected.permissions.documents));
+  const showMoveOutTab = Boolean(
+    selected && !tenantView && (moveout || (selected.permissions.moveout && selected.storedState === 'active')),
+  );
+
+  const visibleTabs: { id: LeaseDetailTab; label: string; count?: number }[] = [
+    { id: 'summary', label: 'Summary' },
+    { id: 'schedule', label: 'Rent schedule' },
+    ...(showDocumentsTab
+      ? [{ id: 'documents' as const, label: 'Documents', count: files.length }]
+      : []),
+    { id: 'history', label: 'History', count: selected?.termsVersions.length },
+    ...(showMoveOutTab ? [{ id: 'moveout' as const, label: 'Move-out' }] : []),
+  ];
+
+  function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const dir = e.key === 'ArrowRight' ? 1 : -1;
+    const next = visibleTabs[(idx + dir + visibleTabs.length) % visibleTabs.length].id;
+    setDetailTab(next);
+    tabRefs.current[next]?.focus();
+  }
+
+  const predecessorLease = selected?.previousLeaseId
+    ? rows.find((r) => r.id === selected.previousLeaseId)
+    : undefined;
+
   return (
     <section className="lease-workspace" aria-label={tenantView ? 'My leases' : 'Leases workspace'}>
       {error && <Alert tone="error">{error}</Alert>}
-      {message && <SideAlert onClose={() => setMessage('')}>{message}</SideAlert>}
+      {message && <Alert tone="success">{message}</Alert>}
+
       <Card
         title={tenantView ? 'My leases' : 'Leases'}
         subtitle={
           tenantView
             ? 'Your rental terms, schedule previews and shared lease documents.'
-            : 'Lease terms, occupancy commitments, renewal history and move-out review.'
+            : 'Lease agreements, rent terms, renewal history and move-out readiness.'
         }
         action={
-          <div className="button-row">
-            <Button variant="secondary" disabled={busy} onClick={() => void load()}>
-              Refresh leases
-            </Button>
+          <div className="inline-actions">
+            <RefreshButton label="Refresh leases" busy={busy} onClick={() => void load()} />
             {cap?.createLease && (
-              <Button disabled={busy} onClick={() => void prepare('create')}>
+              <Button variant={moveOutView ? 'secondary' : 'primary'} disabled={busy} onClick={() => void prepare('create')}>
+                <Plus size={16} aria-hidden="true" />
                 Create lease
               </Button>
             )}
           </div>
         }
       >
-        <div className="form-grid">
-          <Field label="Lease status filter">
-            <Select value={state} onChange={(e) => setState(e.target.value)}>
-              <option value="">Any status</option>
+        <FilterBar
+          hasActiveFilters={hasActiveFilters}
+          clearDisabled={busy}
+          onClearFilters={clearFilters}
+        >
+          <Field label="Status">
+            <Select
+              value={state}
+              onChange={(e) => {
+                const next = e.target.value;
+                setState(next);
+                applyFilters(next, expiry);
+              }}
+            >
+              <option value="">All statuses</option>
               {['draft', 'scheduled', 'active', 'expired', 'cancelled'].map((x) => (
                 <option key={x} value={x}>
-                  {human(x)}
+                  {formatEnumLabel(x)}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field
-            label="Expiry on or before"
-            hint="Choose a date to review upcoming or expired contractual end dates."
-          >
-            <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
-          </Field>
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={() => {
-              filter.current = { state, expiryOnOrBefore: expiry };
-              void load();
+          <DateInput
+            label="Ends on or before"
+            value={expiry}
+            placeholder="Any end date"
+            onChange={(next) => {
+              setExpiry(next);
+              applyFilters(state, next, 220);
             }}
-          >
-            Apply lease filters
-          </Button>
-        </div>
-        {busy && <p role="status">Loading lease information…</p>}
-        <DataTable
-          rows={rows}
-          columns={[
-            {
-              label: 'Tenant / unit',
-              render: (l) => (
-                <span>
-                  <strong>{l.tenantName}</strong>
-                  <small>
-                    {l.propertyName} · {l.unitName}
-                  </small>
-                  <small>Reference {l.id.slice(0, 8)}</small>
-                </span>
-              ),
-            },
-            {
-              label: 'Dates',
-              render: (l) => (
-                <span>
-                  {l.startOn}
-                  <small>to {l.endExclusive ?? 'open end'} (exclusive)</small>
-                </span>
-              ),
-            },
-            { label: 'Status', render: (l) => <Badge>{l.state}</Badge> },
-            {
-              label: 'Action',
-              render: (l) => (
-                <Button variant="ghost" disabled={busy} onClick={() => void open(l.id)}>
-                  Open lease
-                </Button>
-              ),
-            },
-          ]}
-        />
+          />
+        </FilterBar>
       </Card>
-      {selected && (
-        <>
-          <Card
-            title="Lease details"
-            subtitle={
-              selected.tenantName + ' · ' + selected.propertyName + ' · ' + selected.unitName
+
+      {busy && <p className="invoice-loading-banner" role="status">Updating lease records…</p>}
+
+      <div className="app-master-detail">
+        <Card
+          className="lease-list-card"
+          title={tenantView ? 'Your lease agreements' : 'Lease list'}
+          subtitle={rows.length === 1 ? '1 lease shown' : `${rows.length.toLocaleString()} leases shown`}
+        >
+          <DataTable
+            rows={rows}
+            search={true}
+            searchOnlyWhenPaginated={true}
+            searchLabel="Search leases"
+            placeholder="Search tenant, building or unit…"
+            selectedId={selected?.id ?? null}
+            onRowClick={(l) => void open(l.id)}
+            hasActiveFilters={hasActiveFilters}
+            empty={
+              hasActiveFilters
+                ? 'No matching leases'
+                : tenantView
+                  ? 'No active leases yet'
+                  : 'No leases created yet'
             }
-            action={
-              !tenantView ? (
-                <div className="button-row">
-                  {selected.permissions.manage && selected.storedState === 'draft' && (
-                    <Button variant="secondary" disabled={busy} onClick={() => setMode('edit')}>
-                      Edit draft terms
-                    </Button>
-                  )}
-                  {selected.permissions.activate && selected.storedState === 'draft' && (
-                    <Button disabled={busy} onClick={() => setMode('activate')}>
-                      Activate lease
-                    </Button>
-                  )}
-                  {selected.permissions.manage && selected.storedState === 'draft' && (
-                    <Button variant="danger" disabled={busy} onClick={() => setMode('cancel')}>
-                      Cancel draft
-                    </Button>
-                  )}
-                  {selected.permissions.manage && selected.storedState === 'active' && (
-                    <>
-                      <Button variant="secondary" disabled={busy} onClick={() => setMode('amend')}>
-                        Amend future terms
-                      </Button>
-                      <Button
-                        disabled={busy || !selected.endExclusive}
-                        onClick={() => setMode('renew')}
-                      >
-                        Create linked renewal
-                      </Button>
-                    </>
-                  )}
-                  {selected.permissions.moveout && selected.storedState === 'active' && (
-                    <Button variant="secondary" disabled={busy} onClick={() => setMode('moveout')}>
-                      Record move-out review
-                    </Button>
-                  )}
-                </div>
+            emptyDescription={
+              tenantView
+                ? 'Your active lease agreement will appear here once shared by your landlord.'
+                : 'Create a lease draft to agree rent, deposit terms and occupancy dates for a tenant and unit.'
+            }
+            emptyAction={
+              hasActiveFilters ? (
+                <Button type="button" variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : cap?.createLease ? (
+                <Button type="button" variant={moveOutView ? 'secondary' : 'primary'} onClick={() => void prepare('create')}>
+                  Create lease
+                </Button>
               ) : undefined
             }
-          >
-            <p>
-              <Badge>{selected.state}</Badge> · {selected.currency} · {selected.timezone}
-            </p>
-            <p>
-              {selected.startOn} to {selected.endExclusive ?? 'open end'} (end exclusive)
-            </p>
-            <p>
-              Rent:{' '}
-              <strong>
-                {selected.terms.rent} {selected.currency}
-              </strong>{' '}
-              per {human(selected.terms.billingCycle)} period. Grace: {selected.terms.graceDays}{' '}
-              days.
-            </p>
-            <p>
-              Due:{' '}
-              {selected.terms.billingCycle === 'weekly'
-                ? 'period start'
-                : 'day ' +
-                  selected.terms.dueDay +
-                  ' in the period-start month, clamped to month end'}
-              .
-            </p>
-            <p>
-              Proration: {human(selected.terms.prorationRule)}. Late fee:{' '}
-              {selected.terms.feeEnabled
-                ? selected.terms.feeValue +
-                  (selected.terms.feeType === 'percentage'
-                    ? '% of unpaid rent'
-                    : ' ' + selected.currency) +
-                  ' once after grace'
-                : 'disabled'}
-              .
-            </p>
-            <p>
-              Agreed advance periods: {selected.terms.advancePeriods}. This agreement does not
-              record cash received.
-            </p>
-            {selected.previousLeaseId && (
-              <p>
-                Linked predecessor:{' '}
-                <span className="record-reference">{selected.previousLeaseId}</span>
-              </p>
-            )}
-            {!tenantView && (
-              <Alert tone={selected.activationReady ? 'success' : undefined}>
-                {selected.activationReady
-                  ? 'Current tenant identity readiness is satisfied.'
-                  : 'Verify the current tenant identity or record a landlord-authorized exception before activation.'}
-              </Alert>
-            )}
-            {selected.storedState === 'active' && (
-              <p className="muted">
-                A contractual expiry or a move-out notice does not release the unit. Actual vacating
-                and final financial review are required.
-              </p>
-            )}
-          </Card>
-          <Card
-            title="Expected security deposit"
-            subtitle="Contractual expectation, separate from rent income."
-          >
-            <p>
-              Expected under current terms:{' '}
-              <strong>
-                {selected.deposit.expectedAmount} {selected.currency}
-              </strong>
-            </p>
-            <p className="muted">
-              Deposit receipts, held funds, deductions, refunds and renewal carryover are not
-              connected yet. No received or outstanding balance is asserted.
-            </p>
-          </Card>
-          <Card
-            title="Rent schedule preview"
-            subtitle="Calendar preview only. No invoices or cash receipts are created."
-          >
-            <DataTable
-              search={false}
-              rows={(schedule?.items ?? []).map((r) => ({ ...r, id: String(r.index) }))}
-              columns={[
-                {
-                  label: 'Period',
-                  render: (r) => (
-                    <span>
-                      {r.startOn}
-                      <small>
-                        to {r.endExclusive} (exclusive){r.partial ? ' · partial' : ''}
-                      </small>
-                    </span>
-                  ),
-                },
-                {
-                  label: 'Issue / due',
-                  render: (r) => (
-                    <span>
-                      {r.issueOn}
-                      <small>
-                        Due {r.dueOn} · grace ends {r.graceEndOn}
-                      </small>
-                    </span>
-                  ),
-                },
-                {
-                  label: 'Preview rent',
-                  render: (r) => (
-                    <strong>
-                      {r.amount} {r.currency}
-                    </strong>
-                  ),
-                },
-              ]}
-            />
-            {schedule?.nextIndex !== null && schedule?.nextIndex !== undefined && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={async () => {
-                  const id = selected.id,
-                    n = seq.current;
-                  try {
-                    const next = await leasesClient.preview(accountId, id, schedule.nextIndex!);
-                    if (n === seq.current && id === selectedId.current) setSchedule(next);
-                  } catch (e) {
-                    if (n === seq.current) setError((e as Error).message);
-                  }
-                }}
-              >
-                Next schedule periods
-              </Button>
-            )}
-          </Card>
-          {(tenantView || selected.permissions.documents) && (
-            <Card
-              title="Lease documents"
-              subtitle="Only authorized, scanned clean documents can be attached and shared."
-            >
-              {!tenantView && selected.storedState !== 'cancelled' && (
-                <div className="upload-row">
-                  <Field label="Private lease document">
-                    <Input
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png"
-                      disabled={busy}
-                      onChange={(e) => setUpload(e.target.files?.[0] ?? null)}
-                    />
-                  </Field>
-                  <Button
-                    disabled={busy || !upload}
-                    onClick={async () => {
-                      const d = selected;
-                      setBusy(true);
-                      setError('');
-                      try {
-                        await foundationClient.upload(accountId, d.id, upload!);
-                        await done(
-                          'Upload recorded. A clean scan is required before attachment.',
-                          d.id,
-                        );
-                      } catch (e) {
-                        setError((e as Error).message);
-                        try {
-                          const current = await leasesClient.files(accountId, d.id);
-                          if (selectedId.current === d.id) setFiles(current);
-                        } catch {}
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
+            columns={[
+              {
+                label: 'Tenancy',
+                render: (l) => (
+                  <span className="invoice-cell-primary" data-lease-id={l.id}>
+                    <strong title={l.tenantName} className="lease-tenant-name">{l.tenantName}</strong>
+                    <small>
+                      {l.propertyName} · {l.unitName}
+                    </small>
+                  </span>
+                ),
+              },
+              {
+                label: 'Dates',
+                render: (l) => (
+                  <span
+                    className="lease-date-range"
+                    title={
+                      l.endExclusive
+                        ? `End date ${formatDate(l.endExclusive)} is not included`
+                        : undefined
+                    }
                   >
-                    Upload lease document
-                  </Button>
+                    {formatDate(l.startOn)} – {l.endExclusive ? formatDate(l.endExclusive) : 'open-ended'}
+                  </span>
+                ),
+              },
+              {
+                label: 'Status',
+                render: (l) => <Badge>{formatEnumLabel(l.state)}</Badge>,
+              },
+              {
+                label: 'Action',
+                className: 'numeric',
+                render: (l) => {
+                  const isCurrent = selected?.id === l.id;
+                  return (
+                    <Button
+                      type="button"
+                      variant={isCurrent ? 'secondary' : 'ghost'}
+                      disabled={busy}
+                      aria-current={isCurrent ? 'true' : undefined}
+                      onClick={() => void open(l.id)}
+                    >
+                      {isCurrent ? 'Viewing' : 'Open lease'}
+                    </Button>
+                  );
+                },
+              },
+            ]}
+          />
+        </Card>
+
+        <div className="lease-detail-column">
+          {selected ? (
+            <Card className="invoice-detail-card">
+              <div className="invoice-detail-header">
+                <div className="invoice-detail-identity">
+                  <div className="invoice-detail-eyebrow">Selected tenancy</div>
+                  <div className="invoice-detail-title-row">
+                    <h2>Lease details</h2>
+                    <Badge>{formatEnumLabel(selected.state)}</Badge>
+                    <span className="badge neutral invoice-doc-badge">{selected.currency}</span>
+                  </div>
+                  <p className="invoice-detail-subtitle">
+                    {selected.tenantName} · {selected.propertyName} · {selected.unitName}
+                  </p>
+                </div>
+
+                {!tenantView && (
+                  <div className="invoice-detail-actions">
+                    {selected.permissions.activate && selected.storedState === 'draft' && (
+                      <Button disabled={busy} onClick={() => setMode('activate')}>
+                        Activate lease
+                      </Button>
+                    )}
+                    {selected.permissions.manage && selected.storedState === 'draft' && (
+                      <Button variant="secondary" disabled={busy} onClick={() => setMode('edit')}>
+                        Edit draft terms
+                      </Button>
+                    )}
+                    {selected.permissions.manage && selected.storedState === 'draft' && (
+                      <Button variant="danger" disabled={busy} onClick={() => setMode('cancel')}>
+                        Cancel draft
+                      </Button>
+                    )}
+                    {selected.permissions.manage && selected.storedState === 'active' && (
+                      <>
+                        <DisabledActionHint
+                          disabled={busy || !selected.endExclusive}
+                          reason={
+                            !selected.endExclusive
+                              ? 'Open-ended leases do not need a renewal; add an end date to create a linked renewal.'
+                              : undefined
+                          }
+                        >
+                          <Button
+                            disabled={busy || !selected.endExclusive}
+                            disabledReason={
+                              !selected.endExclusive
+                                ? 'Open-ended leases do not need a renewal; add an end date to create a linked renewal.'
+                                : undefined
+                            }
+                            onClick={() => setMode('renew')}
+                          >
+                            Create linked renewal
+                          </Button>
+                        </DisabledActionHint>
+                        <Button variant="secondary" disabled={busy} onClick={() => setMode('amend')}>
+                          Amend future terms
+                        </Button>
+                      </>
+                    )}
+                    {selected.permissions.moveout && selected.storedState === 'active' && (
+                      <Button variant="secondary" disabled={busy} onClick={() => {
+                        if (moveout) setDetailTab('moveout');
+                        setMode('moveout');
+                      }}>
+                        Record move-out review
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="app-detail-tabs" role="tablist" aria-label="Lease sections">
+                {visibleTabs.map((t, idx) => (
+                  <button
+                    key={t.id}
+                    ref={(el) => {
+                      tabRefs.current[t.id] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`lease-tab-${t.id}`}
+                    aria-selected={detailTab === t.id}
+                    aria-controls={`lease-tabpanel-${t.id}`}
+                    tabIndex={detailTab === t.id ? 0 : -1}
+                    className={'app-detail-tab ' + (detailTab === t.id ? 'active' : '')}
+                    onClick={() => setDetailTab(t.id)}
+                    onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                  >
+                    {t.label}
+                    {typeof t.count === 'number' && (
+                      <span className="invoice-tab-pill">{t.count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              {detailTab === 'summary' && (
+                <div
+                  id="lease-tabpanel-summary"
+                  role="tabpanel"
+                  aria-labelledby="lease-tab-summary"
+                  className="app-tab-body"
+                >
+
+                  <dl className="invoice-calc-dl">
+                    <div>
+                      <dt>{formatBillingCycle(selected.terms.billingCycle)} rent</dt>
+                      <dd>
+                        <strong>{formatMoney(selected.terms.rent, selected.currency)}</strong>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Expected security deposit</dt>
+                      <dd>
+                        <strong>
+                          {formatMoney(
+                            selected.deposit.expectedAmount ?? selected.terms.deposit,
+                            selected.currency,
+                          )}
+                        </strong>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Lease dates</dt>
+                      <dd>
+                        {formatDateRange(selected.startOn, selected.endExclusive)}
+                        {selected.endExclusive && (
+                          <small>
+                            End date {formatDate(selected.endExclusive)} is not included
+                          </small>
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Due date rule</dt>
+                      <dd>
+                        {selected.terms.billingCycle === 'weekly'
+                          ? 'First day of each weekly period'
+                          : `Day ${selected.terms.dueDay} of each billing period`}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Grace period</dt>
+                      <dd>
+                        {selected.terms.graceDays}{' '}
+                        {selected.terms.graceDays === 1 ? 'day' : 'days'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Late fee rule</dt>
+                      <dd>
+                        {selected.terms.feeEnabled
+                          ? selected.terms.feeType === 'percentage'
+                            ? `${stripNumericTrailingZeros(selected.terms.feeValue)}% of unpaid rent, charged once after grace`
+                            : `${formatMoney(selected.terms.feeValue, selected.currency)}, charged once after grace`
+                          : 'None'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Proration</dt>
+                      <dd>{formatProrationSummary(selected.terms.prorationRule)}</dd>
+                    </div>
+                    <div>
+                      <dt>Agreed advance periods</dt>
+                      <dd>
+                        {selected.terms.advancePeriods}{' '}
+                        {selected.terms.advancePeriods === 1 ? 'period' : 'periods'}
+                      </dd>
+                    </div>
+                    {selected.previousLeaseId && (
+                      <div>
+                        <dt>Linked predecessor</dt>
+                        <dd>
+                          {predecessorLease ? (
+                            <span>
+                              <strong>
+                                {predecessorLease.tenantName} · {predecessorLease.unitName}
+                              </strong>
+                              <small>
+                                {formatDateRange(
+                                  predecessorLease.startOn,
+                                  predecessorLease.endExclusive,
+                                )}
+                              </small>
+                            </span>
+                          ) : null}
+                          <CopyReference
+                            value={selected.previousLeaseId}
+                            buttonLabel="Copy predecessor ID"
+                            revealLabel={
+                              predecessorLease
+                                ? undefined
+                                : `Lease ${selected.previousLeaseId.slice(0, 8)}…`
+                            }
+                          />
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+
+                  {!tenantView ? (
+                    <Alert>
+                      Manage security deposit receipts, deductions and refunds in{' '}
+                      <Link
+                        className="text-link"
+                        href="/connected#deposits"
+                        onClick={() => {
+                          window.location.hash = 'deposits';
+                        }}
+                      >
+                        Deposits
+                      </Link>
+                      , and record rent collections in{' '}
+                      <Link
+                        className="text-link"
+                        href="/connected#payments"
+                        onClick={() => {
+                          window.location.hash = 'payments';
+                        }}
+                      >
+                        Cash records
+                      </Link>
+                      . Reaching a lease end date or recording a move-out notice keeps the unit
+                      occupied until final move-out completion.
+                    </Alert>
+                  ) : (
+                    <Alert>
+                      Security deposits are held separately from rent. Review your issued rent bills
+                      on the Invoices section below.
+                    </Alert>
+                  )}
+
+                  <details className="invoice-tech-details">
+                    <summary>Technical details</summary>
+                    <dl className="invoice-calc-dl technical">
+                      <div>
+                        <dt>Calendar / timezone</dt>
+                        <dd>{selected.timezone}</dd>
+                      </div>
+                      <div>
+                        <dt>Month-end rule</dt>
+                        <dd>
+                          {selected.terms.billingCycle === 'weekly'
+                            ? 'Due at period start (offset 0)'
+                            : `Day ${selected.terms.dueDay}, clamped to the last day of shorter months`}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Lease reference</dt>
+                        <dd>
+                          <CopyReference value={selected.id} buttonLabel="Copy lease ID" />
+                        </dd>
+                      </div>
+                    </dl>
+                  </details>
                 </div>
               )}
-              <DataTable
-                rows={files}
-                columns={[
-                  { label: 'Document', render: (f) => f.filename },
-                  {
-                    label: 'Scan / shared status',
-                    render: (f) => (
-                      <span>
-                        <Badge>{f.scanState}</Badge>
-                        <small>{f.attachmentId ? 'Attached to lease' : 'Not attached'}</small>
-                      </span>
-                    ),
-                  },
-                  {
-                    label: 'Action',
-                    render: (f) => (
-                      <div className="button-row">
-                        {f.scanState === 'clean' && (
-                          <Button
-                            variant="ghost"
-                            onClick={async () => {
+
+              {detailTab === 'schedule' && (
+                <div
+                  id="lease-tabpanel-schedule"
+                  role="tabpanel"
+                  aria-labelledby="lease-tab-schedule"
+                  className="app-tab-body"
+                >
+                  <div className="invoice-subtable-block">
+                    <h3>Rent schedule preview</h3>
+                    <p className="invoice-section-note">
+                      Projected billing periods based on saved lease terms. Actual bills post on the{' '}
+                      {!tenantView ? (
+                        <Link
+                          className="text-link"
+                          href="/connected#invoices"
+                          onClick={() => {
+                            window.location.hash = 'invoices';
+                          }}
+                        >
+                          Invoices
+                        </Link>
+                      ) : (
+                        'Invoices'
+                      )}{' '}
+                      page.
+                    </p>
+                    <DataTable
+                      search={false}
+                      pageSize={12}
+                      rows={(schedule?.items ?? []).map((r) => ({ ...r, id: String(r.index) }))}
+                      hasMore={schedule?.nextIndex !== null && schedule?.nextIndex !== undefined}
+                      onLoadMore={async () => {
+                        if (!schedule || schedule.nextIndex === null) return false;
+                        const id = selected.id;
+                        const n = seq.current;
+                        try {
+                          const next = await leasesClient.preview(
+                            accountId,
+                            id,
+                            schedule.nextIndex,
+                          );
+                          if (n === seq.current && id === selectedId.current) {
+                            setSchedule((prev) =>
+                              prev
+                                ? {
+                                    ...next,
+                                    items: [...prev.items, ...next.items],
+                                  }
+                                : next,
+                            );
+                            return true;
+                          }
+                        } catch (e) {
+                          if (n === seq.current) setError((e as Error).message);
+                        }
+                        return false;
+                      }}
+                      empty="No rent periods scheduled"
+                      emptyDescription="Rent periods appear here from the lease start date and billing cycle."
+                      columns={[
+                        {
+                          label: 'Billing period',
+                          render: (r) => (
+                            <span>
+                              <strong>{formatDateRange(r.startOn, r.endExclusive)}</strong>
+                              <small>
+                                {r.partial ? 'Prorated partial period · ' : ''}End date{' '}
+                                {formatDate(r.endExclusive)} not included
+                              </small>
+                            </span>
+                          ),
+                        },
+                        {
+                          label: 'Issue / due / grace',
+                          render: (r) => (
+                            <span>
+                              Issued {formatDate(r.issueOn)}
+                              <small>
+                                Due {formatDate(r.dueOn)} · Grace ends {formatDate(r.graceEndOn)}
+                              </small>
+                            </span>
+                          ),
+                        },
+                        {
+                          label: 'Preview rent',
+                          className: 'numeric',
+                          render: (r) => <strong>{formatMoney(r.amount, r.currency)}</strong>,
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {detailTab === 'documents' && showDocumentsTab && (
+                <div
+                  id="lease-tabpanel-documents"
+                  role="tabpanel"
+                  aria-labelledby="lease-tab-documents"
+                  className="app-tab-body"
+                >
+                  <div className="invoice-subtable-block">
+                    <h3>Lease documents</h3>
+                    <p className="invoice-section-note">
+                      Only clean, verified documents can be attached to the lease and shared with
+                      the tenant.
+                    </p>
+                    {!tenantView && selected.storedState !== 'cancelled' && (
+                      <FileUploadBox
+                        label="Private lease document"
+                        hint="PDF, JPG or PNG file, up to 10 MB."
+                        chosenFile={upload}
+                        busy={busy}
+                        uploadLabel="Upload lease document"
+                        disabledReason={
+                          !upload ? 'Choose a PDF, JPG or PNG file to upload.' : undefined
+                        }
+                        onFileChange={setUpload}
+                        onUpload={() => {
+                          if (!upload) return;
+                          const d = selected;
+                          setBusy(true);
+                          setError('');
+                          void foundationClient
+                            .upload(accountId, d.id, upload)
+                            .then(() =>
+                              done(
+                                'Upload recorded. A clean scan is required before attachment.',
+                                d.id,
+                              ),
+                            )
+                            .catch(async (e) => {
+                              setError((e as Error).message);
                               try {
-                                await foundationClient.download(accountId, f);
-                              } catch (e) {
-                                setError((e as Error).message);
+                                const current = await leasesClient.files(accountId, d.id);
+                                if (selectedId.current === d.id) setFiles(current);
+                              } catch {
+                                // Ignore secondary refresh error
                               }
+                            })
+                            .finally(() => setBusy(false));
+                        }}
+                      />
+                    )}
+                    <DataTable
+                      search={false}
+                      rows={files}
+                      empty="No lease documents uploaded yet."
+                      emptyDescription={
+                        tenantView
+                          ? 'Signed agreements and addenda attached by your landlord will appear here.'
+                          : 'Upload a signed lease agreement or addendum above to scan and attach it.'
+                      }
+                      columns={[
+                        { label: 'Document', render: (f) => <strong>{f.filename}</strong> },
+                        {
+                          label: 'Scan / status',
+                          render: (f) => (
+                            <span>
+                              <Badge>{formatEnumLabel(f.scanState)}</Badge>
+                              <small>
+                                {f.attachmentId ? 'Attached to lease' : 'Not yet attached'}
+                              </small>
+                            </span>
+                          ),
+                        },
+                        {
+                          label: 'Action',
+                          className: 'numeric',
+                          render: (f) => (
+                            <div className="invoice-row-actions">
+                              {f.scanState === 'clean' && (
+                                <Button
+                                  variant="ghost"
+                                  onClick={async () => {
+                                    try {
+                                      await foundationClient.download(accountId, f);
+                                    } catch (e) {
+                                      setError((e as Error).message);
+                                    }
+                                  }}
+                                >
+                                  Download lease document
+                                </Button>
+                              )}
+                              {!tenantView && f.scanState === 'quarantine' && (
+                                <Button
+                                  variant="secondary"
+                                  disabled={busy}
+                                  onClick={async () => {
+                                    setBusy(true);
+                                    setError('');
+                                    try {
+                                      await foundationClient.request(
+                                        '/accounts/' + accountId + '/files/' + f.id + '/complete',
+                                        {
+                                          method: 'POST',
+                                          headers: {
+                                            'Idempotency-Key': crypto.randomUUID(),
+                                            'If-Match': String(f.version),
+                                          },
+                                          body: '{}',
+                                        },
+                                      );
+                                      await done('Document scan completed.');
+                                    } catch (e) {
+                                      setError((e as Error).message);
+                                      try {
+                                        setFiles(await leasesClient.files(accountId, selected.id));
+                                      } catch {
+                                        // Ignore refresh failure
+                                      }
+                                    } finally {
+                                      setBusy(false);
+                                    }
+                                  }}
+                                >
+                                  Retry document scan
+                                </Button>
+                              )}
+                              {!tenantView && !f.attachmentId && f.scanState === 'clean' && (
+                                <Button
+                                  variant="secondary"
+                                  disabled={busy}
+                                  onClick={async () => {
+                                    try {
+                                      await leasesClient.attach(accountId, selected, f.id);
+                                      await done('Clean document attached to the lease.');
+                                    } catch (e) {
+                                      setError((e as Error).message);
+                                    }
+                                  }}
+                                >
+                                  Attach clean document
+                                </Button>
+                              )}
+                            </div>
+                          ),
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {detailTab === 'history' && (
+                <div
+                  id="lease-tabpanel-history"
+                  role="tabpanel"
+                  aria-labelledby="lease-tab-history"
+                  className="app-tab-body"
+                >
+                  <div className="invoice-subtable-block">
+                    <h3>Lease terms history</h3>
+                    <p className="invoice-section-note">
+                      Every saved terms revision is retained; linked renewals create a separate
+                      lease agreement.
+                    </p>
+                    <DataTable
+                      search={false}
+                      rows={selected.termsVersions}
+                      empty="No terms revisions recorded"
+                      emptyDescription="Saved initial terms and future amendments appear here."
+                      columns={[
+                        {
+                          label: 'Revision / effective from',
+                          render: (t) => (
+                            <span>
+                              <strong>
+                                Revision {t.versionNumber} ·{' '}
+                                {formatLeaseSourceKind(
+                                  t.sourceKind,
+                                  Boolean(selected.baseTermsId && t.id === selected.baseTermsId),
+                                )}
+                              </strong>
+                              <small>Effective {formatDate(t.effectiveFrom)}</small>
+                            </span>
+                          ),
+                        },
+                        {
+                          label: 'Cycle / proration',
+                          render: (t) => (
+                            <span>
+                              {formatBillingCycle(t.billingCycle)}
+                              <small>{formatProrationSummary(t.prorationRule)}</small>
+                            </span>
+                          ),
+                        },
+                        {
+                          label: 'Rent',
+                          className: 'numeric',
+                          render: (t) => <strong>{formatMoney(t.rent, selected.currency)}</strong>,
+                        },
+                        {
+                          label: 'Security deposit',
+                          className: 'numeric',
+                          render: (t) => formatMoney(t.deposit, selected.currency),
+                        },
+                      ]}
+                    />
+                  </div>
+
+                  <div className="invoice-subtable-block">
+                    <h3>Activity history</h3>
+                    <DataTable
+                      search={false}
+                      rows={selected.events}
+                      empty="No lease activity yet"
+                      emptyDescription="Creation, activation, amendments and document attachments appear here."
+                      columns={[
+                        {
+                          label: 'Event',
+                          render: (e) => <strong>{formatLeaseEventName(e.type)}</strong>,
+                        },
+                        {
+                          label: 'Recorded',
+                          render: (e) => formatDateTime(e.occurredAt),
+                        },
+                        ...(!tenantView
+                          ? [
+                              {
+                                label: 'Reason',
+                                render: (e: LeaseDetail['events'][number]) =>
+                                  e.reason ?? 'Recorded',
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {detailTab === 'moveout' && showMoveOutTab && (
+                <div
+                  id="lease-tabpanel-moveout"
+                  role="tabpanel"
+                  aria-labelledby="lease-tab-moveout"
+                  className="app-tab-body"
+                >
+                  <div className="invoice-subtable-block">
+                    <h3>Move-out review</h3>
+                    {moveout ? (
+                      <>
+                        <dl className="invoice-calc-dl">
+                          <div>
+                            <dt>Notice date</dt>
+                            <dd>{formatDate(moveout.noticeOn)}</dd>
+                          </div>
+                          <div>
+                            <dt>Intended vacating</dt>
+                            <dd>{formatDate(moveout.intendedVacatingOn)}</dd>
+                          </div>
+                          <div>
+                            <dt>Actual vacating</dt>
+                            <dd>
+                              {moveout.actualVacatingOn
+                                ? formatDate(moveout.actualVacatingOn)
+                                : 'Not recorded yet'}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Inspection status</dt>
+                            <dd>
+                              <Badge>{formatEnumLabel(moveout.inspectionState)}</Badge>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Keys returned</dt>
+                            <dd>{moveout.keysReturned ? 'Yes' : 'No'}</dd>
+                          </div>
+                        </dl>
+                        <DataTable
+                          search={false}
+                          rows={moveout.checks.map((c) => ({ ...c, id: c.code }))}
+                          columns={[
+                            { label: 'Review item', render: (c) => formatMoveOutCheck(c.code) },
+                            {
+                              label: 'Status',
+                              render: (c) => <Badge>{formatEnumLabel(c.state)}</Badge>,
+                            },
+                            { label: 'Details', render: (c) => c.notes },
+                          ]}
+                        />
+                        <Alert>
+                          Financial completion is unavailable here until final charges, credit,
+                          advance, deposit, authorization and remaining debt are settled on the{' '}
+                          <Link
+                            className="text-link"
+                            href="/connected#move-outs"
+                            onClick={() => {
+                              window.location.hash = 'move-outs';
                             }}
                           >
-                            Download lease document
-                          </Button>
-                        )}
-                        {!tenantView && f.scanState === 'quarantine' && (
-                          <Button
-                            variant="secondary"
-                            disabled={busy}
-                            onClick={async () => {
-                              setBusy(true);
-                              setError('');
-                              try {
-                                await foundationClient.request(
-                                  '/accounts/' + accountId + '/files/' + f.id + '/complete',
-                                  {
-                                    method: 'POST',
-                                    headers: {
-                                      'Idempotency-Key': crypto.randomUUID(),
-                                      'If-Match': String(f.version),
-                                    },
-                                    body: '{}',
-                                  },
-                                );
-                                await done('Document scan completed.');
-                              } catch (e) {
-                                setError((e as Error).message);
-                                try {
-                                  setFiles(await leasesClient.files(accountId, selected.id));
-                                } catch {}
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                          >
-                            Retry document scan
-                          </Button>
-                        )}
-                        {!tenantView && !f.attachmentId && f.scanState === 'clean' && (
-                          <Button
-                            variant="secondary"
-                            disabled={busy}
-                            onClick={async () => {
-                              try {
-                                await leasesClient.attach(accountId, selected, f.id);
-                                await done('Clean document attached to the lease.');
-                              } catch (e) {
-                                setError((e as Error).message);
-                              }
-                            }}
-                          >
-                            Attach clean document
-                          </Button>
-                        )}
-                      </div>
-                    ),
-                  },
-                ]}
+                            Move-outs
+                          </Link>{' '}
+                          page. The unit remains protected from false vacancy until closed.
+                        </Alert>
+                      </>
+                    ) : (
+                      <Empty
+                        title="No move-out review recorded yet"
+                        description="Record notice dates, building inspection status and key return before completing financial move-out."
+                        action={
+                          selected.permissions.moveout && selected.storedState === 'active' ? (
+                            <Button type="button" onClick={() => setMode('moveout')}>
+                              Record move-out review
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+            </Card>
+          ) : (
+            <Card className="invoice-empty-detail-card">
+              <Empty
+                title="Select a lease to inspect"
+                description={
+                  rows.length > 0
+                    ? 'Choose “Open lease” on any row in the list to view its rent terms, schedule preview, documents and history.'
+                    : tenantView
+                      ? 'Once an active lease is shared with your account, open it here to review your terms.'
+                      : 'Create or filter a lease on the left to inspect its terms, schedule and documents.'
+                }
               />
             </Card>
           )}
-          <Card
-            title="Lease terms history"
-            subtitle="Each saved revision is retained; renewals have their own linked lease."
-          >
-            <DataTable
-              rows={selected.termsVersions}
-              columns={[
-                {
-                  label: 'Revision / effective date',
-                  render: (t) => (
-                    <span>
-                      {t.versionNumber} · {human(t.sourceKind ?? '')}
-                      <small>{t.effectiveFrom}</small>
-                    </span>
-                  ),
-                },
-                {
-                  label: 'Rent / deposit',
-                  render: (t) => (
-                    <span>
-                      {t.rent} {selected.currency}
-                      <small>Deposit {t.deposit}</small>
-                    </span>
-                  ),
-                },
-                {
-                  label: 'Cycle / rule',
-                  render: (t) => (
-                    <span>
-                      {human(t.billingCycle)}
-                      <small>{human(t.prorationRule)}</small>
-                    </span>
-                  ),
-                },
-              ]}
-            />
-            <DataTable
-              rows={selected.events}
-              columns={[
-                { label: 'Event', render: (e) => human(e.type) },
-                { label: 'Recorded', render: (e) => new Date(e.occurredAt).toLocaleString() },
-                ...(!tenantView
-                  ? [
-                      {
-                        label: 'Reason',
-                        render: (e: LeaseDetail['events'][number]) => e.reason ?? 'Recorded',
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </Card>
-          {!tenantView && moveout && (
-            <Card
-              title="Move-out review"
-              subtitle="Operational evidence is retained. Final financial review is still required."
-            >
-              <p>
-                Notice: {moveout.noticeOn} · Intended vacating: {moveout.intendedVacatingOn} ·
-                Actual: {moveout.actualVacatingOn ?? 'not recorded'}
-              </p>
-              <p>
-                Inspection: {moveout.inspectionState} · Keys returned:{' '}
-                {moveout.keysReturned ? 'yes' : 'no'}
-              </p>
-              <DataTable
-                search={false}
-                rows={moveout.checks.map((c) => ({ ...c, id: c.code }))}
-                columns={[
-                  { label: 'Review', render: (c) => human(c.code) },
-                  { label: 'Status', render: (c) => <Badge>{c.state}</Badge> },
-                  { label: 'Details', render: (c) => c.notes },
-                ]}
-              />
-              <Alert>
-                Financial completion is unavailable until final charges, credit, advance, deposit,
-                authorization and remaining debt can be reviewed. The unit remains protected from
-                false vacancy.
-              </Alert>
-            </Card>
-          )}
-        </>
-      )}
+        </div>
+      </div>
+
+      {children?.(rows)}
+
       {['create', 'edit', 'amend', 'renew'].includes(mode ?? '') && (
         <LeaseForm
           mode={mode!}
@@ -626,6 +1102,7 @@ export function LeaseWorkspace({
           }}
         />
       )}
+
       {selected && ['activate', 'cancel'].includes(mode ?? '') && (
         <Drawer
           title={mode === 'activate' ? 'Review lease activation' : 'Cancel lease draft'}
@@ -655,23 +1132,23 @@ export function LeaseWorkspace({
             }}
           >
             <p>
-              {selected.tenantName} · {selected.propertyName} · {selected.unitName}
+              <strong>{selected.tenantName}</strong> · {selected.propertyName} · {selected.unitName}
             </p>
-            <p>
-              {selected.startOn} to {selected.endExclusive ?? 'open end'} (exclusive)
+            <p className="muted">
+              {formatDateRange(selected.startOn, selected.endExclusive)}
             </p>
             {mode === 'activate' && (
               <>
                 <Alert>
-                  Identity, account, currency, current property/unit eligibility and
-                  occupied/reserved intervals are checked when this action executes.
+                  Building ownership coverage and unit availability are
+                  checked when this activation runs.
                 </Alert>
                 <Field label="Reservation to convert">
                   <Select name="reservation" defaultValue="">
                     <option value="">Do not convert a reservation</option>
                     {selected.conversionReservations?.map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.startOn} to {r.endExclusive} · {r.id}
+                        {formatDateRange(r.startOn, r.endExclusive)}
                       </option>
                     ))}
                   </Select>
@@ -683,6 +1160,7 @@ export function LeaseWorkspace({
           </Form>
         </Drawer>
       )}
+
       {mode === 'moveout' && selected && (
         <Drawer
           title="Record move-out review"
@@ -702,36 +1180,32 @@ export function LeaseWorkspace({
                 notes: String(f.get('notes')),
                 confirmed: true,
               });
+              setDetailTab('moveout');
               await done('Move-out review saved. Financial completion remains pending.');
             }}
           >
-            <Field label="Notice date">
-              <Input
-                name="notice"
-                type="date"
-                required
-                defaultValue={moveout?.noticeOn ?? selected.today}
-                min={selected.startOn}
-                max={selected.today}
-              />
-            </Field>
-            <Field label="Intended vacating date">
-              <Input
-                name="intended"
-                type="date"
-                required
-                defaultValue={moveout?.intendedVacatingOn}
-              />
-            </Field>
-            <Field label="Actual vacating date">
-              <Input
-                name="actual"
-                type="date"
-                defaultValue={moveout?.actualVacatingOn ?? ''}
-                min={selected.startOn}
-                max={selected.today}
-              />
-            </Field>
+            <DateInput
+              label="Notice date"
+              name="notice"
+              required
+              defaultValue={moveout?.noticeOn ?? selected.today}
+              min={selected.startOn}
+              max={selected.today}
+            />
+            <DateInput
+              label="Intended vacating date"
+              name="intended"
+              required
+              defaultValue={moveout?.intendedVacatingOn}
+            />
+            <DateInput
+              label="Actual vacating date"
+              name="actual"
+              defaultValue={moveout?.actualVacatingOn ?? ''}
+              min={selected.startOn}
+              max={selected.today}
+              placeholder="Optional until vacated"
+            />
             <Field label="Inspection / repairs readiness">
               <Select name="inspection" defaultValue={moveout?.inspectionState ?? 'required'}>
                 <option value="required">Inspection or repairs required</option>
@@ -752,6 +1226,7 @@ export function LeaseWorkspace({
     </section>
   );
 }
+
 function LeaseForm({
   mode,
   options,
@@ -783,7 +1258,7 @@ function LeaseForm({
               ? 'Amend future lease terms'
               : 'Create linked lease renewal'
       }
-      description="One tenant and one unit. Dates use the property calendar; end dates are exclusive. Saved versions remain in history."
+      description="Agree rent, security deposit and dates for one tenant and one unit. Saved revisions remain in history."
       onClose={onCancel}
     >
       <Form
@@ -832,60 +1307,72 @@ function LeaseForm({
               </Select>
             </Field>
             {selectedUnit && (
-              <p>
-                Currency: {selectedUnit.currency} · Calendar: {selectedUnit.timezone} · Unit
-                defaults: rent {selectedUnit.baseRent}, deposit {selectedUnit.defaultDeposit}
+              <p className="muted">
+                Unit defaults: rent {formatMoney(selectedUnit.baseRent, selectedUnit.currency)} ·
+                security deposit {formatMoney(selectedUnit.defaultDeposit, selectedUnit.currency)}
               </p>
             )}
           </>
         )}
         {mode === 'amend' ? (
           <>
-            <Field
+            <DateInput
               label="Amendment effective date"
-              hint="Choose a future billing boundary from the original anchor. The billing cycle stays unchanged."
-            >
-              <Input name="effective" type="date" required min={lease?.today} />
-            </Field>
+              name="effective"
+              required
+              min={lease?.today}
+              hint="Choose a future billing boundary. The billing cycle stays unchanged."
+            />
             <Alert>
-              Old terms remain unchanged. This amendment applies to future canonical periods.
+              Issued periods keep their original terms. This amendment applies to future periods
+              from the effective date.
             </Alert>
           </>
         ) : (
-          <>
-            <Field label="Lease start date">
-              <Input
-                name="start"
-                type="date"
-                required
-                defaultValue={mode === 'renew' ? (lease?.endExclusive ?? '') : lease?.startOn}
-                readOnly={mode === 'renew'}
-              />
-            </Field>
-            <Field
+          <div className="form-grid">
+            <DateInput
+              label="Lease start date"
+              name="start"
+              required
+              defaultValue={mode === 'renew' ? (lease?.endExclusive ?? '') : lease?.startOn}
+              readOnly={mode === 'renew'}
+            />
+            <DateInput
               label="Lease end date (exclusive)"
-              hint="Leave empty for an open-ended lease. A renewal starts on the predecessor's exclusive end."
-            >
-              <Input
-                name="end"
-                type="date"
-                defaultValue={mode === 'renew' ? '' : (lease?.endExclusive ?? '')}
-              />
-            </Field>
-          </>
+              name="end"
+              defaultValue={mode === 'renew' ? '' : (lease?.endExclusive ?? '')}
+              placeholder="Open-ended if left blank"
+              hint="Leave blank for an open-ended lease. End date is the day the next period can start."
+            />
+          </div>
         )}
-        <TermsFields key={mode} initial={initial} stableCycle={mode === 'amend'} />
+        <TermsFields
+          key={mode}
+          initial={initial}
+          currency={selectedUnit?.currency ?? lease?.currency}
+          stableCycle={mode === 'amend'}
+        />
         <Reason />
         <Confirmation />
       </Form>
     </Drawer>
   );
 }
-function TermsFields({ initial, stableCycle }: { initial?: LeaseTerms; stableCycle: boolean }) {
+
+function TermsFields({
+  initial,
+  currency,
+  stableCycle,
+}: {
+  initial?: LeaseTerms;
+  currency?: string;
+  stableCycle: boolean;
+}) {
   const [cycle, setCycle] = useState(initial?.billingCycle ?? ''),
     [fee, setFee] = useState(
       initial ? (initial.feeEnabled ? (initial.feeType ?? '') : 'none') : '',
     );
+  const currencySuffix = currency ? ` (${currency})` : '';
   return (
     <>
       <Field label="Billing cycle">
@@ -899,47 +1386,63 @@ function TermsFields({ initial, stableCycle }: { initial?: LeaseTerms; stableCyc
           <option value="">Choose a billing cycle</option>
           {['weekly', 'monthly', 'quarterly', 'semi_annual', 'annual'].map((c) => (
             <option value={c} key={c}>
-              {human(c)}
+              {formatBillingCycle(c)}
             </option>
           ))}
         </Select>
       </Field>
       {stableCycle && <input type="hidden" name="cycle" value={cycle} />}
-      <Field label="Rent per billing period">
-        <Input name="rent" inputMode="decimal" required defaultValue={initial?.rent} />
-      </Field>
-      <Field label="Agreed security deposit">
-        <Input name="deposit" inputMode="decimal" required defaultValue={initial?.deposit} />
-      </Field>
+      <div className="form-grid">
+        <Field label="Rent per billing period" hint={currency ? `Amount in ${currency}` : undefined}>
+          <Input name="rent" inputMode="decimal" required defaultValue={initial?.rent} />
+        </Field>
+        <Field label="Agreed security deposit" hint={currency ? `Amount in ${currency}` : undefined}>
+          <Input name="deposit" inputMode="decimal" required defaultValue={initial?.deposit} />
+        </Field>
+      </div>
       {cycle === 'weekly' ? (
-        <p>Weekly rent is due at period start (offset zero).</p>
+        <p className="muted">Weekly rent is due on the first day of each weekly period.</p>
       ) : (
-        <Field label="Due day in period-start month">
+        <div className="form-grid">
+          <Field label="Due day in period-start month">
+            <Input
+              name="due"
+              type="number"
+              required
+              min={1}
+              max={31}
+              defaultValue={initial?.dueDay ?? undefined}
+            />
+          </Field>
+          <Field label="Grace days">
+            <Input
+              name="grace"
+              type="number"
+              required
+              min={0}
+              max={365}
+              defaultValue={initial?.graceDays}
+            />
+          </Field>
+        </div>
+      )}
+      {cycle === 'weekly' && (
+        <Field label="Grace days">
           <Input
-            name="due"
+            name="grace"
             type="number"
             required
-            min={1}
-            max={31}
-            defaultValue={initial?.dueDay ?? undefined}
+            min={0}
+            max={365}
+            defaultValue={initial?.graceDays}
           />
         </Field>
       )}
-      <Field label="Grace days">
-        <Input
-          name="grace"
-          type="number"
-          required
-          min={0}
-          max={365}
-          defaultValue={initial?.graceDays}
-        />
-      </Field>
       <Field label="One-time late fee rule">
         <Select name="fee" required value={fee} onChange={(e) => setFee(e.target.value)}>
           <option value="">Choose a rule</option>
           <option value="none">No late fee</option>
-          <option value="fixed">Fixed amount once after grace</option>
+          <option value="fixed">Fixed amount once after grace{currencySuffix}</option>
           <option value="percentage">Percentage of unpaid rent once after grace</option>
         </Select>
       </Field>
@@ -948,32 +1451,32 @@ function TermsFields({ initial, stableCycle }: { initial?: LeaseTerms; stableCyc
           <Input name="feeValue" inputMode="decimal" required defaultValue={initial?.feeValue} />
         </Field>
       )}
-      <Field
-        label="Proration rule"
-        hint="Choose explicitly. Actual-days applies only when selected."
-      >
-        <Select name="proration" required defaultValue={initial?.prorationRule ?? ''}>
-          <option value="">Choose a proration rule</option>
-          <option value="none">No proration</option>
-          <option value="actual_days">Actual days</option>
-        </Select>
-      </Field>
-      <Field
-        label="Agreed advance periods"
-        hint="Contract metadata only; this is not a cash receipt."
-      >
-        <Input
-          name="advance"
-          type="number"
-          required
-          min={0}
-          max={120}
-          defaultValue={initial?.advancePeriods ?? 0}
-        />
-      </Field>
+      <div className="form-grid">
+        <Field label="Proration rule" hint="Choose whether partial periods are prorated by days.">
+          <Select name="proration" required defaultValue={initial?.prorationRule ?? ''}>
+            <option value="">Choose a proration rule</option>
+            <option value="none">No proration</option>
+            <option value="actual_days">Actual days</option>
+          </Select>
+        </Field>
+        <Field
+          label="Agreed advance periods"
+          hint="Contract term only; record cash separately in Cash records."
+        >
+          <Input
+            name="advance"
+            type="number"
+            required
+            min={0}
+            max={120}
+            defaultValue={initial?.advancePeriods ?? 0}
+          />
+        </Field>
+      </div>
     </>
   );
 }
+
 function readTerms(f: FormData): LeaseTerms {
   const cycle = String(f.get('cycle')),
     fee = String(f.get('fee'));
@@ -991,6 +1494,7 @@ function readTerms(f: FormData): LeaseTerms {
     advancePeriods: Number(f.get('advance')),
   };
 }
+
 function Reason() {
   return (
     <Field label="Reason for lease change">
@@ -998,6 +1502,7 @@ function Reason() {
     </Field>
   );
 }
+
 function Confirmation() {
   return (
     <label className="confirm">

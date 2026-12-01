@@ -58,7 +58,7 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 const num = (f: FormData, k: string) => Number(f.get(k));
 export function Editor(props: EditorProps) {
   const titles: Record<EditorKind, string> = {
-    property: props.targetId ? 'Edit property' : 'Add property',
+    property: props.targetId ? 'Edit building' : 'Add building',
     ownership: 'New ownership arrangement',
     unit: props.targetId ? 'Edit unit' : 'Add unit',
     tenant: props.targetId ? 'Edit tenant' : 'Add tenant',
@@ -67,7 +67,7 @@ export function Editor(props: EditorProps) {
     amendment: 'Add lease amendment',
     payment: 'Record cash payment',
     deposit: 'Deposit transaction',
-    expense: 'Record property expense',
+    expense: 'Record building expense',
     correction: 'Controlled correction',
     member: props.targetId ? 'Manage access' : 'Invite team member',
     moveout: 'Move-out review',
@@ -148,9 +148,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
   const [correctionKind, setCorrectionKind] = useState<Request['type']>(
     parentId === 'invoice'
       ? 'Write-off'
-      : parentId === 'tenant'
-        ? 'Identity exception'
-        : parentId === 'deposit'
+      : parentId === 'deposit'
           ? 'Deposit refund'
           : 'Reversal',
   );
@@ -175,8 +173,8 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
           kind === 'ownership'
             ? 'Save new arrangement'
             : property
-              ? 'Save property'
-              : 'Add property'
+              ? 'Save building'
+              : 'Add building'
         }
         onSubmit={async (f) => {
           const value: Property =
@@ -190,6 +188,8 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
                   accountId: a,
                   name: str(f, 'name'),
                   address: str(f, 'address'),
+                  totalFloors: Number(f.get('totalFloors')),
+                  totalParkingSlots: Number(f.get('totalParkingSlots')),
                   type: str(f, 'type'),
                   currency: (str(f, 'currency') ||
                     property?.currency ||
@@ -210,7 +210,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
       >
         {kind === 'property' && (
           <>
-            <Field label="Property name">
+            <Field label="Building name">
               <Input
                 name="name"
                 required
@@ -218,6 +218,10 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
                 placeholder="e.g. Riverside Apartments"
               />
             </Field>
+            <div className="form-grid">
+              <Field label="Total floors" hint="Include the ground floor."><Input name="totalFloors" type="number" min={1} step={1} required defaultValue={property?.totalFloors ?? ''} /></Field>
+              <Field label="Total parking slots"><Input name="totalParkingSlots" type="number" min={0} step={1} required defaultValue={property?.totalParkingSlots ?? ''} /></Field>
+            </div>
             <Field label="Address / location">
               <Input
                 name="address"
@@ -227,7 +231,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
               />
             </Field>
             <div className="form-grid">
-              <Field label="Property type">
+              <Field label="Building type">
                 <Select name="type" defaultValue={property?.type ?? 'Apartments'}>
                   {['Apartments', 'Single-family', 'Commercial', 'Compound', 'Other'].map((x) => (
                     <option key={x}>{x}</option>
@@ -236,7 +240,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
               </Field>
               <Field
                 label="Currency"
-                hint={property ? 'Currency is fixed once the property is created.' : undefined}
+                hint={property ? 'Currency is fixed once the building is created.' : undefined}
               >
                 <Select
                   name="currency"
@@ -368,7 +372,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
         {property && kind === 'property' && (
           <label className="confirm">
             <input type="checkbox" name="archived" defaultChecked={property.archived} />
-            <span>Archive this property (requires no active tenancies)</span>
+            <span>Archive this building (requires no active tenancies)</span>
           </label>
         )}
       </Form>
@@ -396,7 +400,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
           });
         }}
       >
-        <Field label="Property">
+        <Field label="Building">
           <Select name="property" defaultValue={u?.propertyId ?? parentId}>
             {s.properties.map((p) => (
               <option key={p.id} value={p.id}>
@@ -467,13 +471,11 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
               name: str(f, 'name'),
               email: str(f, 'email'),
               phone: str(f, 'phone'),
-              identity: str(f, 'identity') as Tenant['identity'],
-              identityNote: str(f, 'note'),
-              identifier: str(f, 'identifier'),
-              identityType: str(f, 'identityType') as Tenant['identityType'],
+              identity: tenant?.identity ?? 'Pending',
+              identityNote: tenant?.identityNote ?? '',
+              nin: str(f, 'nin'),
+              tin: str(f, 'tin'),
               status: str(f, 'status') as Tenant['status'],
-              verifiedOn: str(f, 'identity') === 'Pending' ? undefined : DEMO_DATE,
-              verifiedBy: str(f, 'identity') === 'Pending' ? undefined : session!.role,
               documents: files.length ? files : tenant?.documents,
             },
           });
@@ -502,44 +504,11 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
               ))}
             </Select>
           </Field>
-          <Field label="Identity document type">
-            <Select name="identityType" defaultValue={tenant?.identityType ?? 'National ID'}>
-              <option>National ID</option>
-              <option>Passport</option>
-            </Select>
-          </Field>
         </div>
-        <Field
-          label="National ID / passport identifier"
-          hint="Use a fictional identifier only. Real identity data requires the secure backend."
-        >
-          <Input
-            name="identifier"
-            defaultValue={tenant?.identifier}
-            placeholder="SAMPLE-ID-001"
-            autoComplete="off"
-          />
-        </Field>
-        <Field label="Identity verification">
-          <Select name="identity" defaultValue={tenant?.identity ?? 'Pending'}>
-            <option>Pending</option>
-            <option>Verified</option>
-            {landlord && <option>Exception</option>}
-          </Select>
-        </Field>
-        <Field
-          label="Verification basis / exception reason"
-          hint="Record the check performed. Use synthetic notes in this preview."
-        >
-          <textarea name="note" defaultValue={tenant?.identityNote} rows={3} />
-        </Field>
-        <FilePicker onChange={setFiles} label="Identity evidence preview" />
-        {files.length > 0 && (
-          <Alert>
-            Evidence is not uploaded or verified. Only metadata and your verification note will be
-            saved.
-          </Alert>
-        )}
+        <Field label="NIN (optional)" hint="Fictional National Identification Number only."><Input name="nin" maxLength={100} defaultValue={tenant?.nin ?? tenant?.identifier} /></Field>
+        <Field label="TIN (optional)" hint="Fictional Taxpayer Identification Number only."><Input name="tin" maxLength={100} defaultValue={tenant?.tin} /></Field>
+        <FilePicker onChange={setFiles} label="National ID copy (optional, preview metadata only)" />
+        {files.length > 0 && <Alert>Only fictional file metadata is saved in this preview. Upload a real document only in the connected application.</Alert>}
       </Form>
     );
   if (kind === 'lease' || kind === 'renewal') {
@@ -564,12 +533,12 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
               <option value="">Select tenant</option>
               {s.tenants.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name} · {t.identity}
+                  {t.name}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="Property / unit">
+          <Field label="Building / unit">
             <Select
               required
               value={lease.unitId}
@@ -683,7 +652,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
         <FilePicker onChange={setFiles} label="Lease agreement preview" />
         <h3>Billing schedule preview</h3>
         <p className="muted">
-          Invoices issue seven days before each period. Activation checks tenant identity and
+          Invoices issue seven days before each period. Activation checks building ownership and
           occupancy.
         </p>
         <div className="table-scroll">
@@ -784,7 +753,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
         submit="Confirm cash receipt"
         confirm="I confirm this cash was received. This preview does not post to a real ledger."
         onSubmit={async (f) => {
-          if (!prop) throw new Error('Select the tenant’s rental property.');
+          if (!prop) throw new Error('Select the tenant’s rental building.');
           await done({
             type: 'payment',
             value: {
@@ -805,7 +774,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
         }}
       >
         <Alert>
-          Cash only. Funds stay within this landlord account, tenant, property and currency.
+          Cash only. Funds stay within this landlord account, tenant, building and currency.
           Deposits use their separate ledger.
         </Alert>
         <div className="form-grid">
@@ -829,9 +798,9 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
               ))}
             </Select>
           </Field>
-          <Field label="Rental property">
+          <Field label="Rental building">
             <Select required value={payProperty} onChange={(e) => setPayProperty(e.target.value)}>
-              <option value="">Select property</option>
+              <option value="">Select building</option>
               {matchingProps.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} · {p.currency}
@@ -1045,7 +1014,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
           })
         }
       >
-        <Field label="Property">
+        <Field label="Building">
           <Select name="property" required>
             {s.properties.map((p) => (
               <option key={p.id} value={p.id}>
@@ -1064,7 +1033,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
         </div>
         <Field label="Category">
           <Select name="category">
-            {['Utilities', 'Cleaning', 'Security', 'Insurance', 'Property tax', 'Other'].map(
+            {['Utilities', 'Cleaning', 'Security', 'Insurance', 'Building tax', 'Other'].map(
               (c) => (
                 <option key={c}>{c}</option>
               ),
@@ -1094,7 +1063,6 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
       'Waive invoice',
       'Waive late fee',
       'Deposit refund',
-      'Identity exception',
     ];
     const targets =
       correctionKind === 'Identity exception'
@@ -1116,8 +1084,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
         onSubmit={(f) => {
           const amount = [
             'Reversal',
-            'Identity exception',
-            'Void invoice',
+                  'Void invoice',
             'Waive invoice',
             'Waive late fee',
           ].includes(correctionKind)
@@ -1178,8 +1145,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
         </Field>
         {![
           'Reversal',
-          'Identity exception',
-          'Void invoice',
+              'Void invoice',
           'Waive invoice',
           'Waive late fee',
         ].includes(correctionKind) && (
@@ -1216,7 +1182,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
               status: (str(f, 'status') || 'Invited') as Member['status'],
               permissions:
                 memberRole === 'Co-owner'
-                  ? ['Read property reports']
+                  ? ['Read building reports']
                   : memberRole === 'Accountant'
                     ? ['Read financials', 'Record cash', 'Submit expenses']
                     : ['Manage tenants', 'Manage leases', 'Submit expenses'],
@@ -1248,7 +1214,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
           </Select>
         </Field>
         <fieldset className="checkbox-list">
-          <legend>Property access</legend>
+          <legend>Building access</legend>
           {s.properties.map((p) => (
             <label key={p.id}>
               <input
@@ -1262,7 +1228,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
           ))}
         </fieldset>
         <Alert>
-          Ownership percentages do not grant login access. Invitations require an explicit property
+          Ownership percentages do not grant login access. Invitations require an explicit building
           grant. No invitation email is sent in this preview.
         </Alert>
       </Form>

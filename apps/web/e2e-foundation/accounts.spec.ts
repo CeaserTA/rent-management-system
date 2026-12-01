@@ -218,7 +218,7 @@ test('AUTH-003 ACC-004 LP-14: invited staff permissions and immediate revocation
     await d.getByRole('checkbox').check();
     await d.getByRole('button', { name: 'Confirm revocation', exact: true }).click();
     await expect(d).toBeHidden();
-    await expect(row).toContainText('revoked');
+    await expect(row).toContainText('Revoked');
     await staffPage.getByRole('button', { name: 'Add ownership party', exact: true }).click();
     const denied = staffPage.getByRole('dialog');
     await denied.getByLabel('Legal name', { exact: true }).fill('Denied after revocation');
@@ -255,7 +255,7 @@ test('OWN-001 OWN-002 OWN-008 LP-15: browser creates, edits and archives a party
   await d.getByLabel('Party status', { exact: true }).selectOption('archived');
   await d.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(d).toBeHidden();
-  await expect(row).toContainText('archived');
+  await expect(row).toContainText('Archived');
 });
 test('AUTH-005 ACC-010 LP-13: existing principal signs in through the invitation fragment flow', async ({
   page,

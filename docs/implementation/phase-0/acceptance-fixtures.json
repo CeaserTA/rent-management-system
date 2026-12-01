@@ -1,0 +1,341 @@
+{
+  "purpose": "CR-001 illustrative expected results only; no production configuration or passed application behavior. Financial summary measure explicitly means allocated rent less authorized property expense.",
+  "currency_example": "UGX",
+  "money_representation": "decimal_strings",
+  "cases": [
+    {
+      "id": "FX-01",
+      "scenario": "AT-03",
+      "kind": "ownership",
+      "shares": [
+        "60",
+        "40"
+      ],
+      "expected_total": "100"
+    },
+    {
+      "id": "FX-02",
+      "scenario": "AT-03",
+      "kind": "invalid_ownership",
+      "shares": [
+        "60",
+        "30"
+      ],
+      "expected_total": "90",
+      "expected_activation": "reject"
+    },
+    {
+      "id": "FX-03",
+      "scenario": "AT-07",
+      "kind": "due_date",
+      "year": 2027,
+      "month": 2,
+      "due_day": 31,
+      "grace_days": 3,
+      "expected_due": "2027-02-28",
+      "expected_grace_end": "2027-03-03"
+    },
+    {
+      "id": "FX-04",
+      "scenario": "AT-07",
+      "kind": "due_date",
+      "year": 2028,
+      "month": 2,
+      "due_day": 31,
+      "grace_days": 3,
+      "expected_due": "2028-02-29",
+      "expected_grace_end": "2028-03-03"
+    },
+    {
+      "id": "FX-05",
+      "scenario": "AT-08",
+      "kind": "late_fee",
+      "rent": "1000000",
+      "paid_rent": "400000",
+      "nonrent_charges": "100000",
+      "rate_percent": "5",
+      "expected_base": "600000",
+      "expected_fee": "30000",
+      "maximum_assessments": 1
+    },
+    {
+      "id": "FX-06",
+      "scenario": "AT-10",
+      "kind": "partial_payment",
+      "invoice": "500000",
+      "allocation": "200000",
+      "expected_balance": "300000"
+    },
+    {
+      "id": "FX-07",
+      "scenario": "AT-11",
+      "kind": "oldest_first",
+      "receipt": "800000",
+      "ordered_invoices": [
+        "400000",
+        "300000"
+      ],
+      "expected_allocations": [
+        "400000",
+        "300000"
+      ],
+      "expected_credit": "100000"
+    },
+    {
+      "id": "FX-08",
+      "scenario": "AT-12",
+      "kind": "credit_application",
+      "invoice": "250000",
+      "credit": "100000",
+      "expected_balance": "150000",
+      "expected_credit": "0",
+      "new_cash": "0"
+    },
+    {
+      "id": "FX-09",
+      "scenario": "AT-13",
+      "kind": "advance",
+      "receipt": "900000",
+      "reserved_periods": [
+        "300000",
+        "300000",
+        "300000"
+      ],
+      "expected_general_credit": "0",
+      "unrelated_arrears": "100000"
+    },
+    {
+      "id": "FX-10",
+      "scenario": "AT-17",
+      "kind": "deposit",
+      "expected_deposit": "600000",
+      "receipts": [
+        "200000",
+        "400000"
+      ],
+      "deduction": "150000",
+      "refund": "450000",
+      "expected_held": "0",
+      "rent_income": "0"
+    },
+    {
+      "id": "FX-12",
+      "scenario": "AT-30",
+      "kind": "proration",
+      "rule": "actual_days",
+      "rent": "310000",
+      "covered_days": 15,
+      "full_period_days": 31,
+      "expected_amount": "150000"
+    },
+    {
+      "id": "FX-13",
+      "scenario": "AT-31",
+      "kind": "rounding",
+      "total_minor_units": "101",
+      "shares": [
+        "60",
+        "40"
+      ],
+      "expected_allocations_minor_units": [
+        "61",
+        "40"
+      ]
+    },
+    {
+      "id": "FX-11",
+      "scenario": "AT-21",
+      "kind": "rental_share",
+      "basis": "allocated_rent_less_authorized_expense",
+      "rent_allocated": "10000000",
+      "authorized_expenses": "500000",
+      "shares": [
+        "60",
+        "40"
+      ],
+      "expected_net": "9500000",
+      "expected_owner_net": [
+        "5700000",
+        "3800000"
+      ],
+      "creates_payout": false
+    },
+    {
+      "id": "FX-14",
+      "scenario": "AT-36",
+      "kind": "sole_share",
+      "basis": "allocated_rent_less_authorized_expense",
+      "rent_allocated": "10000000",
+      "authorized_expenses": "500000",
+      "shares": [
+        "100"
+      ],
+      "expected_net": "9500000",
+      "expected_owner_net": [
+        "9500000"
+      ],
+      "creates_payout": false
+    },
+    {
+      "id": "FX-15",
+      "scenario": "AT-03",
+      "kind": "invalid_ownership",
+      "shares": [
+        "60",
+        "50"
+      ],
+      "expected_total": "110",
+      "expected_activation": "reject"
+    },
+    {
+      "id": "FX-16",
+      "scenario": "AT-03",
+      "kind": "invalid_ownership",
+      "shares": [
+        "0",
+        "100"
+      ],
+      "expected_total": "100",
+      "expected_activation": "reject"
+    },
+    {
+      "id": "FX-17",
+      "scenario": "AT-36",
+      "kind": "ownership",
+      "shares": [
+        "100"
+      ],
+      "expected_total": "100"
+    }
+  ],
+  "clock_cases": [
+    {
+      "cycle": "weekly",
+      "anchor": "2026-11-01",
+      "period_end_exclusive": "2026-11-08",
+      "normal_issue": "2026-10-25"
+    },
+    {
+      "cycle": "monthly",
+      "anchor": "2026-11-01",
+      "period_end_exclusive": "2026-12-01",
+      "normal_issue": "2026-10-25"
+    },
+    {
+      "cycle": "quarterly",
+      "anchor": "2026-11-01",
+      "period_end_exclusive": "2027-02-01",
+      "normal_issue": "2026-10-25"
+    },
+    {
+      "cycle": "semi_annual",
+      "anchor": "2026-11-01",
+      "period_end_exclusive": "2027-05-01",
+      "normal_issue": "2026-10-25"
+    },
+    {
+      "cycle": "annual",
+      "anchor": "2026-11-01",
+      "period_end_exclusive": "2027-11-01",
+      "normal_issue": "2026-10-25"
+    }
+  ],
+  "clock_case_source": "PRD BILL-001/005/007/008, OQ-008, TAD 4.1; illustrative anchor selected for fixture only.",
+  "security_fixtures": {
+    "accounts": [
+      "sample_landlord_a",
+      "unrelated_landlord_b"
+    ],
+    "roles": [
+      "landlord",
+      "optional_accountant",
+      "optional_assistant",
+      "tenant"
+    ],
+    "ownership_modes": {
+      "sole": [
+        "100"
+      ],
+      "joint": [
+        "60",
+        "40"
+      ]
+    },
+    "production_personal_data": false,
+    "solo_financial_confirmation_policy": "FINAL R-02: landlord own explicit confirmation with reason/audit allowed; staff self-approval denied",
+    "staff_self_approval_expected": "deny"
+  },
+  "policy_examples": [
+    {
+      "id": "POL-01",
+      "kind": "correction",
+      "actor": "landlord",
+      "requester": "landlord",
+      "confirmation": true,
+      "reason": true,
+      "audit": true,
+      "expected_authority": "allow"
+    },
+    {
+      "id": "POL-02",
+      "kind": "correction",
+      "actor": "landlord",
+      "requester": "landlord",
+      "confirmation": false,
+      "reason": true,
+      "audit": true,
+      "expected_authority": "deny"
+    },
+    {
+      "id": "POL-03",
+      "kind": "correction",
+      "actor": "staff",
+      "requester": "staff",
+      "confirmation": true,
+      "reason": true,
+      "audit": true,
+      "expected_authority": "deny"
+    },
+    {
+      "id": "POL-04",
+      "kind": "correction",
+      "actor": "landlord",
+      "requester": "staff",
+      "confirmation": true,
+      "reason": true,
+      "audit": true,
+      "expected_authority": "allow"
+    },
+    {
+      "id": "POL-05",
+      "kind": "expense",
+      "recorder": "landlord",
+      "explicit_save_confirmation": true,
+      "landlord_approved": false,
+      "expected_state": "authorized"
+    },
+    {
+      "id": "POL-06",
+      "kind": "expense",
+      "recorder": "staff",
+      "explicit_save_confirmation": true,
+      "landlord_approved": false,
+      "expected_state": "pending_landlord_approval"
+    },
+    {
+      "id": "POL-07",
+      "kind": "expense",
+      "recorder": "staff",
+      "explicit_save_confirmation": true,
+      "landlord_approved": true,
+      "expected_state": "authorized"
+    },
+    {
+      "id": "POL-08",
+      "kind": "rent_recognition",
+      "received_on": "2026-11-30",
+      "allocated_on": "2026-12-02",
+      "expected_ownership_on": "2026-12-02"
+    }
+  ]
+}

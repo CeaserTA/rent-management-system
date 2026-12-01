@@ -1111,3 +1111,20 @@ test('PROP-001 PROP-005 LP-16: unused unit and unused property can be deleted sa
   assert.equal(delProp.status, 200, JSON.stringify(delProp));
   assert.equal(delProp.data.deleted, true);
 });
+
+test('CR-004 PROP-001 PROP-002 ACC-002 LP-16: building floors and parking persist, edit and validate', async () => {
+  const body = {...propertyInput('Synthetic capacity '+run),totalFloors:6,totalParkingSlots:0};
+  const made = await command(prop(),body);
+  assert.equal(made.status,201,JSON.stringify(made));
+  assert.equal(made.data.totalFloors,6);assert.equal(made.data.totalParkingSlots,0);
+  const updated = await command(prop()+'/'+made.data.id,{...body,totalFloors:8,totalParkingSlots:24},made.data.version);
+  assert.equal(updated.status,200,JSON.stringify(updated));
+  const loaded = await detail(made.data.id);
+  assert.equal(loaded.totalFloors,8);assert.equal(loaded.totalParkingSlots,24);
+  const list = await request(prop(),{token:principal.token});
+  assert.equal(list.data.items.find(p=>p.id===loaded.id).totalParkingSlots,24);
+  for (const invalid of [{totalFloors:0},{totalFloors:1.5},{totalFloors:2147483648},{totalParkingSlots:-1},{totalParkingSlots:0.5}])
+    assert.equal((await command(prop(),{...body,...invalid})).status,400);
+  const oldClient = await command(prop()+'/'+loaded.id,propertyInput('Contacts edit '+run),loaded.version);
+  assert.equal(oldClient.status,200);assert.equal(oldClient.data.totalFloors,8);assert.equal(oldClient.data.totalParkingSlots,24);
+});

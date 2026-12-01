@@ -1,0 +1,9 @@
+﻿capability,landlord,accountant,assistant,tenant,classification
+Account and staff administration,own profile and staff invitations; new accounts created by platform administrator,no default,no,no,approved baseline / final R-01
+"Properties, ownership and leases",own account and explicit record scope,financial read grant,operational grant,own lease read,approved baseline
+Identity documents,sensitive permission,no default,verification permission only,own permitted metadata,design recommendation for review
+"Cash, allocations and deposits",financial grant/policy,financial grant,no default,own history read,design recommendation for review
+Controlled refunds/reversals/write-offs,own confirmation with reason/audit; approve staff requests,request only; no self-approval,request only if explicitly granted; no self-approval,no,FINAL_APPROVED R-02
+Expenses,authorized on explicit save/confirmation,prepare; landlord approval required,record by grant; landlord approval required,no,FINAL_APPROVED R-04; delegation disabled unless later configured
+Reports and private exports,own scoped account/property,finance grant,operational subset,own receipts,design recommendation for review
+Audit and settings,restricted explicit grant,restricted finance evidence,restricted subset,no,design recommendation for review

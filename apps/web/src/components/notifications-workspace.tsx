@@ -5,7 +5,8 @@ import {
   type ConnectedNotification,
   type SmsConfig,
 } from '@/lib/notifications-client';
-import { Alert, Badge, Button, Card, DataTable, Field, Input, Select, SideAlert } from './ui';
+import { formatEnumLabel, formatNotificationEvent } from '@/lib/display';
+import { Alert, Badge, Button, Card, DataTable, DisabledActionHint, Field, Input, Select } from './ui';
 
 export function NotificationsWorkspace({
   accountId,
@@ -145,15 +146,15 @@ export function NotificationsWorkspace({
       }
     >
       {error && <Alert tone="error">{error}</Alert>}
-      {message && <SideAlert onClose={() => setMessage('')}>{message}</SideAlert>}
+      {message && <Alert tone="success">{message}</Alert>}
 
       {!tenantView && config && (
         <div className="connected-upload">
           <Field label="SMS Provider Driver">
             <Select value={driver} onChange={(e) => setDriver(e.target.value)} disabled={busy}>
-              <option value="mock">mock (local test allowlist)</option>
-              <option value="generic_http">generic_http (REST webhook)</option>
-              <option value="disabled">disabled</option>
+              <option value="mock">Test mode (approved numbers only)</option>
+              <option value="generic_http">Web service connection</option>
+              <option value="disabled">Disabled</option>
             </Select>
           </Field>
           <Field label="Sender ID">
@@ -164,7 +165,7 @@ export function NotificationsWorkspace({
               disabled={busy}
             />
           </Field>
-          <Field label="Test Allowlist (comma-separated)">
+          <Field label="Approved test numbers" hint="Separate numbers with commas.">
             <Input
               value={allowlistText}
               onChange={(e) => setAllowlistText(e.target.value)}
@@ -185,7 +186,7 @@ export function NotificationsWorkspace({
           <Button onClick={saveConfig} disabled={busy}>
             Save SMS config
           </Button>
-          <Button variant="ghost" onClick={evaluateReminders} disabled={busy}>
+          <Button variant="secondary" onClick={evaluateReminders} disabled={busy}>
             Run due reminders now
           </Button>
         </div>
@@ -209,20 +210,38 @@ export function NotificationsWorkspace({
               disabled={busy}
             />
           </Field>
-          <Button onClick={sendManual} disabled={busy || !phone || !body}>
-            Send manual SMS
-          </Button>
+          <DisabledActionHint
+            disabled={busy || !phone || !body}
+            reason={!phone ? 'Enter a recipient phone number.' : !body ? 'Write a message to send.' : undefined}
+          >
+            <Button
+              onClick={sendManual}
+              disabled={busy || !phone || !body}
+              disabledReason={!phone ? 'Enter a recipient phone number.' : !body ? 'Write a message to send.' : undefined}
+            >
+              Send manual SMS
+            </Button>
+          </DisabledActionHint>
         </div>
       )}
 
       <DataTable
         rows={items}
+        searchOnlyWhenPaginated
+        searchLabel="Search messages"
+        placeholder="Search phone or message…"
+        empty="No messages sent yet"
+        emptyDescription={
+          tenantView
+            ? 'Rent reminders and payment receipts sent to you will appear here.'
+            : 'Rent reminders, receipts and manual messages will be listed here once sent.'
+        }
         columns={[
           {
             label: 'Event',
             render: (n) => (
               <span>
-                <strong>{n.eventType.replaceAll('_', ' ')}</strong>
+                <strong>{formatNotificationEvent(n.eventType)}</strong>
                 <small>{n.recipientPhone}</small>
               </span>
             ),
@@ -240,10 +259,12 @@ export function NotificationsWorkspace({
                     ? 'green'
                     : n.status === 'failed'
                       ? 'red'
-                      : 'amber'
+                      : n.status === 'suppressed'
+                        ? 'neutral'
+                        : 'amber'
                 }
               >
-                {n.status}
+                {formatEnumLabel(n.status)}
               </Badge>
             ),
           },
@@ -251,7 +272,7 @@ export function NotificationsWorkspace({
             label: 'Action',
             render: (n) =>
               !tenantView && n.status === 'failed' ? (
-                <Button variant="ghost" onClick={() => retryNotification(n.id)} disabled={busy}>
+                <Button variant="secondary" onClick={() => retryNotification(n.id)} disabled={busy}>
                   Retry
                 </Button>
               ) : (

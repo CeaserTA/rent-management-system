@@ -23,4 +23,7 @@ __pycache__/
 !**/.env.identity.example
 apps/web/.next-*/
 Old_Versions/
-docs/
+
+# Machine-specific live design-tool state
+.impeccable/config.local.json
+.impeccable/live/app-root.json

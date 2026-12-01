@@ -53,8 +53,8 @@ test('AUTH-002 ACC-006 LP-08 LP-11: refreshing a landlord session never renders 
 
 test('AUTH-002 ACC-006 LP-08 LP-11: refreshing a selected page waits for account restoration and retains that page', async ({ page }) => {
   await login(page, 'landlord2');
-  await page.getByRole('navigation', { name: 'Landlord workspace' }).getByRole('link', { name: 'Properties', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Property portfolio' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Landlord workspace' }).getByRole('link', { name: 'Buildings', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Building portfolio' })).toBeVisible();
   await observeRefresh(page);
   const delayed = await hold(page, '/auth/active-account');
   try {
@@ -63,7 +63,7 @@ test('AUTH-002 ACC-006 LP-08 LP-11: refreshing a selected page waits for account
     await expect(page.locator('.connected-shell')).toHaveCount(0);
     await expect(page.getByRole('status')).toContainText('Opening your rental workspace');
     delayed.release();
-    await expect(page.getByRole('region', { name: 'Property portfolio' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Building portfolio' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Cash collection', exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => (window as typeof window & { legacyWorkspaceSeen: boolean }).legacyWorkspaceSeen)).toBe(false);
   } finally { delayed.release(); }

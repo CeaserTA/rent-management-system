@@ -123,7 +123,7 @@ export function Dashboard() {
         description={
           tenant
             ? 'Your lease, rent and payment records in one place.'
-            : 'Here’s what’s happening across your rental properties.'
+            : 'Here’s what’s happening across your rental buildings.'
         }
       >
         <Select
@@ -149,9 +149,9 @@ export function Dashboard() {
         {assistant ? (
           <>
             <Metric
-              label="Properties"
+              label="Buildings"
               value={s.properties.length}
-              detail="Within your property grant"
+              detail="Within your building grant"
               icon={<Building2 size={20} />}
             />
             <Metric
@@ -167,9 +167,9 @@ export function Dashboard() {
               icon={<FileText size={20} />}
             />
             <Metric
-              label="Identity checks"
-              value={s.tenants.filter((t) => t.identity === 'Pending').length}
-              detail="Verification outstanding"
+              label="Tenants"
+              value={s.tenants.length}
+              detail="Tenant profiles"
               icon={<Users size={20} />}
             />
           </>
@@ -287,7 +287,7 @@ export function Dashboard() {
               title={assistant ? 'Portfolio occupancy' : 'Cash collection'}
               subtitle={
                 assistant
-                  ? 'Properties within your operational grant'
+                  ? 'Buildings within your operational grant'
                   : 'Cumulative cash recorded · November 2026'
               }
               action={<Badge tone="neutral">{currency}</Badge>}
@@ -371,11 +371,11 @@ export function Dashboard() {
             </Card>
           </div>
           <Card
-            title="Property performance"
+            title="Building performance"
             subtitle="Rent cash and occupancy for your selected currency"
             action={
               <Link className="text-link" href="/properties">
-                View properties
+                View buildings
               </Link>
             }
           >
@@ -413,7 +413,7 @@ export function Dashboard() {
                 );
               })}
             </div>
-            {!properties.length && <Empty title="No properties in this currency" />}
+            {!properties.length && <Empty title="No buildings in this currency" />}
           </Card>
           {!assistant && (
             <Card
@@ -442,7 +442,7 @@ export function Dashboard() {
                     render: (p) => s.tenants.find((t) => t.id === p.tenantId)?.name ?? 'Restricted',
                   },
                   {
-                    label: 'Property',
+                    label: 'Building',
                     render: (p) => s.properties.find((x) => x.id === p.propertyId)?.name,
                   },
                   { label: 'Date received', render: (p) => p.date },
@@ -599,8 +599,8 @@ export function Properties({ detail }: { detail?: string }) {
   if (detail && !p)
     return (
       <Empty
-        title="Property unavailable"
-        description="This property is not in your current account or granted scope."
+        title="Building unavailable"
+        description="This building is not in your current account or granted scope."
       />
     );
   return (
@@ -608,7 +608,7 @@ export function Properties({ detail }: { detail?: string }) {
       {p ? (
         <>
           <Link href="/properties" className="back-link">
-            Properties / {p.name}
+            Buildings / {p.name}
           </Link>
           <PageHeading title={p.name} description={p.address}>
             {editable && (
@@ -617,7 +617,7 @@ export function Properties({ detail }: { detail?: string }) {
                   variant="secondary"
                   onClick={() => open({ kind: 'property', targetId: p.id })}
                 >
-                  Edit property
+                  Edit building
                 </Button>
                 <Button onClick={() => open({ kind: 'unit', parentId: p.id })}>
                   <Plus size={16} />
@@ -632,7 +632,9 @@ export function Properties({ detail }: { detail?: string }) {
             </div>
             <KV
               items={[
-                ['Property type', p.type],
+                ['Building type', p.type],
+                ['Total floors', p.totalFloors ?? 'Not recorded'],
+                ['Total parking slots', p.totalParkingSlots ?? 'Not recorded'],
                 ['Currency', p.currency],
                 [
                   'Ownership',
@@ -780,18 +782,18 @@ export function Properties({ detail }: { detail?: string }) {
         <>
           <PageHeading
             eyebrow="YOUR RENTAL PORTFOLIO"
-            title="Properties"
-            description="A clear picture of every property, unit and ownership arrangement."
+            title="Buildings"
+            description="A clear picture of every building, unit and ownership arrangement."
           >
             {editable && (
               <Button onClick={() => open({ kind: 'property' })}>
                 <Plus size={17} />
-                Add property
+                Add building
               </Button>
             )}
           </PageHeading>
           <div className="property-overview">
-            <strong>{s.properties.length} properties</strong>
+            <strong>{s.properties.length} buildings</strong>
             <span>{s.units.length} total units</span>
             <span>
               {
@@ -804,14 +806,14 @@ export function Properties({ detail }: { detail?: string }) {
           </div>
           <div className="search-inline">
             <input
-              aria-label="Search properties"
-              placeholder="Search by property, location or owner…"
+              aria-label="Search buildings"
+              placeholder="Search by building, location or owner…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
             <div className="inline-actions">
               <Select
-                aria-label="Property occupancy"
+                aria-label="Building occupancy"
                 value={occupancy}
                 onChange={(e) => setOccupancy(e.target.value)}
               >
@@ -820,7 +822,7 @@ export function Properties({ detail }: { detail?: string }) {
                 ))}
               </Select>
               <Select
-                aria-label="Archived properties"
+                aria-label="Archived buildings"
                 value={archive}
                 onChange={(e) => setArchive(e.target.value)}
               >
@@ -838,7 +840,7 @@ export function Properties({ detail }: { detail?: string }) {
                 ).length;
               return (
                 <Link className="property-card" href={'/properties/' + p.id} key={p.id}>
-                  <div className={'property-art art-' + ((i % 3) + 1)}>
+                  <div className={'building-art art-' + ((i % 3) + 1)}>
                     <BuildingScene />
                     <span className="property-art-tag">{p.type}</span>
                   </div>
@@ -880,18 +882,18 @@ export function Properties({ detail }: { detail?: string }) {
           {s.properties.length > 0 && !filteredProperties.length && (
             <Card>
               <Empty
-                title="No matching properties"
+                title="No matching buildings"
                 description="Try another search, ownership name or occupancy filter."
               />
             </Card>
           )}
           {!s.properties.length && (
             <Empty
-              title="Start your property portfolio"
+              title="Start your building portfolio"
               action={
                 editable ? (
                   <Button onClick={() => open({ kind: 'property' })}>
-                    Add your first property
+                    Add your first building
                   </Button>
                 ) : undefined
               }
@@ -967,7 +969,7 @@ export function Tenants({ detail }: { detail?: string }) {
           </Link>
           <PageHeading
             title={t.name}
-            description="Contact details, identity status and rental history."
+            description="Contact details, TIN, NIN and rental history."
           >
             {canEdit(session!.role) && (
               <Button variant="secondary" onClick={() => open({ kind: 'tenant', targetId: t.id })}>
@@ -988,20 +990,17 @@ export function Tenants({ detail }: { detail?: string }) {
                   ['Full name', t.name],
                   ['Phone', t.phone],
                   ['Email', t.email || 'Not provided'],
-                  ['Identity', <Badge key="b">{t.identity}</Badge>],
+                  ['NIN', t.nin ?? t.identifier ?? 'Not provided'],
+                  ['TIN', t.tin ?? 'Not provided'],
                   [
                     'Document identifier',
                     t.identifier ? '••••' + t.identifier.slice(-4) : 'Not recorded',
                   ],
                   ['Tenant status', t.status ?? 'Active'],
-                  ['Verification date', t.verifiedOn ?? 'Sample opening record'],
-                  ['Verified by', t.verifiedBy ?? 'Sample opening record'],
-                  ['Verification basis', t.identityNote || 'Not yet verified'],
                 ]}
               />
               <Alert>
-                Identity evidence remains private in the future backend. This preview contains no
-                identity document files.
+                This preview contains fictional file metadata only.
               </Alert>
             </Card>
             <Card title="Rental history">
@@ -1029,7 +1028,7 @@ export function Tenants({ detail }: { detail?: string }) {
           <PageHeading
             eyebrow="PEOPLE & OCCUPANCY"
             title="Tenants"
-            description="Keep tenant details, verification and rental history together."
+            description="Keep tenant details and rental history together."
           >
             {canEdit(session!.role) && (
               <Button onClick={() => open({ kind: 'tenant' })}>
@@ -1040,17 +1039,17 @@ export function Tenants({ detail }: { detail?: string }) {
           </PageHeading>
           <Card>
             <DataTable
-              rows={s.tenants.filter((t) => status === 'All' || t.identity === status)}
+              rows={s.tenants.filter((t) => status === 'All' || (t.status ?? 'Prospect') === status)}
               placeholder="Search tenant, phone or email…"
               filters={
                 <Select
-                  aria-label="Identity filter"
+                  aria-label="Tenant status filter"
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
                 >
-                  {['All', 'Verified', 'Pending', 'Exception'].map((x) => (
+                  {['All', 'Prospect', 'Active', 'Notice given', 'Past', 'Blacklisted'].map((x) => (
                     <option key={x} value={x}>
-                      {x === 'All' ? 'All identity statuses' : x}
+                      {x === 'All' ? 'All tenant statuses' : x}
                     </option>
                   ))}
                 </Select>
@@ -1094,7 +1093,7 @@ export function Tenants({ detail }: { detail?: string }) {
                     );
                   },
                 },
-                { label: 'Identity', render: (t) => <Badge>{t.identity}</Badge> },
+                { label: 'Status', render: (t) => <Badge>{t.status ?? 'Prospect'}</Badge> },
                 {
                   label: 'Actions',
                   render: (t) =>
@@ -1359,7 +1358,7 @@ export function Leases({ detail }: { detail?: string }) {
                     </Link>
                   ),
                 },
-                { label: 'Property / unit', render: (l) => <LeaseLabel lease={l} /> },
+                { label: 'Building / unit', render: (l) => <LeaseLabel lease={l} /> },
                 {
                   label: 'Rent / cycle',
                   render: (l) => (

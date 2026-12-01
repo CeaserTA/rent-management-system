@@ -1,0 +1,23 @@
+requirement_id,work_packages,status,evidence
+EXP-001,LP-36;LP-37,passed_locally,apps/api/src/expenses.ts + apps/api/tests/reports.cjs
+EXP-002,LP-36;LP-37,passed_locally,property_expenses schema + apps/api/tests/reports.cjs
+EXP-003,LP-36;LP-37,passed_locally,evidence_file_id FK to files + scan_state validation
+EXP-004,LP-36;LP-37,passed_locally,R-04 direct landlord confirmation vs staff pending_approval
+EXP-005,LP-36;LP-37,passed_locally,recorded vs authorized expense separation in summaries
+EXP-006,LP-36;LP-37,passed_locally,property/evidence/authorization/ownership-share traceability
+EXP-007,LP-36;LP-37,passed_locally,GET /expenses/summary category and property aggregation
+SHR-001,LP-37;LP-38;LP-39,passed_locally,GET /reports/rental-summary strict separation of invoiced/received/allocated/credit/advance/deposits
+SHR-002,LP-37;LP-38;LP-39,passed_locally,R-06 effective arrangement + R-08 largest-remainder reconciliation
+SHR-003,LP-37;LP-38;LP-39,passed_locally,Sole 100% and Joint 60/40 exact attribution verified
+SHR-004,LP-37;LP-38;LP-39,passed_locally,Explicit informational disclaimer; no payout/transfer/commission
+REP-001,LP-38;LP-39,passed_locally,GET /reports/dashboard portfolio occupancy and vacancy summary
+REP-002,LP-38;LP-39,passed_locally,GET /reports/rental-summary period invoiced/collected/outstanding
+REP-003,LP-38;LP-39,passed_locally,GET /reports/overdue-invoices overdue balances and days past due
+REP-004,LP-38;LP-39,passed_locally,GET /reports/performance property collection efficiency and occupancy
+REP-005,LP-38;LP-39,passed_locally,GET /reports/tenant-balances tenant balance and history view
+REP-006,LP-38;LP-39,passed_locally,GET /reports/dashboard upcoming 90-day lease expiry and renewal visibility
+REP-007,LP-38;LP-39,passed_locally,GET /reports/ownership-shares historical arrangement attribution
+REP-008,LP-38;LP-39,passed_locally,Rental collections + property expenses + shares; zero agency commission
+REP-009,LP-38;LP-39,passed_locally,Scoped filters by period/property/party/currency/status
+REP-010,LP-38;LP-39,passed_locally,R-10 authorized RFC 4180 CSV and binary PDF 1.4 exports
+REP-011,LP-38;LP-39,passed_locally,Account/property/co-owner/tenant isolation verified across all reports and exports

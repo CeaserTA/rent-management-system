@@ -1,0 +1,184 @@
+{
+  "recorded_on": "2026-11-27",
+  "authority": "User requested hero copy and actual dashboard screenshots in free laptop and phone mockups",
+  "scope": "standalone_landing_frontend_hero",
+  "acceptance": "awaiting_user_review",
+  "source_requirements": [
+    "LAND-001",
+    "LAND-003",
+    "LAND-004"
+  ],
+  "regression_requirements": [
+    "LAND-002"
+  ],
+  "work_packages": [
+    "LP-11",
+    "LP-13",
+    "LP-40"
+  ],
+  "original_phase_count": 11,
+  "additional_original_phase_gates_passed": 0,
+  "checks": {
+    "typecheck": "PASS",
+    "production_build": "PASS",
+    "browser": {
+      "startTime": "2026-11-27T13:07:00.664Z",
+      "duration": 77140.60699999999,
+      "expected": 7,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "layout": [
+      {
+        "width": 1366,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      },
+      {
+        "width": 1024,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      },
+      {
+        "width": 390,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      }
+    ],
+    "additional_layouts": [
+      {
+        "width": 320,
+        "overflow": false,
+        "clippedHeadline": false,
+        "overflowingContent": []
+      },
+      {
+        "width": 768,
+        "overflow": false,
+        "clippedHeadline": false,
+        "overflowingContent": []
+      },
+      {
+        "width": 901,
+        "overflow": false,
+        "clippedHeadline": false,
+        "overflowingContent": []
+      }
+    ],
+    "lint": "not_configured",
+    "capture_method": "Playwright Chromium",
+    "backend_changed_by_this_task": false,
+    "registration_or_billing_enabled": false,
+    "new_runtime_dependencies": false,
+    "account_adapter_unchanged": true,
+    "logo_unchanged": true
+  },
+  "mockup_source": {
+    "project": "Devices.css",
+    "url": "https://github.com/picturepan2/devices.css",
+    "license_url": "https://github.com/picturepan2/devices.css/blob/master/LICENSE",
+    "license": "MIT",
+    "source_sha256": "0780a1fc02288a46d684ee16e57145845a9edc2de9842548f409ae152d700e0f",
+    "license_included": "apps/landing/public/licenses/devices-css-MIT.txt"
+  },
+  "dashboard_capture": {
+    "kind": "ACTUAL_DASHBOARD_BROWSER_ONLY_DEMONSTRATION_DATA",
+    "source": "apps/web/src/components/landlord-dashboard.tsx",
+    "route": "/connected",
+    "capturedAt": "2026-11-27T12:59:33.240Z",
+    "viewports": [
+      {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900,
+        "dpr": 2
+      },
+      {
+        "name": "phone",
+        "width": 390,
+        "height": 786,
+        "dpr": 2
+      }
+    ],
+    "unexpected": [],
+    "pageErrors": [],
+    "realApiRequests": 0,
+    "databaseSeeded": false
+  },
+  "hashes": {
+    "apps/landing/src/components/landing-page.tsx": "1bb93059987cfea9f1f5da137c0ea1f7d99c7a2206505e76447706b45dc1bbc7",
+    "apps/landing/src/lib/site-content.ts": "32770cde4d087bcd6929767916ddfed2bd415c89b05ee86a0363a705d3e1d51d",
+    "apps/landing/src/components/account-dialog.tsx": "7f15c2999d03681c7fdd3289d7384cbeb2e76520b71c4f65f4f34edf2588ed69",
+    "apps/landing/src/components/portfolio-preview.tsx": "27b40876a161d9309015f9a79c450b8966409da49dc5a4740d431e46c21422ae",
+    "apps/landing/src/app/globals.css": "2976fd2dc2d16a8cc44ee47f5d1745f3182fd16938a3b14a0c99497e8de7f4f6",
+    "apps/landing/src/app/layout.tsx": "ecccc3706348f0418e316a1d932f909520382dbb48cbeb75d2e4137df8999d98",
+    "apps/landing/src/styles/device-mockups.css": "bbd9ef16a326f3be218c4d954e727ab3ce34b9e49af96368354427899f762b96",
+    "apps/landing/public/screenshots/dashboard-desktop.png": "21c173447e33325139b7b07be95af1a38da0862f44d3c71c22bea935da9f23af",
+    "apps/landing/public/screenshots/dashboard-phone.png": "8354d6beb26fa82f2b5a91b356d69c8298af6af18af84d9e73fb550330541026",
+    "apps/landing/public/licenses/devices-css-MIT.txt": "ecde8b7eafda1734352702a6e6ce40e1dc9a0b7747a4ea2f0d98bfd724014c13",
+    "apps/landing/THIRD_PARTY_NOTICES.md": "3d5ab01aa968614bdb4d1689813bfa302e20da427c7f69d711e135bfba62abda",
+    "scripts/ui/capture-marketing-dashboard.mjs": "d6e2486aa5af514c4503289e5c52e6a4788f7f0d17d0f39430a8f472b738de13",
+    "apps/landing/tests/landing.spec.ts": "8decf6f0c6a4c0f6e4d07b0c3d3758db59499c164c9091cd36c53b65a558c5de",
+    "apps/landing/README.md": "1124e5e57a29e4aed834b906c4f4ae4d86592245920f4075a67af5a5b1bcebcd",
+    "apps/landing/PRODUCT.md": "c32760c0e29fd8aaa8ffc4e99c5030bd95b45d8fd626e97c5286dae65b52d2f4",
+    "apps/landing/src/lib/account-access.ts": "0652e6f688ebb6ab57db48ddee633cdd7a9f850217db6713fc6a33eab578ec68",
+    "apps/landing/public/brand/logo.png": "cd5058d9feb4ed0c38fb005a33f2bfe53d9dbe2cf8c3516a062a3b489d26095a",
+    "apps/landing/package.json": "e33082899156ca13bf2e3bdd7526f8a749b5c0babc85b8b45819710229d437dd"
+  },
+  "captures": {
+    "before-1366": {
+      "path": ".cache/landing/hero/before/landing-1366.png",
+      "sha256": "e30b5b12709a2a93b0a5d1af7cae1003a09ca8a7cd73f2d45580fee1b19684f9"
+    },
+    "after-1366": {
+      "path": ".cache/landing/hero/screenshots/landing-1366.png",
+      "sha256": "f81e0e1c1831fa95c2cfb7e3e6333fb546ef1aa74791ea397e00734bb64b1864"
+    },
+    "hero-1366": {
+      "path": ".cache/landing/hero/hero-1366.png",
+      "sha256": "227608d9c6ba27e24ce1d01d14524ad5b6a803064d71607c4c5e26a12bd93ee8"
+    },
+    "before-1024": {
+      "path": ".cache/landing/hero/before/landing-1024.png",
+      "sha256": "f43450c2fbe02c9d4fd2235a269bdb54a9a561f72bc7bc18127fa5a30f358abc"
+    },
+    "after-1024": {
+      "path": ".cache/landing/hero/screenshots/landing-1024.png",
+      "sha256": "dee7d685dc66bf57f8f9a8dedd3fc1ef361067eadbd9281d8e4ca85f232f391d"
+    },
+    "hero-1024": {
+      "path": ".cache/landing/hero/hero-1024.png",
+      "sha256": "431dd84558ae436a403e60a44170fe587c41c867bfacef3ba32ab891ed071971"
+    },
+    "before-390": {
+      "path": ".cache/landing/hero/before/landing-390.png",
+      "sha256": "0cd03f0d1dfb50c4b8d41b57181bf54956490cbec4328288b045bd8db38808cb"
+    },
+    "after-390": {
+      "path": ".cache/landing/hero/screenshots/landing-390.png",
+      "sha256": "304d4ab4f53a5f3aa7167894ab40703243e015a72af2b3d60b9763d8ca7d8fbf"
+    },
+    "hero-390": {
+      "path": ".cache/landing/hero/hero-390.png",
+      "sha256": "5dec986c7869840da18ccec1a332bbc677b023061fd87a5df98e5f3965e3149f"
+    }
+  },
+  "remaining_inputs": [
+    "Actual registration/authentication and billing APIs",
+    "Confirmed commercial pricing",
+    "Public contact/legal inputs and external deployment"
+  ]
+}

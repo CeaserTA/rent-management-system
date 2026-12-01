@@ -7,10 +7,11 @@ import {
   Query,
   Headers,
   Req,
+  Res,
   Inject,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import type { Context } from './auth.js';
 import { PaymentsService } from './payments.js';
 import {
@@ -23,6 +24,7 @@ import {
   moveOutCompletionInput,
   providerCallbackInput,
   paymentFilter,
+  paymentExportFilter,
 } from './payment-contracts.js';
 import { parse, uuid } from './contracts.js';
 
@@ -52,6 +54,27 @@ export class PaymentsController {
     );
   }
 
+  @Get('export')
+  async exportRegister(
+    @Param('accountId') accountId: string,
+    @Query() query: unknown,
+    @Req() req: HttpRequest,
+    @Res() res: Response,
+  ) {
+    uuid(accountId);
+    const out = await this.payments.exportPaymentRegister(
+      req.context,
+      parse(paymentExportFilter, query),
+      req.requestId ?? randomUUID(),
+    );
+    res.setHeader('Content-Type', out.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Export-Id', out.exportId);
+    res.setHeader('X-Export-SHA256', out.sha256);
+    res.status(200).send(out.buffer);
+  }
+
   @Get()
   async list(
     @Param('accountId') accountId: string,
@@ -61,6 +84,27 @@ export class PaymentsController {
     uuid(accountId);
     const filter = parse(paymentFilter, query);
     return this.payments.listPayments(req.context, filter);
+  }
+
+  @Get(':paymentId/receipt/pdf')
+  async receiptPdf(
+    @Param('accountId') accountId: string,
+    @Param('paymentId') paymentId: string,
+    @Req() req: HttpRequest,
+    @Res() res: Response,
+  ) {
+    uuid(accountId);
+    const out = await this.payments.exportReceiptPdf(
+      req.context,
+      uuid(paymentId),
+      req.requestId ?? randomUUID(),
+    );
+    res.setHeader('Content-Type', out.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Export-Id', out.exportId);
+    res.setHeader('X-Export-SHA256', out.sha256);
+    res.status(200).send(out.buffer);
   }
 
   @Get(':paymentId')

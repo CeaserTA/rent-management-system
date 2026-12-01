@@ -49,18 +49,12 @@ async function create(
   return email;
 }
 async function identity(page: Page, value: string) {
-  await region(page).getByRole('button', { name: 'Record identity', exact: true }).click();
+  await region(page).getByRole('button', {name:'Edit tenant',exact:true}).click();
   const d = page.getByRole('dialog');
-  await d.getByLabel('Issuing country code', { exact: true }).fill('UG');
-  await d.getByLabel('Identity identifier', { exact: true }).fill(value);
-  await d
-    .getByLabel('Identity change reason', { exact: true })
-    .fill('Synthetic browser identity only');
-  await d.getByRole('button', { name: 'Save protected identity', exact: true }).click();
+  await d.getByLabel('NIN (optional)', {exact:true}).fill(value);
+  await d.getByLabel('TIN (optional)', {exact:true}).fill('SYNTHETIC-TIN-'+randomUUID());
+  await d.getByRole('button',{name:'Save tenant profile',exact:true}).click();
   await expect(d).toBeHidden();
-  await expect(
-    region(page).getByRole('button', { name: 'Record verification', exact: true }),
-  ).toBeVisible();
 }
 async function changeState(page: Page) {
   await region(page).getByRole('button', { name: 'Change tenant status', exact: true }).click();
@@ -89,69 +83,43 @@ async function invitationUrl(id: string) {
   }
   throw new Error('The synthetic invitation was not spooled.');
 }
-test('TEN-001 TEN-004 TEN-013 LP-18 LP-19: connected profile, protected identity, verification and activation', async ({
-  page,
-}) => {
+test('CR-004 TEN-001 TEN-004 TEN-013 LP-18 LP-19: TIN/NIN save with the tenant, stay private and do not gate activation', async ({page}) => {
   await login(page);
-  const name = 'Browser verified tenant ' + randomUUID(),
-    identifier = 'SYNTHETIC-BROWSER-' + randomUUID();
-  await create(page, name);
-  let d = await changeState(page);
-  await expect(d.getByRole('alert')).toContainText('Verify the current identity');
-  await page.keyboard.press('Escape');
+  const name = 'Browser inline tenant '+randomUUID(), nin = 'SYNTHETIC-NIN-'+randomUUID(), tin='SYNTHETIC-TIN-'+randomUUID();
+  await region(page).getByRole('button',{name:'Add tenant',exact:true}).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Tenant full name',{exact:true}).fill(name);
+  await d.getByLabel('Tenant phone',{exact:true}).fill('+999000000011');
+  await d.getByLabel('Tenant email',{exact:true}).fill('browser-inline-'+randomUUID()+'@example.test');
+  await d.getByLabel('NIN (optional)',{exact:true}).fill(nin);
+  await d.getByLabel('TIN (optional)',{exact:true}).fill(tin);
+  await expect(d.getByLabel('National ID copy (optional)',{exact:true})).toBeVisible();
+  await d.getByRole('button',{name:'Save tenant profile',exact:true}).click();
   await expect(d).toBeHidden();
-  await identity(page, identifier);
-  await region(page).getByRole('button', { name: 'Reveal identifier', exact: true }).click();
-  await expect(region(page).getByLabel('Revealed identifier')).toHaveText(
-    identifier.replace(/-/g, '').toUpperCase(),
-  );
-  await region(page).getByRole('button', { name: 'Hide identifier', exact: true }).click();
-  await expect(region(page).getByLabel('Revealed identifier')).toHaveCount(0);
-  await region(page).getByRole('button', { name: 'Record verification', exact: true }).click();
-  d = page.getByRole('dialog');
-  await d.getByLabel('Verification result', { exact: true }).selectOption('verified');
-  await d
-    .getByLabel('Protected verification notes', { exact: true })
-    .fill('Synthetic visual identity review');
-  await d.getByRole('checkbox').check();
-  await d.getByRole('button', { name: 'Save verification result', exact: true }).click();
-  await expect(d).toBeHidden();
-  d = await changeState(page);
-  await expect(d).toBeHidden();
-  await expect(region(page).getByText('Tenant status updated.', { exact: true })).toBeVisible();
-  await page.screenshot({ path: '../../.cache/phase4-tenants-desktop.png', fullPage: true });
+  await expect(region(page).getByRole('heading',{name,exact:true})).toBeVisible();
+  await expect(region(page).getByRole('tab',{name:'Identity',exact:true})).toHaveCount(0);
+  await expect(region(page).getByText(nin,{exact:true})).toHaveCount(0);
+  await region(page).getByRole('button',{name:'Show TIN and NIN',exact:true}).click();
+  await expect(region(page).getByText(nin,{exact:true})).toBeVisible();
+  await expect(region(page).getByText(tin,{exact:true})).toBeVisible();
+  await region(page).getByRole('button',{name:'Hide TIN and NIN',exact:true}).click();
+  await expect(region(page).getByText(nin,{exact:true})).toHaveCount(0);
+  await expect(await changeState(page)).toBeHidden();
+  await expect(region(page).getByText('Tenant status updated.',{exact:true})).toBeVisible();
+  const a11y = await new AxeBuilder({page}).include('.tenant-workspace').withTags(['wcag2a','wcag2aa']).analyze();
+  expect(a11y.violations).toEqual([]);
+  await page.screenshot({path:'../../.cache/building-tenants-desktop.png',fullPage:true});
 });
-test('TEN-013 AUTH-008 LP-19: landlord exception reason, explicit no-expiry and revocation are connected', async ({
-  page,
-}) => {
+
+test('CR-004 TEN-001 TEN-013 LP-18 LP-19: tenant can be created and activated without identifiers or an ID upload', async ({page}) => {
   await login(page);
-  await create(page, 'Browser exception tenant ' + randomUUID());
-  await region(page)
-    .getByRole('button', { name: 'Authorize identity exception', exact: true })
-    .click();
-  let d = page.getByRole('dialog');
-  await d
-    .getByLabel('Reason for change', { exact: true })
-    .fill('Synthetic documented exception reason');
-  await d.getByRole('checkbox', { name: 'No expiry for this exception', exact: true }).check();
-  await d.getByRole('checkbox', { name: 'I confirm this change.', exact: true }).check();
-  await d.getByRole('button', { name: 'Confirm identity exception', exact: true }).click();
-  await expect(d).toBeHidden();
-  await expect(
-    region(page).getByText('Synthetic documented exception reason', { exact: true }),
-  ).toBeVisible();
-  d = await changeState(page);
-  await expect(d).toBeHidden();
-  await region(page)
-    .getByRole('button', { name: 'Revoke identity exception', exact: true })
-    .click();
-  d = page.getByRole('dialog');
-  await d.getByLabel('Reason for change', { exact: true }).fill('Synthetic revocation');
-  await d.getByRole('checkbox').check();
-  await d.getByRole('button', { name: 'Confirm change', exact: true }).click();
-  await expect(d).toBeHidden();
-  await expect(region(page).getByText(/Current identity is pending or rejected/)).toBeVisible();
+  await create(page,'Browser optional details '+randomUUID());
+  await expect(region(page).getByRole('tab',{name:'Identity',exact:true})).toHaveCount(0);
+  await expect(await changeState(page)).toBeHidden();
+  await region(page).getByRole('button',{name:'Show TIN and NIN',exact:true}).click();
+  await expect(region(page).getByText('Not provided',{exact:true})).toHaveCount(2);
 });
+
 test('AUTH-006 TEN-010 TEN-012 LP-19 LP-20: intended recipient accepts and edits only their own contacts on mobile', async ({
   page,
 }) => {
@@ -159,6 +127,7 @@ test('AUTH-006 TEN-010 TEN-012 LP-19 LP-20: intended recipient accepts and edits
   const name = 'Browser invited tenant ' + randomUUID(),
     email = await create(page, name),
     password = randomUUID() + '-' + randomUUID();
+  await region(page).getByRole('tab', { name: 'Portal access', exact: true }).click();
   const waiting = page.waitForResponse(
     (r) => r.url().endsWith('/portal-invitations') && r.request().method() === 'POST',
   );
@@ -179,7 +148,7 @@ test('AUTH-006 TEN-010 TEN-012 LP-19 LP-20: intended recipient accepts and edits
   const portal = page.getByRole('region', { name: 'My tenant portal' });
   await expect(portal.getByRole('heading', { name, exact: true })).toBeVisible();
   await expect(region(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Reveal identifier', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show TIN and NIN', exact: true })).toHaveCount(0);
   await portal.getByRole('button', { name: 'Edit my contact details', exact: true }).click();
   const d = page.getByRole('dialog');
   await expect(d.getByLabel('Tenant full name', { exact: true })).toHaveCount(0);
@@ -201,22 +170,20 @@ test('TEN-014 FILE-003 LP-18: native identity-copy upload stays quarantined with
   await login(page);
   await create(page, 'Browser copy tenant ' + randomUUID());
   await identity(page, 'SYNTHETIC-COPY-' + randomUUID());
-  await region(page)
-    .getByLabel('Identity document copy', { exact: true })
-    .setInputFiles({
-      name: 'synthetic-private-copy.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.7\nSYNTHETIC IDENTITY ONLY\n'),
-    });
-  await region(page).getByRole('button', { name: 'Upload identity copy', exact: true }).click();
+  await expect(region(page).getByRole('button',{name:'Upload national ID copy',exact:true})).toHaveCount(0);
+  await region(page).getByRole('button',{name:'Edit tenant',exact:true}).click();
+  const edit=page.getByRole('dialog');
+  await edit.getByLabel('National ID copy (optional)',{exact:true}).setInputFiles({name:'synthetic-private-copy.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7\nSYNTHETIC NATIONAL ID COPY\n')});
+  await edit.getByRole('button',{name:'Save tenant profile',exact:true}).click();
+  await expect(edit).toBeHidden();
   await expect(
     region(page).getByRole('row').filter({ hasText: 'synthetic-private-copy.pdf' }),
-  ).toContainText('quarantine');
+  ).toContainText('Quarantined');
   await expect(
     region(page).getByRole('button', { name: 'Attach identity copy', exact: true }),
   ).toHaveCount(0);
   await expect(
-    region(page).getByRole('button', { name: 'Download identity copy', exact: true }),
+    region(page).getByRole('button', { name: 'Download national ID copy', exact: true }),
   ).toHaveCount(0);
 });
 test('TEN-012 AUTH-007 LP-18: delayed protected reveal cannot appear after another tenant is selected', async ({
@@ -230,7 +197,6 @@ test('TEN-012 AUTH-007 LP-18: delayed protected reveal cannot appear after anoth
   await create(page, two);
   async function select(name: string) {
     await region(page).getByLabel('Tenant search', { exact: true }).fill(name);
-    await region(page).getByRole('button', { name: 'Apply tenant filters', exact: true }).click();
     await expect(region(page).getByRole('heading', { name, exact: true })).toBeVisible();
   }
   await select(one);
@@ -239,7 +205,7 @@ test('TEN-012 AUTH-007 LP-18: delayed protected reveal cannot appear after anoth
     finish!: () => void;
   const hold = new Promise<void>((r) => (release = r)),
     finished = new Promise<void>((r) => (finish = r));
-  await page.route('**/identity/*/reveal', async (route) => {
+  await page.route('**/identifiers/reveal', async (route) => {
     const response = await route.fetch();
     entered = true;
     await hold;
@@ -247,40 +213,35 @@ test('TEN-012 AUTH-007 LP-18: delayed protected reveal cannot appear after anoth
     finish();
   });
   try {
-    await region(page).getByRole('button', { name: 'Reveal identifier', exact: true }).click();
+    await region(page).getByRole('button', { name: 'Show TIN and NIN', exact: true }).click();
     await expect.poll(() => entered).toBeTruthy();
     await select(two);
     release();
     await finished;
     await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
-    await expect(region(page).getByLabel('Revealed identifier')).toHaveCount(0);
+    await expect(region(page).getByRole('button',{name:'Hide TIN and NIN',exact:true})).toHaveCount(0);
   } finally {
     release();
   }
 });
-test('TEN-013 TEN-012 AUTH-004 LP-18 LP-19: verifier-only staff controls exclude identity, profile and exception editing', async ({
-  page,
-}) => {
-  await login(page, base.users.staff.email, base.users.staff.password, 'assistant');
-  await expect(
-    region(page).getByRole('button', { name: 'Record verification', exact: true }),
-  ).toBeVisible();
-  for (const name of [
-    'Add tenant',
-    'Edit tenant',
-    'Record identity',
-    'Reveal identifier',
-    'Authorize identity exception',
-    'Upload identity copy',
-  ])
-    await expect(region(page).getByRole('button', { name, exact: true })).toHaveCount(0);
-  await region(page).getByRole('button', { name: 'Record verification', exact: true }).click();
-  const d = page.getByRole('dialog');
-  await d.getByLabel('Verification result', { exact: true }).selectOption('pending');
-  await d.getByRole('checkbox').check();
-  await d.getByRole('button', { name: 'Save verification result', exact: true }).click();
+test('CR-004 TEN-012 AUTH-004 LP-18 LP-19: historical verifier grant exposes no private identifiers or verification controls', async ({page}) => {
+  await login(page,base.users.staff.email,base.users.staff.password,'assistant');
+  await expect(region(page).getByRole('tab',{name:'Identity',exact:true})).toHaveCount(0);
+  for(const name of ['Add tenant','Edit tenant','Record identity','Show TIN and NIN','Authorize identity exception','Upload national ID copy','Record verification'])
+    await expect(region(page).getByRole('button',{name,exact:true})).toHaveCount(0);
+});
+
+test('CR-004 TEN-014 FILE-003 LP-18: optional ID copy is uploaded from the tenant creation form', async ({page}) => {
+  await login(page);
+  const name='Browser inline upload '+randomUUID();
+  await region(page).getByRole('button',{name:'Add tenant',exact:true}).click();
+  const d=page.getByRole('dialog');
+  await d.getByLabel('Tenant full name',{exact:true}).fill(name);
+  await d.getByLabel('Tenant phone',{exact:true}).fill('+999000000011');
+  await d.getByLabel('National ID copy (optional)',{exact:true}).setInputFiles({name:'synthetic-inline-national-id.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7\nSYNTHETIC NATIONAL ID COPY ONLY\n')});
+  await d.getByRole('button',{name:'Save tenant profile',exact:true}).click();
   await expect(d).toBeHidden();
-  await expect(
-    region(page).getByText('Identity verification recorded.', { exact: true }),
-  ).toBeVisible();
+  await expect(region(page).getByRole('heading',{name,exact:true})).toBeVisible();
+  await expect(region(page).getByRole('row').filter({hasText:'synthetic-inline-national-id.pdf'})).toContainText('Quarantined');
+  await expect(region(page).getByRole('button',{name:'Download national ID copy',exact:true})).toHaveCount(0);
 });

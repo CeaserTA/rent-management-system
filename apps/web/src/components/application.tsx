@@ -56,7 +56,7 @@ import {
 } from './operations';
 const nav: { section: Section; label: string; icon: typeof Home; group: string }[] = [
   { section: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'WORKSPACE' },
-  { section: 'properties', label: 'Properties', icon: Building2, group: 'WORKSPACE' },
+  { section: 'properties', label: 'Buildings', icon: Building2, group: 'WORKSPACE' },
   { section: 'tenants', label: 'Tenants', icon: Users, group: 'WORKSPACE' },
   { section: 'leases', label: 'Leases', icon: FileText, group: 'WORKSPACE' },
   { section: 'invoices', label: 'Invoices', icon: FolderOpen, group: 'FINANCES' },
@@ -290,7 +290,7 @@ export function Application() {
   const found = [
     ...state.properties.map((x) => ({
       name: x.name,
-      type: 'Property',
+      type: 'Building',
       path: '/properties/' + x.id,
     })),
     ...state.tenants.map((x) => ({ name: x.name, type: 'Tenant', path: '/tenants/' + x.id })),
@@ -526,7 +526,7 @@ export function Application() {
           description="Results are limited to the current account and preview role."
           onClose={() => setSearch(false)}
         >
-          <Field label="Find a property, tenant or record">
+          <Field label="Find a building, tenant or record">
             <Input
               autoFocus
               placeholder="Start typing…"
@@ -550,7 +550,7 @@ export function Application() {
       {help && (
         <Drawer title="Your rental workspace" onClose={() => setHelp(false)}>
           <p>
-            Use Properties to add units and ownership, Tenants to record contacts and verification,
+            Use Buildings to add units and ownership, Tenants to record contacts, TIN and NIN,
             and Leases to set rental terms.
           </p>
           <p>

@@ -48,6 +48,128 @@ export class AccountsService {
   async close() {
     await this.database?.close();
   }
+  async sendSupport(ctx: Context, message: string, key: string, requestId: string, subject = 'General support') {
+    return this.cmd.run(ctx, requestId, 'support.send', key, subject === 'General support' ? { message } : { message, subject },
+      async (tx) => { await this.landlord(tx, ctx); },
+      async (tx) => {
+        const sender = (await tx.query('SELECT display_name,normalized_login FROM users WHERE id=$1', [ctx.userId])).rows[0];
+        const row = (await tx.query(
+          'INSERT INTO support_messages(account_id,sender_id,sender_name,sender_email,message) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at AS "createdAt"',
+          [ctx.accountId, ctx.userId, sender.display_name, sender.normalized_login, message],
+        )).rows[0];
+        const ticket = (await tx.query(
+          'INSERT INTO support_tickets(account_id,message_id,subject) VALUES($1,$2,$3) RETURNING ticket_number::text AS "ticketNumber"',
+          [ctx.accountId, row.id, subject],
+        )).rows[0];
+        return { data: {...row, ...ticket}, action: 'support.message_sent', targetType: 'support_message', targetId: row.id,
+          safeChange: { messageLength: message.length } };
+      }, 201);
+  }
+  async supportInbox(ctx: Context, after: string | undefined, requestId: string) {
+    return this.db.tx(async (tx) => {
+      await this.operator(tx, ctx);
+      const rows = (await tx.query(
+        'SELECT id,account_id AS "accountId",account_name AS "accountName",sender_name AS "senderName",sender_email AS "senderEmail",message,created_at AS "createdAt",ticket_number AS "ticketNumber",subject,status,version,reply_count AS "replyCount" FROM platform_support_inbox($1,$2,$3,$4)',
+        [ctx.userId, ctx.familyId, ctx.authVersion, after ?? null],
+      )).rows;
+      await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
+        [ctx.userId, 'platform.support_viewed', ctx.familyId, requestId]);
+      return { items: rows, nextAfter: rows.length === 100 ? rows.at(-1)!.id : null };
+    });
+  }
+  async landlordSupportMessages(ctx: Context, after?: string) {
+    return this.db.tx(async (tx) => {
+      const account = await this.landlord(tx, ctx);
+      const rows = (await tx.query(
+        `SELECT m.id,m.account_id AS "accountId",$3::text AS "accountName",m.sender_name AS "senderName",m.sender_email AS "senderEmail",m.message,m.created_at AS "createdAt",
+          t.ticket_number::text AS "ticketNumber",t.subject,t.status,t.version,t.reply_count AS "replyCount"
+         FROM support_messages m JOIN support_ticket_state t ON t.account_id=m.account_id AND t.message_id=m.id
+         WHERE m.account_id=$1 AND NOT t.deleted AND ($2::uuid IS NULL OR (m.created_at,m.id)<(
+           SELECT c.created_at,c.id FROM support_messages c WHERE c.account_id=$1 AND c.id=$2))
+         ORDER BY m.created_at DESC,m.id DESC LIMIT 100`,
+        [ctx.accountId, after ?? null, account.name],
+      )).rows;
+      return { items: rows, nextAfter: rows.length === 100 ? rows.at(-1)!.id : null };
+    }, ctx.accountId);
+  }
+  private async supportTarget(ctx: Context, messageId: string) {
+    return this.db.tx(async (tx) => {
+      await this.operator(tx, ctx);
+      const account = (await tx.query('SELECT platform_support_account($1,$2,$3,$4) AS id',
+        [ctx.userId, ctx.familyId, ctx.authVersion, messageId])).rows[0].id;
+      if (!account) throw missing();
+      return account as string;
+    });
+  }
+  async supportReplies(ctx: Context, messageId: string, after: string | undefined, platform: boolean, requestId: string) {
+    const accountId = platform ? await this.supportTarget(ctx, messageId) : ctx.accountId;
+    return this.db.tx(async (tx) => {
+      if (platform) await this.operator(tx, ctx);
+      else await this.landlord(tx, ctx);
+      const parent = await tx.query('SELECT message_id FROM support_ticket_state WHERE account_id=$1 AND message_id=$2 AND NOT deleted', [accountId, messageId]);
+      if (!parent.rowCount) throw missing();
+      const rows = (await tx.query(
+        `SELECT id,support_message_id AS "messageId",responder_name AS "responderName",message,created_at AS "createdAt"
+         FROM support_replies WHERE account_id=$1 AND support_message_id=$2 AND ($3::uuid IS NULL OR (created_at,id)<(
+           SELECT c.created_at,c.id FROM support_replies c WHERE c.account_id=$1 AND c.support_message_id=$2 AND c.id=$3))
+         ORDER BY created_at DESC,id DESC LIMIT 100`,
+        [accountId, messageId, after ?? null],
+      )).rows;
+      if (platform) await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
+        [ctx.userId, 'platform.support_replies_viewed', ctx.familyId, requestId]);
+      return { items: rows, nextAfter: rows.length === 100 ? rows.at(-1)!.id : null };
+    }, accountId);
+  }
+  async replySupport(ctx: Context, messageId: string, message: string, key: string, requestId: string) {
+    messageId = messageId.toLowerCase();
+    const accountId = await this.supportTarget(ctx, messageId);
+    const scoped = { ...ctx, accountId };
+    return this.cmd.run(scoped, requestId, 'support.reply:' + messageId, key, { message },
+      async (tx) => {
+        await this.operator(tx, ctx);
+        await this.lockSupportTicket(tx, messageId);
+        if (!(await tx.query('SELECT message_id FROM support_ticket_state WHERE account_id=$1 AND message_id=$2 AND NOT deleted', [accountId, messageId])).rowCount) throw missing();
+      },
+      async (tx) => {
+        const responder = (await tx.query('SELECT display_name FROM users WHERE id=$1', [ctx.userId])).rows[0];
+        const row = (await tx.query(
+          'INSERT INTO support_replies(account_id,support_message_id,responder_id,responder_name,message) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at AS "createdAt"',
+          [accountId, messageId, ctx.userId, responder.display_name, message],
+        )).rows[0];
+        const ticket = (await tx.query('SELECT status,version FROM support_ticket_state WHERE account_id=$1 AND message_id=$2', [accountId, messageId])).rows[0];
+        if (ticket.status === 'pending') await tx.query(
+          "INSERT INTO support_ticket_events(account_id,message_id,version,status,actor_id) VALUES($1,$2,$3,'in_progress',$4)",
+          [accountId, messageId, ticket.version + 1, ctx.userId],
+        );
+        const state = (await tx.query('SELECT status,version,reply_count AS "replyCount" FROM support_ticket_state WHERE account_id=$1 AND message_id=$2', [accountId, messageId])).rows[0];
+        return { data: {...row, ...state}, action: 'support.reply_sent', targetType: 'support_reply', targetId: row.id,
+          safeChange: { messageId, messageLength: message.length } };
+      }, 201);
+  }
+  private async lockSupportTicket(tx: PoolClient, messageId: string) {
+    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,71823))', [messageId]);
+  }
+  async changeSupportTicket(ctx: Context, messageId: string, expectedVersion: number,
+    status: 'pending' | 'in_progress' | 'solved' | undefined, deleted: boolean, key: string, requestId: string) {
+    messageId = messageId.toLowerCase();
+    const accountId = await this.supportTarget(ctx, messageId);
+    return this.cmd.run({...ctx, accountId}, requestId, 'support.' + (deleted ? 'delete:' : 'status:') + messageId,
+      key, {version: expectedVersion, ...(deleted ? {} : {status})}, async tx => {
+        await this.operator(tx, ctx);
+        await this.lockSupportTicket(tx, messageId);
+        if (!(await tx.query('SELECT message_id FROM support_ticket_state WHERE account_id=$1 AND message_id=$2', [accountId, messageId])).rowCount) throw missing();
+      }, async tx => {
+        const current = (await tx.query('SELECT status,version,deleted FROM support_ticket_state WHERE account_id=$1 AND message_id=$2', [accountId, messageId])).rows[0];
+        if (current.deleted) throw missing();
+        this.version(current.version, expectedVersion);
+        const nextStatus = status ?? current.status;
+        await tx.query('INSERT INTO support_ticket_events(account_id,message_id,version,status,deleted,actor_id) VALUES($1,$2,$3,$4,$5,$6)',
+          [accountId, messageId, current.version + 1, nextStatus, deleted, ctx.userId]);
+        return {data: {id: messageId, status: nextStatus, version: current.version + 1, deleted},
+          action: deleted ? 'support.ticket_deleted' : 'support.ticket_status_changed', targetType: 'support_message', targetId: messageId,
+          safeChange: {status: nextStatus, deleted, version: current.version + 1}};
+      });
+  }
   private async actor(tx: PoolClient, ctx: Context) {
     const r = await tx.query(
       "SELECT u.id FROM users u JOIN session_families f ON f.user_id=u.id WHERE u.id=$1 AND u.status='active' AND u.credential_state='ready' AND u.auth_version=$2 AND f.id=$3 AND f.revoked_at IS NULL AND f.expires_at>now() FOR SHARE OF u,f",

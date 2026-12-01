@@ -102,7 +102,7 @@ export function Reports() {
   let columns: string[] = [],
     values: (string | number)[][] = [];
   if (type === 'Rent collections') {
-    columns = ['Date', 'Property', 'Tenant', 'Invoice', 'Allocated rent', 'Currency'];
+    columns = ['Date', 'Building', 'Tenant', 'Invoice', 'Allocated rent', 'Currency'];
     values = rents.map((r) => [
       r.date,
       s.properties.find((p) => p.id === r.propertyId)!.name,
@@ -112,7 +112,7 @@ export function Reports() {
       r.currency,
     ]);
   } else if (type === 'Invoiced rent') {
-    columns = ['Invoice', 'Property', 'Period', 'Rent', 'Other & fee', 'Balance', 'Currency'];
+    columns = ['Invoice', 'Building', 'Period', 'Rent', 'Other & fee', 'Balance', 'Currency'];
     values = s.invoices
       .filter(
         (i) =>
@@ -140,7 +140,7 @@ export function Reports() {
         currency,
       ]);
   } else if (type === 'Arrears') {
-    columns = ['Invoice', 'Property', 'Tenant', 'Due date', 'Balance', 'Currency'];
+    columns = ['Invoice', 'Building', 'Tenant', 'Due date', 'Balance', 'Currency'];
     values = arrears.map((i) => {
       const l = s.leases.find((l) => l.id === i.leaseId)!;
       return [
@@ -153,7 +153,7 @@ export function Reports() {
       ];
     });
   } else if (type === 'Expenses') {
-    columns = ['Date', 'Property', 'Category', 'Vendor', 'Authorized amount', 'Currency'];
+    columns = ['Date', 'Building', 'Category', 'Vendor', 'Authorized amount', 'Currency'];
     values = expense.map((e) => [
       e.date,
       s.properties.find((p) => p.id === e.propertyId)!.name,
@@ -163,7 +163,7 @@ export function Reports() {
       currency,
     ]);
   } else if (type === 'Rent roll') {
-    columns = ['Property', 'Unit', 'Tenant', 'Cycle', 'Rent', 'Currency'];
+    columns = ['Building', 'Unit', 'Tenant', 'Cycle', 'Rent', 'Currency'];
     values = s.leases
       .filter(
         (l) => l.status === 'Active' && leaseIds.has(l.id) && ids.has(propertyForLease(s, l).id),
@@ -189,7 +189,7 @@ export function Reports() {
   const rows = values.map((v, i) => ({ id: String(i), v }));
   async function issue() {
     if (property === 'All') {
-      notify('Select a property before issuing an ownership snapshot.');
+      notify('Select a building before issuing an ownership snapshot.');
       return;
     }
     try {
@@ -258,9 +258,9 @@ export function Reports() {
             <option>USD</option>
           </Select>
         </Field>
-        <Field label="Property">
+        <Field label="Building">
           <Select value={property} onChange={(e) => setProperty(e.target.value)}>
-            <option value="All">All properties</option>
+            <option value="All">All buildings</option>
             {s.properties
               .filter((p) => p.currency === currency)
               .map((p) => (
@@ -321,7 +321,7 @@ export function Reports() {
           <strong>{money(income, currency)}</strong>
         </div>
         <div>
-          <span>Authorized property expenses</span>
+          <span>Authorized building expenses</span>
           <strong>{money(cost, currency)}</strong>
         </div>
         <div>
@@ -384,8 +384,8 @@ export function Reports() {
       >
         {type === 'Ownership shares' && property === 'All' ? (
           <Empty
-            title="Choose a property"
-            description="Ownership shares are reported per property and currency."
+            title="Choose a building"
+            description="Ownership shares are reported per building and currency."
           />
         ) : (
           <DataTable<{ id: string; v: (string | number)[] }>
@@ -426,7 +426,7 @@ export function Reports() {
                   ),
                 },
                 {
-                  label: 'Property',
+                  label: 'Building',
                   render: (r) => s.properties.find((p) => p.id === r.propertyId)?.name,
                 },
                 { label: 'Issued', render: (r) => new Date(r.date).toLocaleString('en-GB') },
@@ -620,7 +620,7 @@ export function Team() {
             },
             { label: 'Role', render: (m) => <Badge tone="neutral">{m.role}</Badge> },
             {
-              label: 'Property access',
+              label: 'Building access',
               render: (m) =>
                 m.properties.map((id) => s.properties.find((p) => p.id === id)?.name).join(', '),
             },
@@ -729,7 +729,7 @@ export function Settings() {
               ['Funds', 'Oldest invoice first; rent, other charges, then fee'],
               [
                 'Credit / advances / deposits',
-                'Separate balances; no cross-account or cross-property movement',
+                'Separate balances; no cross-account or cross-building movement',
               ],
               ['Money', 'Currency precision; half-up line rounding; largest-remainder shares'],
               [

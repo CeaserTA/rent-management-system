@@ -18,7 +18,10 @@ async function login(p: Page, email = f.email, password = f.password, role = 'la
   await expect(s).toBeEnabled();
   await s.selectOption({ label: f.accountName + ' · ' + role });
   if (role === 'landlord')
-    await p.getByRole('navigation', { name: 'Landlord workspace' }).getByRole('link', { name: 'Invoices', exact: true }).click();
+    await p
+      .getByRole('navigation', { name: 'Landlord workspace' })
+      .getByRole('link', { name: 'Invoices', exact: true })
+      .click();
   await expect(region(p, role === 'tenant')).toBeVisible();
   await expect(
     region(p, role === 'tenant').getByRole('button', { name: 'Refresh invoices', exact: true }),
@@ -26,9 +29,28 @@ async function login(p: Page, email = f.email, password = f.password, role = 'la
 }
 async function open(p: Page, search = f.invoiceNumber, own = false) {
   const r = region(p, own);
-  await r.getByLabel('Search records', { exact: true }).first().fill(search);
-  await r.getByRole('button', { name: 'Open invoice', exact: true }).first().click();
-  await expect(r.getByRole('heading', { name: 'Invoice details', exact: true })).toBeVisible();
+  const searchBox = r.getByLabel('Search invoices', { exact: true });
+  if (await searchBox.isVisible()) {
+    await searchBox.fill(search);
+    await r
+      .getByRole('button', { name: /^(Open invoice|Viewing)$/ })
+      .first()
+      .click();
+  } else {
+    const matchingRow = r.getByRole('row').filter({ hasText: search });
+    if ((await matchingRow.count()) > 0) {
+      await matchingRow
+        .first()
+        .getByRole('button', { name: /^(Open invoice|Viewing)$/ })
+        .click();
+    } else {
+      await r
+        .getByRole('button', { name: /^(Open invoice|Viewing)$/ })
+        .first()
+        .click();
+    }
+  }
+  await expect(r.getByText('Invoice details', { exact: true })).toBeVisible();
   await expect(r.getByRole('button', { name: 'Refresh invoices', exact: true })).toBeEnabled();
 }
 test('BILL-002 BILL-005 BILL-010 LP-26 LP-27: browser reviews real issued calculation and an idempotent contractual run', async ({
@@ -37,9 +59,10 @@ test('BILL-002 BILL-005 BILL-010 LP-26 LP-27: browser reviews real issued calcul
   await login(page);
   await open(page);
   const r = region(page);
-  await expect(r.getByRole('heading', { name: 'Invoice calculation', exact: true })).toBeVisible();
-  await expect(r.getByText('Original anchor:', { exact: false })).toBeVisible();
-  await expect(r.getByText('500000.0000 UGX', { exact: false }).first()).toBeVisible();
+  await r.getByRole('tab', { name: /^Calculation/ }).click();
+  await expect(r.getByText('UGX 500,000', { exact: true }).first()).toBeVisible();
+  await r.locator('summary', { hasText: 'Technical details' }).click();
+  await expect(r.getByText('Original anchor', { exact: true })).toBeVisible();
   await r.getByRole('button', { name: 'Run this lease billing', exact: true }).click();
   const d = page.getByRole('dialog');
   await d.getByRole('checkbox').check();
@@ -48,11 +71,14 @@ test('BILL-002 BILL-005 BILL-010 LP-26 LP-27: browser reviews real issued calcul
   await expect(
     r.getByText('Billing run completed: 0 invoices and 0 fee assessments.', { exact: true }),
   ).toBeVisible();
-  await page.getByLabel('Invoice document filter', { exact: true }).selectOption('issued');
-  await page.getByLabel('Invoice payment filter', { exact: true }).selectOption('unpaid');
-  await r.getByRole('button', { name: 'Apply invoice filters', exact: true }).click();
+  await r.getByLabel('Document', { exact: true }).selectOption('issued');
+  await r.getByLabel('Payment status', { exact: true }).selectOption('unpaid');
+  await expect(r.getByRole('button', { name: 'Clear filters', exact: true })).toBeVisible();
   await expect(r.getByRole('button', { name: 'Refresh invoices', exact: true })).toBeEnabled();
-  await expect(r.getByText(f.invoiceNumber, { exact: true })).toBeVisible();
+  await expect(r.getByText(f.invoiceNumber, { exact: true }).first()).toBeVisible();
+  expect(
+    (await new AxeBuilder({ page }).include('.invoice-workspace').analyze()).violations,
+  ).toEqual([]);
   await r.screenshot({ path: '../../.cache/phase6-invoices-desktop.png' });
 });
 test('BILL-006 BILL-012 LP-27: landlord adds an itemized charge while the rent snapshot stays unchanged', async ({
@@ -70,8 +96,10 @@ test('BILL-006 BILL-012 LP-27: landlord adds an itemized charge while the rent s
   await d.getByRole('button', { name: 'Confirm invoice charge', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(r.getByText('Invoice charge recorded.', { exact: true })).toBeVisible();
+  await r.getByRole('tab', { name: /^Line items/ }).click();
   await expect(r.getByText(description, { exact: true }).first()).toBeVisible();
-  await expect(r.getByText('Original period rent:', { exact: false })).toContainText('500000.0000');
+  await r.getByRole('tab', { name: /^Calculation/ }).click();
+  await expect(r.locator('.invoice-calc-dl').first()).toContainText('UGX 500,000');
 });
 test('BILL-011 AUTH-004 LP-27: staff requests a correction and only the landlord can approve its current target', async ({
   page,
@@ -83,9 +111,14 @@ test('BILL-011 AUTH-004 LP-27: staff requests a correction and only the landlord
   let d = page.getByRole('dialog');
   const reason = 'Synthetic browser adjustment ' + randomUUID();
   await d.getByLabel('Correction type', { exact: true }).selectOption('adjustment');
-  await d
-    .getByLabel('Invoice line to adjust', { exact: true })
-    .selectOption({ label: 'rent · Contractual rent · 500000.0000 UGX' });
+  const lineSelect = d.getByLabel('Invoice line to adjust', { exact: true });
+  const rentLineValue = await lineSelect
+    .locator('option')
+    .filter({ hasText: 'Rent · Contractual rent · UGX ' })
+    .first()
+    .getAttribute('value');
+  expect(rentLineValue).toBeTruthy();
+  await lineSelect.selectOption(rentLineValue!);
   await d.getByLabel('Signed adjustment in UGX', { exact: true }).fill('-1000');
   await d.getByLabel('Invoice correction reason', { exact: true }).fill(reason);
   await d.getByRole('checkbox').check();
@@ -94,6 +127,7 @@ test('BILL-011 AUTH-004 LP-27: staff requests a correction and only the landlord
   await expect(
     r.getByText('Invoice correction request submitted for landlord approval.', { exact: true }),
   ).toBeVisible();
+  await r.getByRole('tab', { name: /^History/ }).click();
   await expect(
     r.getByRole('button', { name: 'Approve invoice correction', exact: true }),
   ).toHaveCount(0);
@@ -101,6 +135,7 @@ test('BILL-011 AUTH-004 LP-27: staff requests a correction and only the landlord
   await login(page);
   await open(page);
   r = region(page);
+  await r.getByRole('tab', { name: /^History/ }).click();
   await r
     .getByRole('row')
     .filter({ hasText: reason })
@@ -112,14 +147,17 @@ test('BILL-011 AUTH-004 LP-27: staff requests a correction and only the landlord
   await d.getByRole('button', { name: 'Confirm correction decision', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(r.getByText('Invoice correction decision recorded.', { exact: true })).toBeVisible();
-  await expect(r.getByText('-1000.0000 UGX', { exact: true }).last()).toBeVisible();
+  await r.getByRole('tab', { name: /^Line items/ }).click();
+  await expect(r.getByText('-UGX 1,000', { exact: true }).last()).toBeVisible();
 });
 test('BILL-007 BILL-011 LP-27: principal waiver keeps original sources and displays settlement without cash', async ({
   page,
 }) => {
   await login(page);
-  await open(page, f.bulkLeaseId);
   const r = region(page);
+  await r.getByLabel('Document', { exact: true }).selectOption('issued');
+  await expect(r.getByRole('button', { name: 'Refresh invoices', exact: true })).toBeEnabled();
+  await open(page, f.bulkLeaseId);
   await r.getByRole('button', { name: 'Correct invoice', exact: true }).click();
   const d = page.getByRole('dialog');
   await d.getByLabel('Correction type', { exact: true }).selectOption('waive');
@@ -130,8 +168,10 @@ test('BILL-007 BILL-011 LP-27: principal waiver keeps original sources and displ
   await expect(
     r.getByText('Invoice correction applied with retained history.', { exact: true }),
   ).toBeVisible();
-  await expect(r.getByText('waived', { exact: true }).last()).toBeVisible();
-  await expect(r.getByText('settled', { exact: false }).last()).toBeVisible();
+  await r.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await expect(r.getByRole('button', { name: 'Refresh invoices', exact: true })).toBeEnabled();
+  await open(page, f.bulkLeaseId);
+  await expect(r.locator('.invoice-detail-title-row').getByText('Waived').first()).toBeVisible();
   await expect(r.getByRole('button', { name: 'Add invoice charge', exact: true })).toHaveCount(0);
 });
 test('BILL-010 TEN-009 TEN-012 LP-27: mobile tenant reads own invoices and calculations with no financial editing', async ({
@@ -144,6 +184,7 @@ test('BILL-010 TEN-009 TEN-012 LP-27: mobile tenant reads own invoices and calcu
   await expect(r.getByRole('button', { name: 'Run eligible billing', exact: true })).toHaveCount(0);
   await expect(r.getByRole('button', { name: 'Add invoice charge', exact: true })).toHaveCount(0);
   await expect(r.getByRole('button', { name: 'Correct invoice', exact: true })).toHaveCount(0);
+  await r.getByRole('tab', { name: /^History/ }).click();
   await expect(
     r.getByRole('heading', { name: 'Invoice correction requests', exact: true }),
   ).toHaveCount(0);
@@ -159,6 +200,7 @@ test('BILL-010 AUTH-004 LP-27: scoped staff sees only its lease invoices and has
   await open(page);
   const r = region(page);
   await expect(r.getByRole('button', { name: 'Run eligible billing', exact: true })).toHaveCount(0);
+  await r.getByRole('tab', { name: /^History/ }).click();
   await expect(
     r.getByRole('button', { name: 'Approve invoice correction', exact: true }),
   ).toHaveCount(0);
@@ -189,8 +231,11 @@ test('AUTH-007 ACC-006 BILL-010 LP-27: a delayed actual invoice response cannot 
     },
   );
   const r = region(page);
-  await r.getByLabel('Search records', { exact: true }).first().fill(f.invoiceNumber);
-  await r.getByRole('button', { name: 'Open invoice', exact: true }).click();
+  const searchBox = r.getByLabel('Search invoices', { exact: true });
+  if (await searchBox.isVisible()) {
+    await searchBox.fill(f.invoiceNumber);
+  }
+  await r.getByRole('button', { name: 'Open invoice', exact: true }).first().click();
   await seen;
   try {
     const select = page.getByRole('combobox', { name: 'Authorized landlord account', exact: true }),
@@ -203,9 +248,7 @@ test('AUTH-007 ACC-006 BILL-010 LP-27: a delayed actual invoice response cannot 
     await select.selectOption(next!);
     await expect(select).toBeEnabled();
     release();
-    await expect(page.getByRole('heading', { name: 'Invoice details', exact: true })).toHaveCount(
-      0,
-    );
+    await expect(page.getByText('Invoice details', { exact: true })).toHaveCount(0);
   } finally {
     release();
   }

@@ -1,0 +1,146 @@
+{
+  "recorded_on": "2026-11-27",
+  "authority": "User requested feature-section spacing and alignment only, with an introduction and bullets in the default-open first topic",
+  "acceptance": "awaiting_user_review",
+  "source_requirements": [
+    "LAND-001",
+    "LAND-004"
+  ],
+  "regression_requirements": [
+    "LAND-002",
+    "LAND-003"
+  ],
+  "work_packages": [
+    "LP-11",
+    "LP-40"
+  ],
+  "original_phase_count": 11,
+  "additional_original_phases_completed": 0,
+  "typecheck": "PASS",
+  "production_static_build": "PASS",
+  "browser_full_suite": {
+    "startTime": "2026-11-27T14:17:13.739Z",
+    "duration": 53593.064999999995,
+    "expected": 7,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "final_targeted_layout_run": {
+    "startTime": "2026-11-27T14:26:48.600Z",
+    "duration": 29786.811999999998,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "layouts": [
+    {
+      "width": 1440,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 400,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 768,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 306.03125,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 375,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "48px",
+        "paddingBottom": "48px",
+        "headerGap": "32px",
+        "bodyGap": "32px",
+        "headerColumns": 1,
+        "bodyColumns": 1,
+        "headerBottomDifference": 75.59375,
+        "leftDifference": 0,
+        "imageHeight": 280,
+        "bodyTopDifference": 312,
+        "imageBeforeTopics": true
+      },
+      "violations": []
+    }
+  ],
+  "visual_inspection_widths": [
+    1440,
+    768,
+    375
+  ],
+  "native_accordion_behavior_preserved": true,
+  "first_topic_open_by_default": true,
+  "first_topic_bullets": 2,
+  "added_copy": "Keep building details, units and tenant records connected.",
+  "existing_copy_colors_and_typography_preserved": true,
+  "supplied_artwork_unchanged": true,
+  "transparent_margin_handling": "Inline SVG viewport; source PNG bytes unchanged; contain scaling with left-bottom alignment",
+  "backend_changed": false,
+  "new_dependencies": false,
+  "lint": "not_configured",
+  "hashes": {
+    "apps/landing/src/components/landing-page.tsx": "3765a519e5cc5ec27bcad28c3ef84d6bd310c36f6f8186e5050c9e022d2b6faa",
+    "apps/landing/src/app/globals.css": "4ab0b7727f6b0a5316c6da3605b7cce799f24386d885273b669be2c293dc5ed6",
+    "apps/landing/tests/landing.spec.ts": "a5dc4c501696b8d7cc0c558c9d95103e6c55bcf8bc30ded75909238d455adefa",
+    "apps/landing/README.md": "ae79a0f1bedd3617757e060d368afe3e863a24fdde67e87412dddd5e22438f93",
+    "apps/landing/PRODUCT.md": "81984c52210e448befc379e3ade7e634f08d697e7df8c4de08332c2fcf9b5a50",
+    "apps/landing/public/images/rental-management-overview.png": "6f07091a3aef03c423832228857ed6f51dd8d85694b44fed548230167f1ac67f"
+  },
+  "captures": {
+    "1440": {
+      "section": ".cache/landing/feature-spacing/screenshots/features-1440.png",
+      "full_page": ".cache/landing/feature-spacing/screenshots/landing-1440.png",
+      "section_sha256": "0306d784535d6fc1b9ec2dbf358ebf6742c9640443fe76ddfdde3649c3fc7f9d"
+    },
+    "768": {
+      "section": ".cache/landing/feature-spacing/screenshots/features-768.png",
+      "full_page": ".cache/landing/feature-spacing/screenshots/landing-768.png",
+      "section_sha256": "9ba9c588fb31e32812d427788147fea72f5703e4cf1947b2e5840ee8663c9bdb"
+    },
+    "375": {
+      "section": ".cache/landing/feature-spacing/screenshots/features-375.png",
+      "full_page": ".cache/landing/feature-spacing/screenshots/landing-375.png",
+      "section_sha256": "6b056e36c11158e06eb131261c307027ed05837ca0c5d6acf99338395ef284a3"
+    }
+  },
+  "capture_note": "Isolated section screenshots suppress fixed navigation only during capture; unmodified full-page captures retain all navigation."
+}

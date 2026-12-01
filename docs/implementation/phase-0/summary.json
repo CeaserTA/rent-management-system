@@ -1,0 +1,42 @@
+{
+  "change": "CR-001",
+  "legacy_requirement_count": 175,
+  "current_requirement_count": 169,
+  "change_counts": {
+    "retained": 121,
+    "revised": 33,
+    "retired": 21,
+    "new": 15
+  },
+  "current_priority_counts": {
+    "Must": 151,
+    "Should": 17,
+    "Future": 1
+  },
+  "nonfunctional_bullets": 46,
+  "work_packages": 44,
+  "acceptance_scenarios": 38,
+  "requirement_acceptance_cases": 169,
+  "numeric_fixtures": 17,
+  "billing_cycle_fixtures": 5,
+  "configuration_inputs": 19,
+  "application_tests_executed": 0,
+  "implementation_phase_count": 11,
+  "completed_phases_at_finalization": [
+    0
+  ],
+  "remaining_phases_at_finalization": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "policy_status": "FINAL_APPROVED",
+  "final_policy_count": 10
+}

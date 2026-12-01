@@ -1,0 +1,11 @@
+change_requirement_id,source_requirement_id,work_package_id,implementation,validation
+SUP-001,New CR-005 user request,LP-11,apps/web/src/components/support.tsx,support.spec.ts
+SUP-001-UI,CR-005 later sidebar placement instruction,LP-11,apps/web/src/components/connected.tsx,support.spec.ts sidebar navigation/dashboard absence/refresh/mobile
+SUP-001,AUTH-004,LP-11,apps/api/src/accounts.ts,accounts.cjs principal/content/idempotency support cases
+SUP-001,ACC-002,LP-11,apps/api/prisma/migrations/0020_landlord_support_messages/migration.sql,accounts.cjs foreign-account and direct RLS denial
+SUP-001,AUD-004,LP-40,apps/api/src/accounts.ts,accounts.cjs audit and replay omit content
+SUP-002,New CR-005 user request,LP-13,apps/web/src/components/platform-workspace.tsx,support.spec.ts persistent admin inbox
+SUP-002,AUTH-007,LP-13,apps/api/prisma/migrations/0020_landlord_support_messages/migration.sql,accounts.cjs revoked session and non-operator database-function rejection
+SUP-002,ACC-005,LP-13,apps/api/src/accounts.ts,accounts.cjs bounded cursor pagination
+TEN-DOC-CR005,TEN-014,LP-18,apps/web/src/components/tenant-workspace.tsx,tenants.spec.ts upload through Edit tenant and no overview uploader
+TEN-DOC-CR005,FILE-003,LP-18,apps/web/src/components/tenant-workspace.tsx,tenants.spec.ts quarantine and download restrictions retained

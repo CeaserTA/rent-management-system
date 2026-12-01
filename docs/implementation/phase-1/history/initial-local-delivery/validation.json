@@ -1,0 +1,246 @@
+{
+  "recorded_at_utc": "2026-11-21T16:11:53.077981+00:00",
+  "status": "LOCAL_FOUNDATION_VERIFIED_INTEGRATED_GATE_OPEN",
+  "gate": "G1_INCOMPLETE",
+  "phase": 1,
+  "work_packages": [
+    "LP-06",
+    "LP-07",
+    "LP-08",
+    "LP-09",
+    "LP-10",
+    "LP-11",
+    "LP-12"
+  ],
+  "phase_2_started": false,
+  "automated_checks": [
+    {
+      "name": "Backend unit checks",
+      "passed": 8,
+      "failed": 0,
+      "node_test_log": ".cache/phase1-unit.log",
+      "scope": "Actual crypto/configuration/DTO/file-signature utilities; no external services"
+    },
+    {
+      "name": "Backend integration checks",
+      "passed": 23,
+      "failed": 0,
+      "node_test_log": ".cache/phase1-integration.log",
+      "scope": "Actual NestJS HTTP, PostgreSQL migrations/runtime and worker roles/private local object storage. Queue, scanner and recovery delivery are injected test doubles."
+    },
+    {
+      "name": "Frontend workflow regression",
+      "passed": 27,
+      "failed": 0,
+      "node_test_log": ".cache/phase1-web-unit.log",
+      "scope": "Fictional local workflow adapter; no rental business backend acceptance"
+    },
+    {
+      "name": "Frontend browser regression",
+      "passed": 17,
+      "failed": 0,
+      "playwright_result": ".cache/frontend-playwright-results.json",
+      "log": ".cache/phase1-preview-browser-final.log",
+      "scope": "Existing preview workflows and selected accessibility checks; recovery form API explicitly stubbed"
+    },
+    {
+      "name": "Connected foundation browser",
+      "passed": 3,
+      "failed": 0,
+      "playwright_result": ".cache/phase1-browser-results.json",
+      "log": ".cache/phase1-browser-final.log",
+      "scope": "Actual running API and PostgreSQL: login/context switching/refresh cookies, session revocation, restricted tenant parent and mobile accessibility"
+    }
+  ],
+  "automated_cases_passed": 78,
+  "build_checks": [
+    {
+      "name": "NestJS TypeScript build",
+      "passed": true,
+      "log": ".cache/phase1-build.log"
+    },
+    {
+      "name": "Frontend TypeScript",
+      "passed": true,
+      "log": ".cache/phase1-web-types.log"
+    },
+    {
+      "name": "Next.js production build",
+      "passed": true,
+      "log": ".cache/phase1-web-build.log"
+    },
+    {
+      "name": "Prisma generation from this project schema",
+      "passed": true,
+      "log": ".cache/phase1-prisma-generate.log"
+    },
+    {
+      "name": "Real checksummed migration and runtime grants",
+      "passed": true,
+      "log": ".cache/phase1-migrate.log"
+    }
+  ],
+  "restore_verification": {
+    "status": "PASS_LOCAL_DEVELOPMENT_ONLY",
+    "databaseDumpBytes": 110035,
+    "restoredDatabase": "rental_restore_5373d911c97b",
+    "rowCounts": {
+      "users": 7,
+      "memberships": 4,
+      "files": 36,
+      "audit_events": 114,
+      "outbox_events": 54,
+      "processed_events": 2
+    },
+    "cleanFilesVerified": 15,
+    "objectStoreCopied": true,
+    "originalDatabaseUnmodified": true,
+    "offsiteOrEncryptedRecovery": false,
+    "stagingRecovery": false
+  },
+  "runtime": {
+    "web": {
+      "status": 200,
+      "expected": 200
+    },
+    "apiLive": {
+      "status": 200,
+      "expected": 200
+    },
+    "readiness": {
+      "status": 503,
+      "expected": 503
+    },
+    "anonymousAccounts": {
+      "status": 401,
+      "expected": 401
+    },
+    "openApi": {
+      "status": 200,
+      "expected": 200
+    },
+    "migration": [
+      {
+        "name": "0001_foundation",
+        "sha256": "cfe13ba1294c9ca7a8b5141eb649f2b805926bc408f74e0922d9e24d471d70ce"
+      }
+    ],
+    "roles": [
+      {
+        "rolname": "rental_api",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      },
+      {
+        "rolname": "rental_backup",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": true
+      },
+      {
+        "rolname": "rental_worker",
+        "rolsuper": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolbypassrls": false
+      }
+    ]
+  },
+  "open_checks": [
+    "clean_registry_install_and_current_dependency_audit",
+    "pinned_BullMQ_and_actual_Redis_worker_retry_restart",
+    "live_private_S3_and_ClamAV",
+    "configured_live_SMTP_recovery_delivery",
+    "executed_remote_CI",
+    "staging_migration_auth_file_queue_recovery_and_restore_evidence"
+  ],
+  "not_claimed": [
+    "financial_posting_or_business_domain_APIs",
+    "production_deployment",
+    "real_customer_accounts_or_documents",
+    "source_requirement_acceptance",
+    "live_external_service_proof_from_test_doubles"
+  ],
+  "phase_count": {
+    "total": 11,
+    "completed": [
+      0
+    ],
+    "remaining": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "remaining_count": 10,
+    "frontend_milestone_complete_separately": true
+  },
+  "validation_notes": [
+    "Earlier concurrent Playwright runners collided in their shared trace directory and exceeded a cold development compile timeout. Foundation artifacts now use a separate directory. Both final suites ran sequentially and passed without retries.",
+    "The outbox fault-injection test initially targeted whichever queued event happened first; it now targets its own synthetic event. The passing run uses real PostgreSQL, with a test transport for acknowledgement-loss simulation.",
+    "Live worker launch fails because its runtime dependency/service is missing. API readiness is honestly 503; liveness is 200."
+  ],
+  "evidence_artifacts": [
+    {
+      "path": ".cache/phase1-unit.log",
+      "sha256": "ca2e2d16b4665d17e0054a8279a5c04a0cc1c454350686ff1b8495ad80c80517"
+    },
+    {
+      "path": ".cache/phase1-integration.log",
+      "sha256": "c3966bb0ac1f3c1cdffdab1675dbeabd0b81d29043840d6bf6ac1b6e05ceebc9"
+    },
+    {
+      "path": ".cache/phase1-web-unit.log",
+      "sha256": "55f59fdab4b3b22245897e31fa47abdfc2999eee0c6e45c5b3dddf800c97bc61"
+    },
+    {
+      "path": ".cache/phase1-preview-browser-final.log",
+      "sha256": "cde065f4ddf07e4fa6827ad0a05d98865e51a69bb7a785f63b505677c26c5581"
+    },
+    {
+      "path": ".cache/phase1-browser-final.log",
+      "sha256": "bdd0f3b947b516431e723bcb364a941a8c06675cc0d254baf650de24cd719f57"
+    },
+    {
+      "path": ".cache/phase1-build.log",
+      "sha256": "3c35eacc6bc264c345e797e7135af98dbb43afe99799ea71d4d63dd88ed3915a"
+    },
+    {
+      "path": ".cache/phase1-web-types.log",
+      "sha256": "f71e56f720f4c1c5f6c27c8ae46c1a7e46a2eac59b3096b8e566f3777de8530e"
+    },
+    {
+      "path": ".cache/phase1-web-build.log",
+      "sha256": "484c7e5f95c398279658339b56603d7cc01cb95d8e67e5751ed2fac76be9dee8"
+    },
+    {
+      "path": ".cache/phase1-prisma-generate.log",
+      "sha256": "2753cd1a6ee9da97dd6478bc3238f71bc352ab4a205165ad9d2fc352c856f175"
+    },
+    {
+      "path": ".cache/phase1-migrate.log",
+      "sha256": "9618499ddf90a2003e0d2f7764bce529e9a69dc42a526c1eba267ddd0d59dab6"
+    },
+    {
+      "path": ".cache/phase1-backup.log",
+      "sha256": "731269a1255c5a891790fe07b4e6bc8fb330396eb923ef147bc67bc550d87a75"
+    },
+    {
+      "path": ".cache/phase1-runtime-probe.log",
+      "sha256": "ff0c02c0762926002d7e30eaec5b5bf5ac9c94ab7b9ec5805d922a20ff285fe6"
+    },
+    {
+      "path": ".cache/phase1-worker-runtime.log",
+      "sha256": "43666350d097af9e7d32445e37d4bf708912d2fa60f3dfc95ddcf046eed5130b"
+    }
+  ]
+}

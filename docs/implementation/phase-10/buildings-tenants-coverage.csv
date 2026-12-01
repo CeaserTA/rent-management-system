@@ -1,0 +1,11 @@
+change_id,source_requirement_id,work_package_id,disposition,implementation,validation
+CR004-BLD-001,PROP-001,LP-16,Visible Property terminology renamed Building,apps/web/src/components/landlord-layout.tsx,properties.spec.ts and leases.spec.ts
+CR004-BLD-002,PROP-002,LP-16,New total floors and parking slots,apps/api/src/properties.ts,properties.cjs building capacity case and properties.spec.ts
+CR004-TEN-001,TEN-001,LP-18,Inline NIN and new TIN on tenant creation/editing,apps/api/src/tenants.ts,tenants.cjs inline identifiers case and tenants.spec.ts
+CR004-TEN-002,TEN-004,LP-18,Encrypted immutable private identifier revisions,apps/api/prisma/migrations/0018_buildings_tenant_onboarding/migration.sql,tenants.cjs encryption replay history scope and legacy cases
+CR004-TEN-003,TEN-013,LP-19,Separate manual verification interface and activation dependency superseded,apps/web/src/components/tenant-workspace.tsx,tenants.cjs and tenants.spec.ts
+CR004-TEN-004,LEASE-001,LP-22,Lease activation no longer requires verification,apps/api/prisma/migrations/0018_buildings_tenant_onboarding/migration.sql,leases.cjs unverified activation and expiry contention cases
+CR004-TEN-005,TEN-014,LP-18,Optional national ID upload on create or later,apps/web/src/components/tenant-workspace.tsx,tenants.spec.ts inline and later quarantine upload cases
+CR004-TEN-006,FILE-003,LP-18,Private file scan/download restrictions preserved,apps/web/src/components/tenant-workspace.tsx,tenants.cjs existing file boundaries and tenants.spec.ts
+CR004-TEN-007,TEN-012,LP-18,Permissioned sensitive reveal and no raw identifiers in generic views,apps/api/src/tenants.ts,tenants.cjs private scope replay tests and tenants.spec.ts delayed reveal
+CR004-OCC-001,PROP-011,LP-22,Restore earlier physical-possession guard omitted by migration 0012,apps/api/prisma/migrations/0019_tenant_identifier_access_occupancy/migration.sql,leases.cjs contractual expiry cannot release occupied unit

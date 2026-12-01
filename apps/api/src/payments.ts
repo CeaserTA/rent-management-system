@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { z } from 'zod';
 import type { Database } from './database.js';
@@ -9,6 +9,7 @@ import { Commands } from './commands.js';
 import { bad, denied, missing, conflict, Problem, dependency } from './errors.js';
 import { moneyUnits } from './billing-calculator.js';
 import { decimal } from './lease-schedule.js';
+import { buildCsv, buildPdfReport } from './reports-calculator.js';
 import {
   recordCashInput,
   refundInput,
@@ -19,7 +20,11 @@ import {
   moveOutCompletionInput,
   providerCallbackInput,
   paymentFilter,
+  paymentExportFilter,
 } from './payment-contracts.js';
+
+const paymentReadCodes = ['payments.read', 'payments.record', 'payments.refund'];
+const paymentExportCodes = [...paymentReadCodes, 'reports.export'];
 
 export class PaymentsService {
   readonly commands: Commands;
@@ -1174,12 +1179,46 @@ export class PaymentsService {
   async listPayments(ctx: Context, filter: z.infer<typeof paymentFilter>) {
     return this.db.tx(async (client) => {
       await this.scope(client, ctx, false);
+      if (ctx.role === 'coowner') throw denied();
       const ownTenantId = await this.resolveTenantId(client, ctx);
+      if (ctx.contextType === 'tenant' && !ownTenantId) throw denied();
       const tenantId = ownTenantId ?? filter.tenantId;
 
       const conditions: string[] = ['p.account_id = $1'];
-      const params: any[] = [ctx.accountId];
+      const params: unknown[] = [ctx.accountId];
       let pIdx = 2;
+
+      if (ctx.contextType === 'membership') {
+        const isPrincipal = await this.security.tenants.principal(client, ctx);
+        if (!isPrincipal) {
+          const anyGrant = await client.query(
+            'SELECT 1 FROM membership_grants WHERE account_id=$1 AND membership_id=$2 AND permission_code=ANY($3::text[]) LIMIT 1',
+            [ctx.accountId, ctx.contextId, paymentExportCodes],
+          );
+          if (!anyGrant.rowCount) throw denied();
+          if (filter.propertyId) {
+            await this.allow(client, ctx, paymentExportCodes, { propertyId: filter.propertyId });
+          }
+          if (filter.leaseId) {
+            const lRes = await client.query(
+              'SELECT property_id AS "propertyId" FROM leases WHERE account_id=$1 AND id=$2',
+              [ctx.accountId, filter.leaseId],
+            );
+            if (!lRes.rowCount) throw missing();
+            await this.allow(client, ctx, paymentExportCodes, {
+              leaseId: filter.leaseId,
+              propertyId: lRes.rows[0].propertyId,
+            });
+          }
+          const memIdx = pIdx++;
+          params.push(ctx.contextId);
+          const codesIdx = pIdx++;
+          params.push(paymentExportCodes);
+          conditions.push(
+            `EXISTS (SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$${memIdx} AND g.permission_code=ANY($${codesIdx}::text[]) AND (g.resource_id IS NULL OR g.resource_id=p.id OR g.resource_id=p.lease_id OR g.resource_id=p.property_id))`,
+          );
+        }
+      }
 
       if (tenantId) {
         conditions.push(`p.tenant_id = $${pIdx++}`);
@@ -1198,11 +1237,11 @@ export class PaymentsService {
         params.push(filter.state);
       }
       if (filter.from) {
-        conditions.push(`p.received_at >= $${pIdx++}`);
+        conditions.push(`p.received_at >= $${pIdx++}::date`);
         params.push(filter.from);
       }
       if (filter.to) {
-        conditions.push(`p.received_at <= $${pIdx++}`);
+        conditions.push(`p.received_at < ($${pIdx++}::date + interval '1 day')`);
         params.push(filter.to);
       }
       if (filter.after) {
@@ -1215,11 +1254,28 @@ export class PaymentsService {
           `SELECT p.id, p.receipt_number AS "receiptNumber", p.lease_id AS "leaseId",
                   p.tenant_id AS "tenantId", p.property_id AS "propertyId",
                   p.amount_received::text AS "amountReceived", p.currency,
-                  p.received_at::text AS "receivedAt", p.method, p.reference, p.state,
-                  t.full_name AS "tenantName", pr.name AS "propertyName"
+                  p.received_at::text AS "receivedAt", p.method, p.reference, p.notes, p.state,
+                  t.full_name AS "tenantName", pr.name AS "propertyName", u.name AS "unitName",
+                  COALESCE(pf.purpose, 'ordinary') AS purpose,
+                  COALESCE(alloc.net_allocated, 0)::text AS "netAllocated",
+                  COALESCE(alloc.summary, '') AS "allocationsSummary"
            FROM payments p
            JOIN tenants t ON t.account_id=p.account_id AND t.id=p.tenant_id
            JOIN properties pr ON pr.account_id=p.account_id AND pr.id=p.property_id
+           JOIN leases l ON l.account_id=p.account_id AND l.id=p.lease_id
+           JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id
+           LEFT JOIN payment_funds pf ON pf.account_id=p.account_id AND pf.payment_id=p.id
+           LEFT JOIN LATERAL (
+             SELECT COALESCE(sum(pa.direction * pa.amount), 0)::numeric(20,4) AS net_allocated,
+                    string_agg(
+                      i.invoice_number || ' (' || il.component || ': ' || (CASE WHEN pa.direction = -1 THEN '-' ELSE '' END) || pa.amount::text || ')',
+                      '; ' ORDER BY pa.allocated_at ASC, pa.id ASC
+                    ) AS summary
+             FROM payment_allocations pa
+             JOIN invoice_lines il ON il.account_id=pa.account_id AND il.id=pa.invoice_line_id
+             JOIN rent_invoices i ON i.account_id=pa.account_id AND i.id=pa.invoice_id
+             WHERE pa.account_id=p.account_id AND pa.fund_id=pf.id
+           ) alloc ON true
            WHERE ${conditions.join(' AND ')}
            ORDER BY p.received_at DESC, p.id DESC
            LIMIT 50`,
@@ -1235,35 +1291,47 @@ export class PaymentsService {
   async paymentDetail(ctx: Context, paymentId: string) {
     return this.db.tx(async (client) => {
       await this.scope(client, ctx, false);
+      if (ctx.role === 'coowner') throw denied();
       const ownTenantId = await this.resolveTenantId(client, ctx);
+      if (ctx.contextType === 'tenant' && !ownTenantId) throw denied();
 
       const pRes = await client.query(
         `SELECT p.id, p.receipt_number AS "receiptNumber", p.lease_id AS "leaseId",
                 p.tenant_id AS "tenantId", p.property_id AS "propertyId",
                 p.amount_received::text AS "amountReceived", p.currency,
                 p.received_at::text AS "receivedAt", p.method, p.reference, p.notes, p.state, p.version,
-                t.full_name AS "tenantName", pr.name AS "propertyName"
+                t.full_name AS "tenantName", pr.name AS "propertyName", u.name AS "unitName"
          FROM payments p
          JOIN tenants t ON t.account_id=p.account_id AND t.id=p.tenant_id
          JOIN properties pr ON pr.account_id=p.account_id AND pr.id=p.property_id
+         JOIN leases l ON l.account_id=p.account_id AND l.id=p.lease_id
+         JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id
          WHERE p.account_id=$1 AND p.id=$2`,
         [ctx.accountId, paymentId],
       );
       const payment = pRes.rows[0];
       if (!payment) throw missing();
       if (ownTenantId && payment.tenantId !== ownTenantId) throw denied();
+      if (ctx.contextType === 'membership') {
+        await this.allow(client, ctx, paymentExportCodes, {
+          id: payment.id,
+          leaseId: payment.leaseId,
+          propertyId: payment.propertyId,
+        });
+      }
 
       const allocs = (
         await client.query(
           `SELECT pa.id, pa.invoice_id AS "invoiceId", pa.invoice_line_id AS "lineId",
                   pa.amount::text, pa.direction, pa.recognition_date::text AS "recognitionDate",
+                  pa.override_reason AS "overrideReason",
                   il.component, i.invoice_number AS "invoiceNumber"
            FROM payment_allocations pa
            JOIN payment_funds pf ON pf.account_id=pa.account_id AND pf.id=pa.fund_id
            JOIN invoice_lines il ON il.account_id=pa.account_id AND il.id=pa.invoice_line_id
            JOIN rent_invoices i ON i.account_id=pa.account_id AND i.id=pa.invoice_id
            WHERE pa.account_id=$1 AND pf.payment_id=$2
-           ORDER BY pa.allocated_at ASC`,
+           ORDER BY pa.allocated_at ASC, pa.id ASC`,
           [ctx.accountId, payment.id],
         )
       ).rows;
@@ -1277,6 +1345,451 @@ export class PaymentsService {
       ).rows[0];
 
       return { payment, allocations: allocs, receipt };
+    }, ctx.accountId);
+  }
+
+  // PAY-004, PAY-005, PAY-006, PAY-011, PAY-012, PAY-013, REP-010, REP-011:
+  // Authorized landlord/staff download of an individual payment receipt PDF with allocation & reversal history.
+  async exportReceiptPdf(ctx: Context, paymentId: string, requestId: string = randomUUID()) {
+    return this.db.tx(async (client) => {
+      await this.scope(client, ctx, false);
+      if (ctx.contextType !== 'membership' || ctx.role === 'coowner') throw denied();
+
+      const pRes = await client.query(
+        `SELECT p.id, p.receipt_number AS "receiptNumber", p.lease_id AS "leaseId",
+                p.tenant_id AS "tenantId", p.property_id AS "propertyId",
+                p.amount_received::text AS "amountReceived", p.currency,
+                p.received_at::text AS "receivedAt", p.method, p.reference, p.notes, p.state, p.version,
+                p.created_at::text AS "createdAt",
+                t.full_name AS "tenantName", pr.name AS "propertyName", pr.timezone,
+                u.name AS "unitName", a.name AS "accountName"
+         FROM payments p
+         JOIN landlord_accounts a ON a.id=p.account_id
+         JOIN tenants t ON t.account_id=p.account_id AND t.id=p.tenant_id
+         JOIN properties pr ON pr.account_id=p.account_id AND pr.id=p.property_id
+         JOIN leases l ON l.account_id=p.account_id AND l.id=p.lease_id
+         JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id
+         WHERE p.account_id=$1 AND p.id=$2`,
+        [ctx.accountId, paymentId],
+      );
+      const payment = pRes.rows[0];
+      if (!payment) throw missing();
+      await this.allow(client, ctx, paymentExportCodes, {
+        id: payment.id,
+        leaseId: payment.leaseId,
+        propertyId: payment.propertyId,
+      });
+
+      const precision = await this.precision(client, payment.currency);
+      const fund = (
+        await client.query(
+          `SELECT id, purpose, original_amount::text AS "originalAmount"
+           FROM payment_funds WHERE account_id=$1 AND payment_id=$2`,
+          [ctx.accountId, payment.id],
+        )
+      ).rows[0];
+
+      const receipt = (
+        await client.query(
+          `SELECT receipt_number AS "receiptNumber", snapshot, issued_at::text AS "issuedAt"
+           FROM receipts WHERE account_id=$1 AND payment_id=$2`,
+          [ctx.accountId, payment.id],
+        )
+      ).rows[0];
+
+      const allocs = (
+        await client.query(
+          `SELECT pa.id, pa.amount::text, pa.direction, pa.recognition_date::text AS "recognitionDate",
+                  pa.override_reason AS "overrideReason",
+                  il.component, il.description, i.invoice_number AS "invoiceNumber",
+                  bp.period_start::text AS "periodStart", bp.end_exclusive::text AS "endExclusive"
+           FROM payment_allocations pa
+           JOIN payment_funds pf ON pf.account_id=pa.account_id AND pf.id=pa.fund_id
+           JOIN invoice_lines il ON il.account_id=pa.account_id AND il.id=pa.invoice_line_id
+           JOIN rent_invoices i ON i.account_id=pa.account_id AND i.id=pa.invoice_id
+           JOIN billing_periods bp ON bp.account_id=i.account_id AND bp.id=i.billing_period_id
+           WHERE pa.account_id=$1 AND pf.payment_id=$2
+           ORDER BY pa.allocated_at ASC, pa.id ASC`,
+          [ctx.accountId, payment.id],
+        )
+      ).rows;
+
+      const refunds = fund
+        ? (
+            await client.query(
+              `SELECT amount::text, reason, refunded_at::text AS "refundedAt", reference
+               FROM payment_refunds
+               WHERE account_id=$1 AND fund_id=$2 AND state='posted'
+               ORDER BY refunded_at ASC, id ASC`,
+              [ctx.accountId, fund.id],
+            )
+          ).rows
+        : [];
+
+      const advReservation = fund
+        ? (
+            await client.query(
+              `SELECT period_start::text AS "periodStart", end_exclusive::text AS "endExclusive",
+                      reserved_amount::text AS "reservedAmount", state
+               FROM advance_period_reservations
+               WHERE account_id=$1 AND fund_id=$2
+               ORDER BY created_at ASC LIMIT 1`,
+              [ctx.accountId, fund.id],
+            )
+          ).rows[0]
+        : null;
+
+      const receivedUnits = moneyUnits(payment.amountReceived, precision);
+      let netAllocUnits = 0n;
+      for (const a of allocs) {
+        const u = moneyUnits(a.amount, precision);
+        netAllocUnits += Number(a.direction) < 0 ? -u : u;
+      }
+      let refundedUnits = 0n;
+      for (const rf of refunds) {
+        refundedUnits += moneyUnits(rf.amount, precision);
+      }
+      const remainingUnits =
+        payment.state === 'posted' && receivedUnits > netAllocUnits + refundedUnits
+          ? receivedUnits - (netAllocUnits + refundedUnits)
+          : 0n;
+
+      const snapshotSha256 = receipt?.snapshot
+        ? createHash('sha256').update(JSON.stringify(receipt.snapshot)).digest('hex')
+        : 'unavailable';
+
+      const title = `PAYMENT RECEIPT - ${payment.receiptNumber}`;
+      const subtitleLines = [
+        `Landlord Account: ${payment.accountName} | Status: ${String(payment.state).toUpperCase()}`,
+        `Property: ${payment.propertyName} | Unit: ${payment.unitName}`,
+        `Tenant: ${payment.tenantName}`,
+        `Receipt Number: ${payment.receiptNumber} | Payment ID: ${payment.id}`,
+      ];
+      const bodyLines: string[] = [];
+      if (payment.state === 'reversed') {
+        bodyLines.push(
+          'STATUS NOTICE: REVERSED PAYMENT. Original receipt and inverse allocations are preserved for audit.',
+        );
+        bodyLines.push('');
+      }
+      bodyLines.push(
+        `Lease ID: ${payment.leaseId} | Issued At: ${receipt?.issuedAt ?? payment.createdAt}`,
+      );
+      bodyLines.push(
+        `Received Date: ${String(payment.receivedAt).slice(0, 10)} | Method: ${payment.method} | Fund Purpose: ${fund?.purpose ?? 'ordinary'}`,
+      );
+      bodyLines.push(
+        `Payment Reference: ${payment.reference || 'None'} | Notes: ${payment.notes || 'None'}`,
+      );
+      bodyLines.push(`Amount Received: ${payment.amountReceived} ${payment.currency}`);
+      if (advReservation) {
+        bodyLines.push(
+          `Designated Advance Period: ${advReservation.periodStart} to ${advReservation.endExclusive} (exclusive) | Reservation State: ${advReservation.state}`,
+        );
+      }
+      bodyLines.push('');
+      bodyLines.push('INVOICE ALLOCATION DETAILS:');
+      if (allocs.length === 0) {
+        bodyLines.push(
+          `(No invoice line allocations recorded; held as ${fund?.purpose === 'advance' ? 'designated advance rent' : 'unallocated tenant credit'})`,
+        );
+      } else {
+        for (const a of allocs) {
+          const sign = Number(a.direction) < 0 ? '-' : '';
+          const tag = Number(a.direction) < 0 ? '[REVERSAL] ' : '';
+          bodyLines.push(
+            `${tag}${a.invoiceNumber} (${a.periodStart} to ${a.endExclusive}) | ${a.component} (${a.description}) | ${sign}${a.amount} ${payment.currency} | Recog: ${a.recognitionDate}${a.overrideReason ? ' | ' + a.overrideReason : ''}`,
+          );
+        }
+      }
+      if (refunds.length > 0) {
+        bodyLines.push('');
+        bodyLines.push('REFUNDS FROM UNALLOCATED FUNDS:');
+        for (const rf of refunds) {
+          bodyLines.push(
+            `Refunded ${String(rf.refundedAt).slice(0, 10)} | Amount: ${rf.amount} ${payment.currency} | Ref: ${rf.reference || 'None'} | Reason: ${rf.reason}`,
+          );
+        }
+      }
+      bodyLines.push('');
+      bodyLines.push(`PAYMENT RECONCILIATION (${payment.currency}):`);
+      bodyLines.push(
+        `Amount Received: ${payment.amountReceived} | Net Allocated: ${decimal(netAllocUnits < 0n ? 0n : netAllocUnits, precision)} | Refunded: ${decimal(refundedUnits, precision)} | Remaining Unallocated: ${decimal(remainingUnits, precision)}`,
+      );
+      bodyLines.push(`Saved Receipt Snapshot SHA-256: ${snapshotSha256}`);
+
+      const buffer = buildPdfReport(title, subtitleLines, bodyLines);
+      const sha256 = createHash('sha256').update(buffer).digest('hex');
+      const exportId = randomUUID();
+      await client.query(
+        `INSERT INTO report_exports (id, account_id, report_type, format, filters, byte_size, content_sha256, exported_by)
+         VALUES ($1,$2,'payment_receipt','pdf',$3,$4,$5,$6)`,
+        [
+          exportId,
+          ctx.accountId,
+          JSON.stringify({
+            paymentId: payment.id,
+            receiptNumber: payment.receiptNumber,
+            propertyId: payment.propertyId,
+            leaseId: payment.leaseId,
+            state: payment.state,
+          }),
+          buffer.byteLength,
+          sha256,
+          ctx.userId,
+        ],
+      );
+      await client.query(
+        `INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change)
+         VALUES($1,$2,'payment.receipt_exported','payment',$3,$4,$5)`,
+        [
+          ctx.accountId,
+          ctx.userId,
+          payment.id,
+          requestId,
+          JSON.stringify({
+            exportId,
+            receiptNumber: payment.receiptNumber,
+            byteSize: buffer.byteLength,
+            sha256,
+          }),
+        ],
+      );
+
+      return {
+        exportId,
+        filename: `${payment.receiptNumber}.pdf`,
+        contentType: 'application/pdf',
+        byteSize: buffer.byteLength,
+        sha256,
+        buffer,
+      };
+    }, ctx.accountId);
+  }
+
+  // PAY-003..PAY-013, REP-009, REP-010, REP-011:
+  // Authorized landlord/staff export of filtered payment register (CSV or PDF 1.4).
+  async exportPaymentRegister(
+    ctx: Context,
+    filter: z.infer<typeof paymentExportFilter>,
+    requestId: string = randomUUID(),
+  ) {
+    return this.db.tx(async (client) => {
+      await this.scope(client, ctx, false);
+      if (ctx.contextType !== 'membership' || ctx.role === 'coowner') throw denied();
+
+      const isPrincipal = await this.security.tenants.principal(client, ctx);
+      const conditions: string[] = ['p.account_id = $1'];
+      const params: unknown[] = [ctx.accountId];
+      let pIdx = 2;
+
+      if (!isPrincipal) {
+        const anyGrant = await client.query(
+          'SELECT 1 FROM membership_grants WHERE account_id=$1 AND membership_id=$2 AND permission_code=ANY($3::text[]) LIMIT 1',
+          [ctx.accountId, ctx.contextId, paymentExportCodes],
+        );
+        if (!anyGrant.rowCount) throw denied();
+        if (filter.propertyId) {
+          await this.allow(client, ctx, paymentExportCodes, { propertyId: filter.propertyId });
+        }
+        if (filter.leaseId) {
+          const lRes = await client.query(
+            'SELECT property_id AS "propertyId" FROM leases WHERE account_id=$1 AND id=$2',
+            [ctx.accountId, filter.leaseId],
+          );
+          if (!lRes.rowCount) throw missing();
+          await this.allow(client, ctx, paymentExportCodes, {
+            leaseId: filter.leaseId,
+            propertyId: lRes.rows[0].propertyId,
+          });
+        }
+        const memIdx = pIdx++;
+        params.push(ctx.contextId);
+        const codesIdx = pIdx++;
+        params.push(paymentExportCodes);
+        conditions.push(
+          `EXISTS (SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$${memIdx} AND g.permission_code=ANY($${codesIdx}::text[]) AND (g.resource_id IS NULL OR g.resource_id=p.id OR g.resource_id=p.lease_id OR g.resource_id=p.property_id))`,
+        );
+      }
+
+      if (filter.tenantId) {
+        conditions.push(`p.tenant_id = $${pIdx++}`);
+        params.push(filter.tenantId);
+      }
+      if (filter.leaseId) {
+        conditions.push(`p.lease_id = $${pIdx++}`);
+        params.push(filter.leaseId);
+      }
+      if (filter.propertyId) {
+        conditions.push(`p.property_id = $${pIdx++}`);
+        params.push(filter.propertyId);
+      }
+      if (filter.state) {
+        conditions.push(`p.state = $${pIdx++}`);
+        params.push(filter.state);
+      }
+      if (filter.from) {
+        conditions.push(`p.received_at >= $${pIdx++}::date`);
+        params.push(filter.from);
+      }
+      if (filter.to) {
+        conditions.push(`p.received_at < ($${pIdx++}::date + interval '1 day')`);
+        params.push(filter.to);
+      }
+
+      const rows = (
+        await client.query(
+          `SELECT p.id, p.receipt_number AS "receiptNumber", p.lease_id AS "leaseId",
+                  p.property_id AS "propertyId", p.tenant_id AS "tenantId",
+                  p.amount_received::text AS "amountReceived", p.currency,
+                  p.received_at::text AS "receivedAt", p.method, p.reference, p.state,
+                  t.full_name AS "tenantName", pr.name AS "propertyName", u.name AS "unitName",
+                  COALESCE(pf.purpose, 'ordinary') AS purpose,
+                  COALESCE(alloc.net_allocated, 0)::text AS "netAllocated",
+                  COALESCE(ref.net_refunded, 0)::text AS "netRefunded",
+                  GREATEST(0, CASE WHEN p.state='posted' THEN COALESCE(pf.original_amount, p.amount_received) - COALESCE(alloc.net_allocated, 0) - COALESCE(ref.net_refunded, 0) ELSE 0 END)::numeric(20,4)::text AS "unallocatedAmount",
+                  COALESCE(alloc.summary, '') AS "allocationsSummary"
+           FROM payments p
+           JOIN tenants t ON t.account_id=p.account_id AND t.id=p.tenant_id
+           JOIN properties pr ON pr.account_id=p.account_id AND pr.id=p.property_id
+           JOIN leases l ON l.account_id=p.account_id AND l.id=p.lease_id
+           JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id
+           LEFT JOIN payment_funds pf ON pf.account_id=p.account_id AND pf.payment_id=p.id
+           LEFT JOIN LATERAL (
+             SELECT COALESCE(sum(pa.direction * pa.amount), 0)::numeric(20,4) AS net_allocated,
+                    string_agg(
+                      i.invoice_number || ' (' || il.component || ': ' || (CASE WHEN pa.direction = -1 THEN '-' ELSE '' END) || pa.amount::text || ')',
+                      '; ' ORDER BY pa.allocated_at ASC, pa.id ASC
+                    ) AS summary
+             FROM payment_allocations pa
+             JOIN invoice_lines il ON il.account_id=pa.account_id AND il.id=pa.invoice_line_id
+             JOIN rent_invoices i ON i.account_id=pa.account_id AND i.id=pa.invoice_id
+             WHERE pa.account_id=p.account_id AND pa.fund_id=pf.id
+           ) alloc ON true
+           LEFT JOIN LATERAL (
+             SELECT COALESCE(sum(prf.amount), 0)::numeric(20,4) AS net_refunded
+             FROM payment_refunds prf
+             WHERE prf.account_id=p.account_id AND prf.fund_id=pf.id AND prf.state='posted'
+           ) ref ON true
+           WHERE ${conditions.join(' AND ')}
+           ORDER BY p.received_at DESC, p.id DESC
+           LIMIT 5000`,
+          params,
+        )
+      ).rows;
+
+      const headers = [
+        'Receipt #',
+        'Payment ID',
+        'State',
+        'Received Date',
+        'Building',
+        'Unit',
+        'Tenant',
+        'Lease ID',
+        'Method',
+        'Purpose',
+        'Reference',
+        'Currency',
+        'Amount Received',
+        'Net Allocated',
+        'Refunded',
+        'Remaining Unallocated',
+        'Allocations',
+      ];
+      const tableRows = rows.map((r) => [
+        r.receiptNumber,
+        r.id,
+        r.state,
+        String(r.receivedAt).slice(0, 10),
+        r.propertyName,
+        r.unitName,
+        r.tenantName,
+        r.leaseId,
+        r.method,
+        r.purpose,
+        r.reference ?? '',
+        r.currency,
+        r.amountReceived,
+        r.netAllocated,
+        r.netRefunded,
+        r.unallocatedAmount,
+        r.allocationsSummary,
+      ]);
+
+      let buffer: Buffer;
+      let contentType: string;
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const filename = `payment_register_${dateStamp}.${filter.format}`;
+
+      if (filter.format === 'csv') {
+        buffer = Buffer.from(buildCsv(headers, tableRows), 'utf8');
+        contentType = 'text/csv; charset=utf-8';
+      } else {
+        const subtitleLines = [
+          `Account ID: ${ctx.accountId} | Generated At: ${new Date().toISOString()}`,
+          `Filters: state=${filter.state ?? 'all'}, property=${filter.propertyId ?? 'all'}, lease=${filter.leaseId ?? 'all'}, from=${filter.from ?? 'any'}, to=${filter.to ?? 'any'}`,
+          `Total Payments: ${tableRows.length} (Reversed payments remain preserved with audit history)`,
+        ];
+        const bodyLines: string[] = [headers.join(' | ')];
+        for (const tr of tableRows) {
+          bodyLines.push(tr.map((c) => (c === null || c === undefined ? '' : String(c))).join(' | '));
+        }
+        if (tableRows.length === 0) {
+          bodyLines.push('(No payments matched the selected filters and authorized scope)');
+        }
+        buffer = buildPdfReport('Payment Register Export', subtitleLines, bodyLines);
+        contentType = 'application/pdf';
+      }
+
+      const sha256 = createHash('sha256').update(buffer).digest('hex');
+      const exportId = randomUUID();
+      await client.query(
+        `INSERT INTO report_exports (id, account_id, report_type, format, filters, byte_size, content_sha256, exported_by)
+         VALUES ($1,$2,'payment_register',$3,$4,$5,$6,$7)`,
+        [
+          exportId,
+          ctx.accountId,
+          filter.format,
+          JSON.stringify({
+            leaseId: filter.leaseId ?? null,
+            tenantId: filter.tenantId ?? null,
+            propertyId: filter.propertyId ?? null,
+            state: filter.state ?? null,
+            from: filter.from ?? null,
+            to: filter.to ?? null,
+          }),
+          buffer.byteLength,
+          sha256,
+          ctx.userId,
+        ],
+      );
+      await client.query(
+        `INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change)
+         VALUES($1,$2,'payment.register_exported','report_export',$3,$4,$5)`,
+        [
+          ctx.accountId,
+          ctx.userId,
+          exportId,
+          requestId,
+          JSON.stringify({
+            reportType: 'payment_register',
+            format: filter.format,
+            rowCount: tableRows.length,
+            byteSize: buffer.byteLength,
+            sha256,
+          }),
+        ],
+      );
+
+      return {
+        exportId,
+        filename,
+        contentType,
+        byteSize: buffer.byteLength,
+        sha256,
+        buffer,
+      };
     }, ctx.accountId);
   }
 

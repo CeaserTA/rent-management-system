@@ -1,0 +1,111 @@
+/* User-supplied reference: changes begin at finance; hero and features stay unchanged. */
+.finance-section,.how-section,.faq-section,.site-footer{padding-block:72px}
+.finance-section > .container,.how-section > .container,.pricing-section > .container,.faq-section > .container,.cta-section > .container,.site-footer > .container{max-width:1104px}
+.finance-section .finance-grid{grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:64px;align-items:center}
+.finance-section .finance-copy h2,.how-section .section-heading h2,.faq-section .section-heading h2,.cta-panel h2{font-size:clamp(30px,2.7vw,38px);line-height:1.2;letter-spacing:-.035em}
+.finance-section .finance-copy li{align-items:center}
+.finance-section .finance-copy li > svg{width:16px;height:16px;padding:4px;box-sizing:content-box;border-radius:50%;background:#ffffff18;color:var(--soft);margin-top:0}
+.finance-section .finance-button{gap:12px}
+.finance-visual{min-width:0;width:100%}
+.finance-system-preview{min-width:0;overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px}
+.finance-stats-preview,.finance-records-preview{display:block;position:relative;color:var(--ink)}
+.finance-stats-preview{padding-bottom:10px}
+.finance-stats-preview > img,.finance-records-preview > img{display:block;width:100%;height:auto}
+.finance-stats-mobile{display:none}
+.finance-records-window{overflow-x:auto;max-width:100%;border-top:1px solid var(--line);scrollbar-width:thin;scrollbar-color:var(--green) var(--soft)}
+.finance-stats-preview:focus-visible,.finance-records-preview:focus-visible,.finance-records-window:focus-visible{outline:3px solid var(--green);outline-offset:-3px}
+.finance-system-preview .ledger-note{padding:4px 12px 8px;margin-top:14px;line-height:1.6}
+.how-section .section-heading{display:block;text-align:left;margin-bottom:32px}
+.how-section .section-heading h2{margin-bottom:8px}
+.how-section .section-heading h2 br{display:none}
+.how-section .section-heading p{max-width:700px;margin:8px 0 0}
+.how-section .rental-workflow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;align-items:stretch}
+.how-section .rental-workflow::before{display:none}
+.how-section .rental-workflow > li{display:flex;flex-direction:column;min-width:0;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--soft)}
+.how-section .rental-workflow > li:last-child{background:#fff;border-color:var(--green-dark)}
+.workflow-topline{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.workflow-badge{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--green-dark)}
+.workflow-step,.workflow-settled{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:1.4}
+.workflow-settled{padding:3px 9px;border-radius:20px;background:#edf6ed;color:#236541}
+.workflow-heading{margin:18px 0}
+.how-section .rental-workflow h3{font-size:20px;line-height:1.35;min-height:0;margin:0 0 8px}
+.workflow-heading p{font-size:14px;line-height:1.6;margin:0}
+.how-section .rental-workflow dl{margin-top:auto}
+.how-section .rental-workflow dl > div{display:block;min-height:64px;padding:10px 0;border-top:1px solid var(--line)}
+.how-section .rental-workflow dt{font-weight:400}
+.how-section .rental-workflow dd{margin:4px 0 0;font-weight:600}
+.how-section .rental-workflow > li:last-child dl > div:last-child dd{color:var(--green)}
+.pricing-section .billing-switch{background:#fff;border:1px solid var(--line)}
+.pricing-section .billing-switch button[aria-pressed=true]{background:var(--green-dark);color:#fff;box-shadow:none}
+.pricing-section .pricing-grid{gap:24px}
+.pricing-section .price-card{border-radius:16px;padding:24px}
+.pricing-section .plan-title{margin-bottom:24px;padding-bottom:24px;border-bottom:1px solid var(--line)}
+.pricing-section .plan-title > span{background:var(--soft);border:0}
+.pricing-section .plan-description{padding-bottom:16px;border-bottom:1px solid var(--line)}
+.pricing-section .price-card .button.primary{background:var(--green-dark)}
+.pricing-section .price-card .button.primary:hover{background:var(--green)}
+.pricing-section .pricing-capabilities{margin-top:32px;padding:28px 32px;background:#fff;border:1px solid var(--line);border-radius:16px}
+.faq-section .faq-grid{grid-template-columns:minmax(0,.85fr) minmax(0,1.65fr);gap:40px;align-items:start}
+.faq-section .section-heading{position:static;top:auto;margin-bottom:0}
+.faq-section .faq-list{display:grid;gap:8px}
+.faq-section .faq-item,.faq-section .faq-item:first-child{overflow:hidden;border:1px solid var(--line);border-radius:12px;transition:background-color .18s ease}
+.faq-section .faq-item[data-open=true]{background:var(--soft)}
+.faq-section .faq-item button{padding:22px 24px;min-height:72px}
+.faq-section .faq-item button:hover{background:var(--soft)}
+.faq-section .faq-item button:focus-visible{outline:3px solid var(--green);outline-offset:-3px}
+.faq-section .faq-item button[aria-expanded=true] svg{transform:rotate(180deg)}
+.faq-answer{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .24s ease,visibility 0s .24s}
+.faq-answer[data-open=true]{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .24s ease,visibility 0s}
+.faq-answer-inner{min-height:0;overflow:hidden}
+.faq-section .faq-answer p{padding:0 24px 24px;margin:0}
+.cta-section{padding:0 0 64px}
+.cta-section .cta-panel{padding:56px 64px;gap:48px}
+.cta-panel .cta-proof{margin:4px 0 0;max-width:none}
+.cta-panel .closing-signup{flex-basis:190px}
+.cta-panel .closing-signup > .button{min-height:54px;padding:15px 22px}
+.cta-panel .button.accent:hover{background:var(--orange);border-color:var(--orange);box-shadow:0 5px 12px #00000018}
+.site-footer .footer-main{display:grid;grid-template-columns:minmax(174px,1.2fr) minmax(0,2fr);gap:64px;align-items:start;padding-bottom:40px}
+.site-footer .footer-main nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;align-items:start;margin-top:0;font-size:14px}
+.footer-group{display:grid;align-content:start;min-width:0}
+.footer-group h3{font-size:14px;font-weight:650;line-height:1.4;letter-spacing:0;margin:0 0 12px}
+.footer-group > a,.footer-group > button{display:flex;align-items:center;min-height:44px;padding:8px 0;border:0;background:transparent;font:inherit;line-height:1.5;text-align:left}
+.footer-group > a:focus-visible,.footer-group > button:focus-visible{outline:3px solid var(--green);outline-offset:4px}
+.site-footer .footer-bottom{border-top:1px solid var(--line);padding-top:24px}
+@media(max-width:1100px){
+ .finance-section .finance-grid{gap:40px}
+ .how-section .rental-workflow{gap:16px}
+ .how-section .rental-workflow > li{padding:18px}
+ .faq-section .faq-grid{gap:32px}
+ .cta-section .cta-panel{padding:44px 40px;gap:32px}
+ .site-footer .footer-main{gap:32px}
+ .site-footer .footer-main nav{gap:24px}
+}
+@media(max-width:900px){
+ .finance-section .finance-grid{grid-template-columns:1fr}
+ .finance-section .finance-visual{max-width:620px;justify-self:center}
+}
+@media(max-width:767px){
+ .finance-section,.how-section,.faq-section,.site-footer{padding-block:48px}
+ .finance-stats-desktop{display:none!important}
+ .finance-stats-mobile{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:4px 0 10px}
+ .finance-stats-mobile svg{display:block;width:100%;height:auto;overflow:hidden}
+ .finance-records-preview{min-width:640px}
+ .finance-system-preview .ledger-note{padding-inline:4px}
+ .how-section .rental-workflow{grid-template-columns:1fr;gap:16px}
+ .how-section .rental-workflow > li{padding:20px}
+ .workflow-step svg{display:none}
+ .how-section .section-heading{margin-bottom:28px}
+ .pricing-section .pricing-grid{grid-template-columns:1fr;gap:16px}
+ .pricing-section .pricing-capabilities{padding:24px}
+ .faq-section .faq-grid{grid-template-columns:1fr;gap:28px}
+ .faq-section .faq-item button{padding:20px 18px}
+ .faq-section .faq-answer p{padding:0 18px 22px}
+ .cta-section{padding:0 0 48px}
+ .cta-section .cta-panel{display:block;padding:32px 24px}
+ .cta-panel .closing-signup{margin-top:24px;width:100%;flex-basis:auto}
+ .site-footer .footer-main,.site-footer .footer-main nav{grid-template-columns:1fr;gap:28px}
+ .site-footer .footer-bottom{flex-direction:column;gap:8px}
+}
+@media(prefers-reduced-motion:reduce){
+ .faq-section .faq-item,.faq-answer,.faq-answer[data-open=true]{transition:none!important}
+}

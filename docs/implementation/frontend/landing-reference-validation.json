@@ -1,0 +1,564 @@
+{
+  "recorded_on": "2026-11-28",
+  "status": "local_complete_for_review",
+  "acceptance": "awaiting_user_review",
+  "authority": "User supplied page reference and actual finance screenshots; layout from finance through footer, including pricing styling",
+  "source_requirements": [
+    "LAND-001",
+    "LAND-002",
+    "LAND-003",
+    "LAND-004"
+  ],
+  "work_packages": [
+    "LP-11",
+    "LP-13",
+    "LP-40"
+  ],
+  "original_phase_count": 11,
+  "additional_original_phases_completed": 0,
+  "original_phase_acceptance_changed": false,
+  "typecheck": {
+    "command": "npm.cmd run landing:typecheck",
+    "passed": true
+  },
+  "build": {
+    "command": "npm.cmd run landing:build",
+    "passed": true,
+    "output": "static_export"
+  },
+  "browser": {
+    "command": "npm.cmd run landing:test",
+    "startTime": "2026-11-28T07:00:24.774Z",
+    "duration": 93250.32800000001,
+    "expected": 8,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0,
+    "report": ".cache/landing/reference-match/browser-results.json"
+  },
+  "layout": [
+    {
+      "width": 1440,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 400,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 768,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 306.03125,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 375,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "48px",
+        "paddingBottom": "48px",
+        "headerGap": "32px",
+        "bodyGap": "32px",
+        "headerColumns": 1,
+        "bodyColumns": 1,
+        "headerBottomDifference": 75.59375,
+        "leftDifference": 0,
+        "imageHeight": 280,
+        "bodyTopDifference": 312,
+        "imageBeforeTopics": true
+      },
+      "violations": []
+    }
+  ],
+  "light_dark_preference_checks": [
+    {
+      "colorScheme": "light",
+      "width": 1440,
+      "geometry": {
+        "cardHeights": [
+          418.703125,
+          418.703125,
+          418.703125
+        ],
+        "previewWidth": 613.609375,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 587.609375,
+        "cashContentWidth": 588,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "light",
+      "width": 768,
+      "geometry": {
+        "cardHeights": [
+          508.09375,
+          508.09375,
+          508.09375
+        ],
+        "previewWidth": 620,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 594,
+        "cashContentWidth": 594,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "light",
+      "width": 375,
+      "geometry": {
+        "cardHeights": [
+          341.046875,
+          341.046875,
+          413.875
+        ],
+        "previewWidth": 335,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 309,
+        "cashContentWidth": 640,
+        "connector": "none",
+        "footerColumns": 1,
+        "faqColumns": 1,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "0px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 1440,
+      "geometry": {
+        "cardHeights": [
+          418.703125,
+          418.703125,
+          418.703125
+        ],
+        "previewWidth": 613.609375,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 587.609375,
+        "cashContentWidth": 588,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 768,
+      "geometry": {
+        "cardHeights": [
+          508.09375,
+          508.09375,
+          508.09375
+        ],
+        "previewWidth": 620,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 594,
+        "cashContentWidth": 594,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 375,
+      "geometry": {
+        "cardHeights": [
+          341.046875,
+          341.046875,
+          413.875
+        ],
+        "previewWidth": 335,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 309,
+        "cashContentWidth": 640,
+        "connector": "none",
+        "footerColumns": 1,
+        "faqColumns": 1,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "0px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    }
+  ],
+  "supplemental": {
+    "protected_sections_unchanged": [
+      "hero",
+      "features",
+      "pricing_content"
+    ],
+    "global_css_unchanged": true,
+    "supplied_assets_unchanged": [
+      {
+        "path": "apps/landing/public/screenshots/finance-quick-stats.png",
+        "sha256": "2993c5100dc89250a66a358da06a4cef6adfe9a14fc816871c093bc0908d55bb"
+      },
+      {
+        "path": "apps/landing/public/screenshots/finance-cash-records.png",
+        "sha256": "0f4263cd2542d067cfa0982cee81fc09d827a65445de2b715e08bee91fcdd552"
+      }
+    ],
+    "mobile_keyboard_scroll": 7,
+    "full_size_images": [
+      {
+        "url": "http://127.0.0.1:3001/screenshots/finance-quick-stats.png",
+        "width": 1070,
+        "height": 205
+      },
+      {
+        "url": "http://127.0.0.1:3001/screenshots/finance-cash-records.png",
+        "width": 1036,
+        "height": 521
+      }
+    ]
+  },
+  "visual_inspection": {
+    "widths": [
+      1440,
+      768,
+      375
+    ],
+    "sections": [
+      "finance",
+      "workflow",
+      "pricing",
+      "FAQ",
+      "CTA",
+      "footer"
+    ],
+    "passed": true
+  },
+  "preserved": [
+    "hero",
+    "features",
+    "pricing content",
+    "original globals.css",
+    "logo",
+    "font family",
+    "brand tokens",
+    "account handlers and adapter",
+    "frontend/backend boundary"
+  ],
+  "display_only_status": {
+    "Settled": "Existing illustrative rent invoice balance UGX 0; no backend status changed"
+  },
+  "screenshot_controls": "Static image content; mobile table scrolls within panel, both PNGs open full size",
+  "plan_prices_limits_and_differences": "Unconfirmed; original provisional copy and null prices unchanged",
+  "lint": "not_configured",
+  "backend_changed": false,
+  "new_dependencies": false,
+  "database_writes": false,
+  "external_deployment_performed": false,
+  "hashes": {
+    "apps/landing/src/components/landing-page.tsx": "e2c382d919a3676fcf5970e3f20e53c8e8e1440d3eb9736923bf3135179e7de5",
+    "apps/landing/src/components/finance-preview.tsx": "8957089305724e87ed8cb31c707bf1166821902e4c2debb57d5aef51dd593700",
+    "apps/landing/src/styles/closing-sections.css": "91ffae1f7acb4c693c82c07972fc65dab1d9294eaa3a3fb04c456ff03d0c1d0e",
+    "apps/landing/src/app/globals.css": "4ab0b7727f6b0a5316c6da3605b7cce799f24386d885273b669be2c293dc5ed6",
+    "apps/landing/src/lib/account-access.ts": "0652e6f688ebb6ab57db48ddee633cdd7a9f850217db6713fc6a33eab578ec68",
+    "apps/landing/src/lib/site-content.ts": "b2e76c80b7b8e19b94d7407237894d03ed99a0f504d3295f4308d3163427f3a9",
+    "apps/landing/tests/landing.spec.ts": "6bfcc877e1555a636879a5dd1ed5742225a5ccf3d886373349b64ec2f2a8e6c1",
+    "apps/landing/tests/closing-sections.spec.ts": "b0cafde622795da1d3f4d3cc239b17c93b4a41e2f70497ac6d7a42950dd5c39d",
+    "apps/landing/public/brand/logo.png": "cd5058d9feb4ed0c38fb005a33f2bfe53d9dbe2cf8c3516a062a3b489d26095a",
+    "apps/landing/package.json": "e33082899156ca13bf2e3bdd7526f8a749b5c0babc85b8b45819710229d437dd",
+    "apps/landing/README.md": "e41f5d20f28dfd34e8723eeff58a94d68d24297e4cad57f6a86731471d3cac6c",
+    "apps/landing/PRODUCT.md": "ed5d9c51e1ca1dc2aa94a535f7069f9ea5df020546cc4a1471ea21f11c4cc962",
+    "apps/landing/THIRD_PARTY_NOTICES.md": "0e7dc12f91a60b13f038877f4a9df2d378b7213968238cf8e4db6997cc046e8d"
+  },
+  "captures": {
+    "closing-1440.png": {
+      "path": ".cache/landing/reference-match/screenshots/closing-1440.png",
+      "sha256": "fc36e25d1fafa1a0e1cddf8728150ea410ef84935d2eace7736ff440e528c106"
+    },
+    "closing-375.png": {
+      "path": ".cache/landing/reference-match/screenshots/closing-375.png",
+      "sha256": "92606346f03c39c4b64db5500cfbb8194a9b37539996966282334ff7a517d620"
+    },
+    "closing-768.png": {
+      "path": ".cache/landing/reference-match/screenshots/closing-768.png",
+      "sha256": "2d43efb6364481da12c456e4ab754a1530c8d1612b11c4c8c89582944ac3e4cb"
+    },
+    "faq-1440.png": {
+      "path": ".cache/landing/reference-match/screenshots/faq-1440.png",
+      "sha256": "01fa85aac0997e64a2b823c307878248846225af7a026787a4427b942996e405"
+    },
+    "faq-375.png": {
+      "path": ".cache/landing/reference-match/screenshots/faq-375.png",
+      "sha256": "5165076f033573bc3b7ad7ed41abbae21878830ac3d64ff1c9fbc9b285ca4516"
+    },
+    "faq-768.png": {
+      "path": ".cache/landing/reference-match/screenshots/faq-768.png",
+      "sha256": "338c1d78a7ae8ce85c7e14ca7a453388e20e49007140cb4310885f116a477cc9"
+    },
+    "features-1440.png": {
+      "path": ".cache/landing/reference-match/screenshots/features-1440.png",
+      "sha256": "0306d784535d6fc1b9ec2dbf358ebf6742c9640443fe76ddfdde3649c3fc7f9d"
+    },
+    "features-375.png": {
+      "path": ".cache/landing/reference-match/screenshots/features-375.png",
+      "sha256": "6b056e36c11158e06eb131261c307027ed05837ca0c5d6acf99338395ef284a3"
+    },
+    "features-768.png": {
+      "path": ".cache/landing/reference-match/screenshots/features-768.png",
+      "sha256": "9ba9c588fb31e32812d427788147fea72f5703e4cf1947b2e5840ee8663c9bdb"
+    },
+    "finance-1440.png": {
+      "path": ".cache/landing/reference-match/screenshots/finance-1440.png",
+      "sha256": "fd5cf9745117da0985ca9917ade40a6b4145b109ff3da818a6fc9c997b2582c2"
+    },
+    "finance-375.png": {
+      "path": ".cache/landing/reference-match/screenshots/finance-375.png",
+      "sha256": "b09d2fceadfa96a32da06448d732fbb5eccff1433e06a2def23c5df05265c204"
+    },
+    "finance-768.png": {
+      "path": ".cache/landing/reference-match/screenshots/finance-768.png",
+      "sha256": "17682e7458341bca6874d903b5a79827e4040e124ec7602b05e587b1819c6d78"
+    },
+    "footer-1440.png": {
+      "path": ".cache/landing/reference-match/screenshots/footer-1440.png",
+      "sha256": "865ea9c4dc0d5f3915bc97665fae254e05e998caafe2feda75fc9eb6984fa378"
+    },
+    "footer-375.png": {
+      "path": ".cache/landing/reference-match/screenshots/footer-375.png",
+      "sha256": "7071db7ddc40cbd7374f74e18f91864d2e3402de4f0cfcc04f733d1f37046fe4"
+    },
+    "footer-768.png": {
+      "path": ".cache/landing/reference-match/screenshots/footer-768.png",
+      "sha256": "0ce9ba289fcbf250a3b2c4c9e8fc551ad9d89229dd79e65d5855f5f0516d7534"
+    },
+    "landing-1440.png": {
+      "path": ".cache/landing/reference-match/screenshots/landing-1440.png",
+      "sha256": "35444da372aa8d3e352176a56418b16786bbc5451def4f016a1b54aa671d0284"
+    },
+    "landing-375.png": {
+      "path": ".cache/landing/reference-match/screenshots/landing-375.png",
+      "sha256": "1537754ed025d77c2db234184e33c77744aa40b9febd57eda6ce759dc6b1208b"
+    },
+    "landing-768.png": {
+      "path": ".cache/landing/reference-match/screenshots/landing-768.png",
+      "sha256": "54aa09079cf4484938c7a7e89a3b572fe2ce9f03975d78d55d4b20c2359dd8c1"
+    },
+    "landing-dark-preference-375.png": {
+      "path": ".cache/landing/reference-match/screenshots/landing-dark-preference-375.png",
+      "sha256": "4bdb6f34d8b382dd607fb313b666dfb0b910b125bbb2bf0ee2d9473e82c7d39b"
+    },
+    "pricing-1440.png": {
+      "path": ".cache/landing/reference-match/screenshots/pricing-1440.png",
+      "sha256": "cf075cb8ef5ae6150f9edcd5c16531189c0b0ab5ad855b6ca874325b998efda7"
+    },
+    "pricing-375.png": {
+      "path": ".cache/landing/reference-match/screenshots/pricing-375.png",
+      "sha256": "d63b134142ae7e9618c6fee32c7ef5e94e781585da21a6c1390f1a3e4598eb5a"
+    },
+    "pricing-768.png": {
+      "path": ".cache/landing/reference-match/screenshots/pricing-768.png",
+      "sha256": "17a40ff96c24831a79b02567e09b724828efaa625052c6840b71331918494e1a"
+    },
+    "signup-1440.png": {
+      "path": ".cache/landing/reference-match/screenshots/signup-1440.png",
+      "sha256": "8e903d9a682b7bfe96853116be7838d6513761bd736dc389c92a7b7f094bc0ea"
+    },
+    "signup-375.png": {
+      "path": ".cache/landing/reference-match/screenshots/signup-375.png",
+      "sha256": "5941c1deeb812a67574382aa6eb1b71d86b738ab272fcf9bd027cc7d61110889"
+    },
+    "signup-768.png": {
+      "path": ".cache/landing/reference-match/screenshots/signup-768.png",
+      "sha256": "f8a4f09c3363157cf9dc252a7c3c48d1ac08322756257313d081567cdb9f76cc"
+    },
+    "workflow-1440.png": {
+      "path": ".cache/landing/reference-match/screenshots/workflow-1440.png",
+      "sha256": "4167839c6c5a98fd1872b01732d79bae3006845cbd455e4cc8e4125233d8f3e4"
+    },
+    "workflow-375.png": {
+      "path": ".cache/landing/reference-match/screenshots/workflow-375.png",
+      "sha256": "b55313a619829555af587a7a612cb16ced94c43ad1d2a67224b1cf025a59bc5f"
+    },
+    "workflow-768.png": {
+      "path": ".cache/landing/reference-match/screenshots/workflow-768.png",
+      "sha256": "f5336a73d058e13abd925b45f99929ee47721c5e2962356a15b6db34160d1c33"
+    }
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "recorded_on": "2026-11-26",
+  "scope": "presentation_only",
+  "original_phase_count": 11,
+  "additional_phase_gates_passed": 0,
+  "checks": {
+    "typecheck": "PASS",
+    "web_unit": {
+      "passed": 30,
+      "failed": 0
+    },
+    "api_unit": {
+      "passed": 20,
+      "failed": 0
+    },
+    "existing_frontend_browser": {
+      "passed": 17,
+      "failed": 0
+    },
+    "lint": "NOT_AVAILABLE: no lint script/configuration",
+    "connected_support_integration": "NOT_RUN: creates persistent accounts/messages; browser-only action fixtures used instead"
+  },
+  "layout": {
+    "results": [
+      {
+        "role": "landlord",
+        "width": 1366,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "clippedInputs": [],
+        "tallRows": [],
+        "smallControls": [],
+        "pageHeight": 3041,
+        "visibleRows": 10,
+        "accessibility": [],
+        "errors": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-redesign\\after\\landlord-1366.png"
+      },
+      {
+        "role": "landlord",
+        "width": 1024,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "clippedInputs": [],
+        "tallRows": [],
+        "smallControls": [],
+        "pageHeight": 3056,
+        "visibleRows": 10,
+        "accessibility": [],
+        "errors": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-redesign\\after\\landlord-1024.png"
+      },
+      {
+        "role": "landlord",
+        "width": 390,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "clippedInputs": [],
+        "tallRows": [],
+        "smallControls": [],
+        "pageHeight": 3324,
+        "visibleRows": 10,
+        "accessibility": [],
+        "errors": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-redesign\\after\\landlord-390.png"
+      },
+      {
+        "role": "admin",
+        "width": 1366,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "clippedInputs": [],
+        "tallRows": [],
+        "smallControls": [],
+        "pageHeight": 1321,
+        "visibleRows": 25,
+        "accessibility": [],
+        "errors": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-redesign\\after\\admin-1366.png"
+      },
+      {
+        "role": "admin",
+        "width": 1024,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "clippedInputs": [],
+        "tallRows": [],
+        "smallControls": [],
+        "pageHeight": 1884,
+        "visibleRows": 25,
+        "accessibility": [],
+        "errors": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-redesign\\after\\admin-1024.png"
+      },
+      {
+        "role": "admin",
+        "width": 390,
+        "pageOverflow": false,
+        "cardOverflow": [],
+        "clippedInputs": [],
+        "tallRows": [],
+        "smallControls": [],
+        "pageHeight": 2304,
+        "visibleRows": 25,
+        "accessibility": [],
+        "errors": [],
+        "screenshot": "C:\\Users\\SONY\\Desktop\\Rent management system\\.cache\\support-redesign\\after\\admin-390.png"
+      }
+    ],
+    "inventory": {
+      "totalConversations": 330,
+      "syntheticConversations": 4,
+      "syntheticAccounts": 4,
+      "loadedFirstPage": 100,
+      "searchPagination": "PASS: no results, clear, next/previous, literal text search; existing loaded records"
+    }
+  },
+  "interactions": [
+    "PASS: existing send functions, hooks, state declarations and supportClient calls match the pre-redesign source",
+    "PASS: landlord Send unchanged: whitespace disabled; trimmed payload; failure retains draft; success clears draft and refreshes history; 10 per page",
+    "PASS: landlord Refresh messages, Refresh replies, Close conversation, View replies; no confirmation existed; WCAG A/AA axe and no horizontal scroll at all 3 widths",
+    "PASS: admin 65 browser-only conversations; 25/25/15 pages; account/name/email/message search; no-results; clear search; literal preview/thread text",
+    "PASS: admin Reply unchanged: failure retains draft; trimmed payload; success clears draft and refreshes replies",
+    "PASS: admin Refresh messages, Refresh replies, Close conversation, Reply selection; no confirmation existed; WCAG A/AA axe and no horizontal scroll at all 3 widths"
+  ],
+  "hashes": {
+    "apps/web/src/components/support.tsx": "5882bffae967c6de1632908655cfe4d86da078dc1684d6d935857d5f591d4070",
+    "apps/web/src/components/ui.tsx": "e5bf7376118fa2ee08ee530a77f429c241c667d357eaed89c03ec6df37d93084",
+    "apps/web/src/components/platform-workspace.tsx": "d70a636ce4830f0d3b66ae5bf7abcbb195b67ed992c8dbf64aa34b5781836a1c",
+    "apps/web/src/app/globals.css": "33b5cc0970924c86e590bf7a196337900d311a3ea5e80ff9a72e913f5a764da5",
+    "scripts/ui/layout-audit.mjs": "d0b5b7c3422b74b93c2e496c38376492fb388f25f2df12b617b1a2974a4e113e",
+    "scripts/ui/support-layout-audit.mjs": "e43f6c25e7513ca816286d3c141ff9a2477141a30b7ac812a90eaa7262c76efc",
+    "scripts/ui/support-interactions.mjs": "fc7c33313e08f66de47adf6cc02747383e8a531dcc356825eb917aace192af5a"
+  }
+}

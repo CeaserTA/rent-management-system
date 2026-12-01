@@ -51,9 +51,9 @@ const payload = (email = 'tenant-' + run + '@example.test', name = 'Synthetic te
   preferredChannel: 'sms',
   language: 'en',
 });
-async function request(route, { token, body, headers = {} } = {}) {
+async function request(route, { token, body, headers = {}, method, raw = false } = {}) {
   const response = await fetch(url + route, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: method || (body === undefined ? 'GET' : 'POST'),
     headers: {
       Origin: c.WEB_ORIGIN,
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
@@ -62,7 +62,11 @@ async function request(route, { token, body, headers = {} } = {}) {
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  return { status: response.status, ...(await response.json()) };
+  if (raw) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    return { status: response.status, headers: response.headers, buffer: buf };
+  }
+  return { status: response.status, ...(await response.json().catch(() => ({}))) };
 }
 async function cmd(route, body = {}, version, token = owner?.token, key = crypto.randomUUID()) {
   return request(route, {
@@ -1476,4 +1480,136 @@ test('BILL-010 BILL-012 LP-27: leave a real issued review invoice and a scoped s
     staffMemberId: staffBillingMember.id,
   });
   fs.writeFileSync('../../.cache/phase6/fixtures.json', JSON.stringify(fixture));
+});
+
+test('BILL-003..BILL-006 BILL-010 BILL-011 TEN-012 OWN-008 REP-010 REP-011 AUD-003 LP-26 LP-27 LP-39: landlord downloads issued invoice PDF from saved snapshot without tenant ID leak, blocks void/waived PDF, and enforces scope', async () => {
+  const detailBefore = await invoice(graceInvoice);
+  assert.equal(detailBefore.documentState, 'issued');
+  const calcSnap = (await request(ir() + '/' + graceInvoice + '/calculation', { token: owner.token })).data;
+
+  // 1. Authorized landlord downloads issued invoice PDF
+  const pdfRes = await request(ir() + '/' + graceInvoice + '/pdf', { token: owner.token, raw: true });
+  assert.equal(pdfRes.status, 200);
+  assert(pdfRes.headers.get('content-type').includes('application/pdf'));
+  assert(pdfRes.headers.get('content-disposition').includes(detailBefore.invoiceNumber + '.pdf'));
+  assert(pdfRes.headers.get('x-export-id'));
+  assert.equal(pdfRes.headers.get('x-export-sha256').length, 64);
+  assert.equal(pdfRes.buffer.subarray(0, 8).toString('utf8'), '%PDF-1.4');
+  assert(pdfRes.buffer.subarray(pdfRes.buffer.length - 12).toString('utf8').includes('%%EOF'));
+
+  const pdfText = pdfRes.buffer.toString('latin1');
+  assert(pdfText.includes('RENT INVOICE - ' + detailBefore.invoiceNumber));
+  assert(pdfText.includes(detailBefore.tenantName));
+  assert(pdfText.includes(detailBefore.propertyName));
+  assert(pdfText.includes(calcSnap.originalAnchor));
+  assert(pdfText.includes(calcSnap.originalRent));
+  assert(pdfText.includes(calcSnap.termsVersionId));
+  // Privacy check: never expose sensitive tenant identity number or credentials
+  assert(!pdfText.includes(identifier));
+  assert(!pdfText.includes(password));
+  assert(!pdfText.includes(tenantPassword));
+
+  // Downloading PDF must never mutate invoice version
+  const detailAfter = await invoice(graceInvoice);
+  assert.equal(detailAfter.version, detailBefore.version);
+
+  // 2. Voided and waived invoices cannot be downloaded as active issued invoice PDFs, and no DELETE endpoint exists
+  const voidPdf = await request(ir() + '/' + feeInvoice + '/pdf', { token: owner.token });
+  assert.equal(voidPdf.status, 409);
+  const waivedPdf = await request(ir() + '/' + mainInvoice + '/pdf', { token: owner.token });
+  assert.equal(waivedPdf.status, 409);
+  const delAttempt = await request(ir() + '/' + graceInvoice, { token: owner.token, method: 'DELETE' });
+  assert.equal(delAttempt.status, 404);
+
+  // 3. Access boundaries: anonymous (401), foreign account (404), tenant (403), co-owner (403), scoped staff
+  assert.equal((await request(ir() + '/' + graceInvoice + '/pdf')).status, 401);
+  assert.equal(
+    (await request('/accounts/' + base.accounts[1] + '/invoices/' + graceInvoice + '/pdf', { token: owner.token })).status,
+    404,
+  );
+  assert.equal((await request(ir() + '/' + graceInvoice + '/pdf', { token: portal.token })).status, 403);
+
+  const whoCo = await login(base.users.unlinked.email, base.users.unlinked.password);
+  const coCtx = await scope(whoCo, account);
+  assert.equal((await request(ir() + '/' + graceInvoice + '/pdf', { token: coCtx.token })).status, 403);
+
+  // staffBilling is currently scoped to reviewLease ONLY: allowed on reviewLease invoice, denied on graceInvoice
+  const reviewInvId = (await invoices(reviewLease))[0].id;
+  const staffAllowedPdf = await request(ir() + '/' + reviewInvId + '/pdf', {
+    token: staffBilling.token,
+    raw: true,
+  });
+  assert.equal(staffAllowedPdf.status, 200);
+  const staffDeniedPdf = await request(ir() + '/' + graceInvoice + '/pdf', {
+    token: staffBilling.token,
+  });
+  assert.equal(staffDeniedPdf.status, 403);
+
+  // 4. Audit & immutable export log recorded
+  const expRow = (
+    await admin.query(
+      "SELECT report_type, format, content_sha256 FROM report_exports WHERE account_id=$1 AND id=$2",
+      [account, pdfRes.headers.get('x-export-id')],
+    )
+  ).rows[0];
+  assert.equal(expRow.report_type, 'invoice_pdf');
+  assert.equal(expRow.format, 'pdf');
+  assert.equal(expRow.content_sha256, pdfRes.headers.get('x-export-sha256'));
+});
+
+test('BILL-016 REP-009 REP-010 REP-011 R-10 LP-27 LP-39: filtered invoice-register CSV and PDF exports preserve void/waived history and enforce scope', async () => {
+  const voidInv = await invoice(feeInvoice);
+  const waivedInv = await invoice(mainInvoice);
+  const issuedInv = await invoice(graceInvoice);
+  const reviewInv = (await invoices(reviewLease))[0];
+
+  // 1. Filtered CSV register for void invoices preserves voided invoice record
+  const voidCsv = await request(ir() + '/export?format=csv&documentState=void', {
+    token: owner.token,
+    raw: true,
+  });
+  assert.equal(voidCsv.status, 200);
+  assert(voidCsv.headers.get('content-type').includes('text/csv'));
+  const voidCsvText = voidCsv.buffer.toString('utf8');
+  assert(voidCsvText.includes(voidInv.invoiceNumber));
+  assert(voidCsvText.includes(',void,'));
+  assert(!voidCsvText.includes(issuedInv.invoiceNumber));
+
+  // Waived invoices also preserved when filtered by waived
+  const waivedCsv = await request(ir() + '/export?format=csv&documentState=waived', {
+    token: owner.token,
+    raw: true,
+  });
+  assert.equal(waivedCsv.status, 200);
+  assert(waivedCsv.buffer.toString('utf8').includes(waivedInv.invoiceNumber));
+
+  // 2. Filtered PDF register for issued unpaid invoices
+  const issuedPdf = await request(
+    ir() + '/export?format=pdf&documentState=issued&paymentState=unpaid',
+    { token: owner.token, raw: true },
+  );
+  assert.equal(issuedPdf.status, 200);
+  assert(issuedPdf.headers.get('content-type').includes('application/pdf'));
+  assert.equal(issuedPdf.buffer.subarray(0, 8).toString('utf8'), '%PDF-1.4');
+
+  // 3. Lease-scoped staff sees ONLY reviewLease invoices in unfiltered export and is denied mainLease filter
+  const staffCsv = await request(ir() + '/export?format=csv', {
+    token: staffBilling.token,
+    raw: true,
+  });
+  assert.equal(staffCsv.status, 200);
+  const staffCsvText = staffCsv.buffer.toString('utf8');
+  assert(staffCsvText.includes(reviewInv.invoiceNumber));
+  assert(!staffCsvText.includes(issuedInv.invoiceNumber));
+
+  const staffForeignLease = await request(ir() + '/export?format=csv&leaseId=' + mainLease, {
+    token: staffBilling.token,
+  });
+  assert.equal(staffForeignLease.status, 403);
+
+  // 4. Tenant and co-owner denied register export
+  assert.equal((await request(ir() + '/export?format=csv', { token: portal.token })).status, 403);
+  const whoCo = await login(base.users.unlinked.email, base.users.unlinked.password);
+  const coCtx = await scope(whoCo, account);
+  assert.equal((await request(ir() + '/export?format=csv', { token: coCtx.token })).status, 403);
 });

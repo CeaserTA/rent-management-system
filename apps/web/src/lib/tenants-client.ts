@@ -14,7 +14,8 @@ export type Tenant = Contacts & {
   archivedAt: string | null;
   currentIdentityId: string | null;
 };
-export type TenantInput = Contacts & { fullName: string };
+export type TenantInput = Contacts & { fullName: string; nin?: string; tin?: string };
+export type TenantIdentifiers = { nin: string; tin: string };
 export type TenantDetail = Tenant & {
   identity: { id: string; documentType: string; issuingCountry: string } | null;
   verification: {
@@ -104,8 +105,9 @@ async function command<T>(path: string, body: unknown, version?: number): Promis
 }
 const root = (a: string) => '/accounts/' + a + '/tenants';
 export const tenantsClient = {
+  identifiers: (a: string, id: string) => foundationClient.request<TenantIdentifiers>(root(a) + '/' + id + '/identifiers/reveal', { method: 'POST', body: '{}' }),
   capabilities: (a: string) =>
-    foundationClient.request<{ readTenants: boolean; createTenant: boolean }>(
+    foundationClient.request<{ readTenants: boolean; createTenant: boolean; captureIdentifiers: boolean }>(
       root(a) + '/capabilities',
     ),
   async list(a: string, filters: Record<string, string> = {}) {

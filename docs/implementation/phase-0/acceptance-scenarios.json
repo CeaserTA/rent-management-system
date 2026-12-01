@@ -1,0 +1,386 @@
+[
+  {
+    "id": "AT-01",
+    "source_references": "AUTH-001–008; ACC-003/004/006",
+    "scenario": "Login, rotate/reuse/revoke, deactivate and revoke one-account membership while another remains valid. Exercise included password reset: generic request, single-use expiring token and session revocation.",
+    "expected_result": "Reject invalid identity/session/context; correct membership revocation enforced on next request; no unintended cross-account logout/data. Recovery is rate-limited, non-enumerating and rejects expired/reused tokens; successful reset revokes old sessions.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-02",
+    "source_references": "ACC-002/005; TEN-012; FILE-003",
+    "scenario": "Substitute account, property, tenant, invoice, report/export and file IDs across unrelated landlords and tenants.",
+    "expected_result": "No content, counts, metadata or signed URLs leak; absent/out-of-scope response indistinguishable.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-03",
+    "source_references": "OWN-009; ACC-007/011",
+    "scenario": "Activate one100% and joint60/40; reject90/110 totals, duplicate/zero/negative parties, arrangements omitting landlord ownership and concurrent overlapping intervals.",
+    "expected_result": "Sole and joint success through same model with landlord participation; invalid arrangements roll back; no committed overlap.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-04",
+    "source_references": "TEN-013/014; LEASE-002",
+    "scenario": "Activate pending/rejected identity, then verified and approved exception cases.",
+    "expected_result": "Ordinary activation blocked until verified; exception requires authorized actor/reason/time.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-05",
+    "source_references": "PROP-011; LEASE-004",
+    "scenario": "Concurrent overlapping occupancy commitments on same unit; adjacent intervals.",
+    "expected_result": "One overlapping commit succeeds; adjacent approved intervals allowed; no occupancy gap introduced.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-06",
+    "source_references": "BILL-001–008",
+    "scenario": "Generate all five cycles; manual and scheduled duplicate requests race.",
+    "expected_result": "One canonical invoice per period; seven-day lead and catch-up rules observed.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-07",
+    "source_references": "BILL-008; OQ-009",
+    "scenario": "Due day 31 in Feb 2027/2028; grace 3 days.",
+    "expected_result": "Due 28 Feb 2027 / 29 Feb 2028; grace ends 3 Mar in each example.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-08",
+    "source_references": "BILL-013/014; OQ-010",
+    "scenario": "Rent 1,000,000; rent paid 400,000; extra charges 100,000; late fee 5%.",
+    "expected_result": "Unpaid rent base 600,000; fee 30,000 once after grace, zero on/before grace end.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-09",
+    "source_references": "BILL-009/016",
+    "scenario": "Invoice balance partial and date overdue; test single display and dimensional filters.",
+    "expected_result": "Invoice appears in partial and overdue filters; unpaid balance never labelled paid.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-10",
+    "source_references": "BILL-015; PAY-006/007",
+    "scenario": "Invoice 500,000; receipt/allocate 200,000.",
+    "expected_result": "Invoice balance 300,000, payment state partial; available payment funds zero.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-11",
+    "source_references": "OQ-012/013; PAY-008",
+    "scenario": "Invoices 400,000 and 300,000; receipt 800,000.",
+    "expected_result": "Allocations 400,000 + 300,000; credit 100,000; receipt total reconciles.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-12",
+    "source_references": "OQ-013",
+    "scenario": "Next invoice 250,000 with prior credit 100,000.",
+    "expected_result": "Auto-apply 100,000 once; invoice balance 150,000; credit zero; no new cash.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-13",
+    "source_references": "OQ-011; S2 §6.7.7",
+    "scenario": "Reserve 900,000 for three future periods of 300,000 while old arrears exist.",
+    "expected_result": "Advance remains designated; no sweep to arrears; each specified invoice consumes only its reservation.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-14",
+    "source_references": "PAY-006; OQ-012",
+    "scenario": "Attempt allocation override without permission/reason and over-allocation races.",
+    "expected_result": "Denied or validation conflict; approved override audited; funds and invoice bounds hold.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-15",
+    "source_references": "PAY-009/010/015; ACC-005",
+    "scenario": "Future fake provider receives repeated verified event and invalid signature/amount/currency/account mapping.",
+    "expected_result": "One valid posting in bound account; invalid/foreign event never posts; live-provider acceptance deferred.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-16",
+    "source_references": "PAY-013; final R-02",
+    "scenario": "Landlord initiates and confirms own refund/reversal/write-off with reason/audit; try missing confirmation, staff self-approval and stale/foreign-account targets.",
+    "expected_result": "Authorized landlord own confirmation and landlord-approved staff request may proceed subject to standard source/fund checks. Missing confirmation/reason, staff self-approval and stale/foreign targets fail; inverse history and balances preserved.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null,
+    "policy_status": "FINAL_APPROVED; application execution still not_run"
+  },
+  {
+    "id": "AT-17",
+    "source_references": "DEP-001–008",
+    "scenario": "Expected 600,000; received 200,000 + 400,000; approved deduction 150,000; refund 450,000.",
+    "expected_result": "Before full receipt outstanding 400,000; after settlement held zero; rent income unaffected.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-18",
+    "source_references": "MOVE-001–008",
+    "scenario": "Attempt vacancy on notice, expiry and before deposit review; then complete checklist.",
+    "expected_result": "Early vacancy blocked; authorized closure records residual debt and actual vacancy correctly.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-19",
+    "source_references": "REN-001–004",
+    "scenario": "Renew rent 500,000 to 550,000 with separate next interval.",
+    "expected_result": "New lease linked; prior rent/invoices unchanged; no overlap; deposit transfer no new cash.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-20",
+    "source_references": "EXP-001–007; final R-04",
+    "scenario": "Compare landlord expense with explicit save/confirmation against staff expense before and after landlord approval; test rejected/reversed expense.",
+    "expected_result": "Landlord-confirmed expense authorized; staff expense awaits landlord approval by default; no implicit unlimited delegation. Only authorized eligible expenses enter the report measure.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null,
+    "policy_status": "FINAL_APPROVED; application execution still not_run"
+  },
+  {
+    "id": "AT-21",
+    "source_references": "REP-007/008; SHR-001–004",
+    "scenario": "Allocated rent10,000,000; authorized expenses500,000; compare sole100% and joint60/40 summaries.",
+    "expected_result": "Declared collected-less-expense amount9,500,000; sole9,500,000; joint5,700,000+3,800,000; no commission or payout.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-22",
+    "source_references": "OWN-009; SHR-002/003; R-06",
+    "scenario": "Change effective ownership midmonth and correct a source after an issued report.",
+    "expected_result": "Use each source’s historical arrangement; issued report immutable; linked corrected/reissued output and no duplicate source value.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null,
+    "policy_status": "FINAL_APPROVED; application execution still not_run"
+  },
+  {
+    "id": "AT-23",
+    "source_references": "AUTH-004; ACC-003/004; EXP-004; final R-02/R-04",
+    "scenario": "Exercise final landlord-own-confirmation and staff-request/landlord-approval modes; change target amount/version or revoke authority before consumption.",
+    "expected_result": "Same-requester confirmation allowed only to the active account landlord with explicit confirmation/reason/audit; staff self-approval and stale/revoked/foreign authority rejected. Expense routes obey R-04.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null,
+    "policy_status": "FINAL_APPROVED; application execution still not_run"
+  },
+  {
+    "id": "AT-24",
+    "source_references": "NOT-001–015",
+    "scenario": "Retry invoice/reminder jobs, pay before send, SMS timeout then delivery callback.",
+    "expected_result": "One logical notification; skip obsolete debt notice; attempts traceable; unknown send outcome reconciled.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-25",
+    "source_references": "AUD-001–005; FILE-001–005",
+    "scenario": "Upload wrong type/malware; replace evidence; try audit edit.",
+    "expected_result": "Quarantine/deny; prior evidence preserved; audit not mutable by application.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-26",
+    "source_references": "REP-001–011; SHR-001–004; ACC-005",
+    "scenario": "Compare landlord dashboard, report, export, source register and sole/joint share report per account/currency/basis.",
+    "expected_result": "Totals reconcile with identical filters/source cut-off; no cross-currency/account sum; ownership summaries are informational.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-27",
+    "source_references": "S1 §9.3; OQ-020",
+    "scenario": "Run approved load profile and concurrent billing/cash workload.",
+    "expected_result": "Meet approved response/error/job-lag targets; no financial invariant failure.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-28",
+    "source_references": "PRD9.4; ACC-002/005",
+    "scenario": "Restore DB/private object versions/keys in isolated environment; validate two accounts and rebuild jobs.",
+    "expected_result": "Measured recovery meets accepted targets; memberships/scope/source balances match; outbound suppressed and retries deduplicated.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-29",
+    "source_references": "S1 §9.5; S2 §11.5",
+    "scenario": "Mobile cash review, owner statement and tenant receipt; keyboard/screen-reader/zoom.",
+    "expected_result": "Core flows usable; correct focus/error announcements; no blocking overflow or hidden action.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-30",
+    "source_references": "S2 §6.7.8; D-02",
+    "scenario": "Configured actual-days proration: rent 310,000; 15 of 31 days.",
+    "expected_result": "150,000 after currency rounding; no implicit rule if configuration missing.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-31",
+    "source_references": "OWN-009; SHR-002/003; R-08",
+    "scenario": "Split101 minor units60/40 and then sole100.",
+    "expected_result": "Joint61+40=101 deterministically; sole101; no value lost.",
+    "execution_status": "not_run",
+    "classification": "revised_for_CR_001",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-32",
+    "source_references": "S2 §11.3; outbox design",
+    "scenario": "Commit payment then crash before SMS publish; Redis unavailable and recovery.",
+    "expected_result": "Receipt remains posted once; durable event later delivered; no duplicate allocation.",
+    "execution_status": "not_run",
+    "classification": "retained_rental_test_with_account_scope",
+    "original_source": "Architecture1.0, same ID; this revision supersedes agency-specific wording.",
+    "gate": null
+  },
+  {
+    "id": "AT-33",
+    "source_references": "ACC-001/002/005",
+    "scenario": "Two independent accounts with valid users and intentionally similar references; test API/DB aggregate/cache/export/file/job boundaries.",
+    "expected_result": "Every source and output stays in its account; explicit cross-account composite references and tampered job scopes fail.",
+    "execution_status": "not_run",
+    "classification": "new_CR_001_derived_test",
+    "original_source": "CR-001 and revised design",
+    "gate": null
+  },
+  {
+    "id": "AT-34",
+    "source_references": "ACC-003/004; AUTH-003/004",
+    "scenario": "Landlord runs alone, then invites optional accountant/assistant with limited grants and revokes one.",
+    "expected_result": "No mandatory staff account for ordinary operation; staff functions follow grants; no privilege escalation or access after revoke.",
+    "execution_status": "not_run",
+    "classification": "new_CR_001_derived_test",
+    "original_source": "CR-001 and revised design",
+    "gate": null
+  },
+  {
+    "id": "AT-35",
+    "source_references": "ACC-003/004/010",
+    "scenario": "Wrong-person/expired/used invitation, foreign-account invitation link and principal-binding manipulation.",
+    "expected_result": "Only intended authorized acceptance creates correct membership; account provisioning never binds unrelated identity.",
+    "execution_status": "not_run",
+    "classification": "new_CR_001_derived_test",
+    "original_source": "CR-001 and revised design",
+    "gate": null
+  },
+  {
+    "id": "AT-36",
+    "source_references": "ACC-007; OWN-009; SHR-003",
+    "scenario": "Sole-owned property one100%: onboard, activate lease, collect cash, record eligible expense and generate share summary.",
+    "expected_result": "All ordinary flows supported with no second owner; sole source/share total exactly equal and no ownership split rounding.",
+    "execution_status": "not_run",
+    "classification": "new_CR_001_derived_test",
+    "original_source": "CR-001 and revised design",
+    "gate": null
+  },
+  {
+    "id": "AT-37",
+    "source_references": "ACC-006; AUTH-007",
+    "scenario": "One user explicitly authorized across two accounts switches context, opens cached report and then loses one membership.",
+    "expected_result": "Visible data/query keys/exports and scoped session reflect current authorized account; stale/private results from previous context are unavailable.",
+    "execution_status": "not_run",
+    "classification": "new_CR_001_derived_test",
+    "original_source": "CR-001 and revised design",
+    "gate": null
+  },
+  {
+    "id": "AT-38",
+    "source_references": "ACC-005; NOT-011/012/014",
+    "scenario": "SMS configurations/messages across accounts use similar provider references; tampered callback account ID and unknown outcome retry.",
+    "expected_result": "Verified provider config/message selects exact account; no unrelated notification mutation/delivery or duplicate business event.",
+    "execution_status": "not_run",
+    "classification": "new_CR_001_derived_test",
+    "original_source": "CR-001 and revised design",
+    "gate": null
+  }
+]

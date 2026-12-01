@@ -1,0 +1,834 @@
+{
+  "recorded_on": "2026-11-27",
+  "authority": "User requested reference research first and scoped finance/workflow/FAQ/CTA/footer refinements",
+  "acceptance": "awaiting_user_review",
+  "source_requirements": [
+    "LAND-001",
+    "LAND-003",
+    "LAND-004"
+  ],
+  "regression_requirements": [
+    "LAND-002"
+  ],
+  "work_packages": [
+    "LP-11",
+    "LP-13",
+    "LP-40"
+  ],
+  "original_phase_count": 11,
+  "additional_original_phases_completed": 0,
+  "typecheck": "PASS",
+  "production_static_build": "PASS",
+  "browser": {
+    "startTime": "2026-11-27T15:16:02.474Z",
+    "duration": 100233.899,
+    "expected": 8,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "layouts": [
+    {
+      "width": 1440,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 400,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 768,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 306.03125,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 375,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "48px",
+        "paddingBottom": "48px",
+        "headerGap": "32px",
+        "bodyGap": "32px",
+        "headerColumns": 1,
+        "bodyColumns": 1,
+        "headerBottomDifference": 75.59375,
+        "leftDifference": 0,
+        "imageHeight": 280,
+        "bodyTopDifference": 312,
+        "imageBeforeTopics": true
+      },
+      "violations": []
+    }
+  ],
+  "theme_and_interaction_checks": [
+    {
+      "colorScheme": "light",
+      "width": 1440,
+      "geometry": {
+        "chips": [
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          }
+        ],
+        "rowTops": [
+          [
+            2587.28125,
+            2587.28125,
+            2587.28125
+          ],
+          [
+            2699.28125,
+            2699.28125,
+            2699.28125
+          ]
+        ],
+        "connector": "block",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "light",
+      "width": 768,
+      "geometry": {
+        "chips": [
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          }
+        ],
+        "rowTops": [
+          [
+            3415.15625,
+            3415.15625,
+            3415.15625
+          ],
+          [
+            3527.15625,
+            3527.15625,
+            3527.15625
+          ]
+        ],
+        "connector": "block",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "light",
+      "width": 375,
+      "geometry": {
+        "chips": [
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          }
+        ],
+        "rowTops": [
+          [
+            3600.984375,
+            3862.984375,
+            4124.984375
+          ],
+          [
+            3688.984375,
+            3950.984375,
+            4212.984375
+          ]
+        ],
+        "connector": "none",
+        "footerColumns": 1,
+        "faqColumns": 1,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 1440,
+      "geometry": {
+        "chips": [
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          }
+        ],
+        "rowTops": [
+          [
+            2587.28125,
+            2587.28125,
+            2587.28125
+          ],
+          [
+            2699.28125,
+            2699.28125,
+            2699.28125
+          ]
+        ],
+        "connector": "block",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 768,
+      "geometry": {
+        "chips": [
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          }
+        ],
+        "rowTops": [
+          [
+            3415.15625,
+            3415.15625,
+            3415.15625
+          ],
+          [
+            3527.15625,
+            3527.15625,
+            3527.15625
+          ]
+        ],
+        "connector": "block",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 375,
+      "geometry": {
+        "chips": [
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          },
+          {
+            "width": 88,
+            "height": 28,
+            "padding": "5px 8px",
+            "radius": "5px"
+          }
+        ],
+        "rowTops": [
+          [
+            3600.984375,
+            3862.984375,
+            4124.984375
+          ],
+          [
+            3688.984375,
+            3950.984375,
+            4212.984375
+          ]
+        ],
+        "connector": "none",
+        "footerColumns": 1,
+        "faqColumns": 1,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    }
+  ],
+  "reduced_motion": "PASS; no FAQ transition properties animate",
+  "protected_scope": {
+    "hero": {
+      "unchanged": true,
+      "sha256": "802e1d833e0b8fa47639595ecc1f96ad34878271cca6b2ef9a47f2f2b0eae9ec"
+    },
+    "features": {
+      "unchanged": true,
+      "sha256": "c598a588ed048418da254d001304254b0971a9212990b33438b7e4761c3ebf64"
+    },
+    "pricing": {
+      "unchanged": true,
+      "sha256": "7f1aa402ae13f373cecdb256a684eff527b4b3d43d9b69bc0aa024bfab9df08d"
+    },
+    "finance_left_copy_and_button_unchanged": true,
+    "original_global_stylesheet_unchanged": true
+  },
+  "shared_content_unchanged": true,
+  "summary": {
+    "Recorded": 1550000,
+    "Due": 650000,
+    "Total": 2200000,
+    "source": "existing three illustrative ledger rows only"
+  },
+  "added_cta_line": "Buildings, leases and cash receipts, connected.",
+  "visual_inspection": {
+    "widths": [
+      1440,
+      768,
+      375
+    ],
+    "sections": [
+      "finance",
+      "workflow",
+      "faq",
+      "closing",
+      "footer"
+    ]
+  },
+  "reference_research": [
+    {
+      "name": "propbinder",
+      "url": "https://www.awwwards.com/sites/propbinder",
+      "captures": [
+        "propbinder-footer.png",
+        "propbinder-section.png"
+      ],
+      "title": "Propbinder - Awwwards Honorable Mention",
+      "sectionHeadings": [
+        "Honorable Mention - Aug 18, 2025",
+        "The website for Propbinder, a Danish SaaS platform rethinking property management for the digital age.",
+        "Elements",
+        "Keep the focus inthese elements.",
+        "Product page",
+        "\n                                    Product page\n                            ",
+        "Isometric city",
+        "\n                                    Isometric city\n                            ",
+        "Integrations",
+        "\n                                    Integrations\n                            ",
+        "Color Palette",
+        "\n                        Votes\n                                            "
+      ]
+    },
+    {
+      "name": "dashq",
+      "url": "https://www.awwwards.com/sites/dashq",
+      "captures": [
+        "dashq-footer.png",
+        "dashq-section.png"
+      ],
+      "title": "DashQ - Awwwards Honorable Mention",
+      "sectionHeadings": [
+        "Honorable Mention - Dec 30, 2022",
+        "Stop managing tenants with\nproperty management software.",
+        "Elements",
+        "Keep the focus inthese elements.",
+        "Desktop",
+        "\n                                    Desktop\n                            ",
+        "Mobile",
+        "\n                                    Mobile\n                            ",
+        "Color Palette",
+        "\n                        Votes\n                                                    (15/23)\n                                            "
+      ]
+    },
+    {
+      "name": "baselane",
+      "url": "https://baselane.com",
+      "captures": [
+        "baselane-section.png"
+      ],
+      "title": "Baselane: Landlord Software - Banking, Accounting & Rent Collection",
+      "sectionHeadings": [
+        "Finances managed. Mind free.",
+        "Banking made for multi-property finances",
+        "Books that balance themselves",
+        "Control where it counts",
+        "Featured in",
+        "Covered from every angle",
+        "Own your time, not just your properties"
+      ]
+    },
+    {
+      "name": "landlordstudio",
+      "url": "https://www.landlordstudio.com",
+      "captures": [
+        "landlordstudio-footer.png",
+        "landlordstudio-section.png"
+      ],
+      "title": "Property Management Software for Landlords | Landlord Studio",
+      "sectionHeadings": [
+        "Visiting from theUnited Kingdom?",
+        "Welcome! Where would you like to log in?",
+        "Sign up and get PRO free for 14 days",
+        "All-in-one landlord software for every task",
+        "Collect rent online",
+        "Screen tenants for free",
+        "Rental property accounting and bookkeeping",
+        "Advertise your rentals",
+        "Sign leases online",
+        "Maintenance tracking for every repair",
+        "Connect bank feeds for easy rental accounting.",
+        "Get rent paid online, without the chasing.",
+        "Affordable landlord software that costs less than your weekly coffee run",
+        "Move from spreadsheetsto all-in-one rental accounting software in an afternoon",
+        "Helping landlords save time since 2014",
+        "Everything landlords need, from listing to tax time",
+        "Find tenants",
+        "Screen tenants",
+        "Leases and e-sign",
+        "Rent collection",
+        "Accounting and taxes",
+        "Maintenance tracking",
+        "Questions landlords ask before switching",
+        "Is Landlord Studio really free?",
+        "Do I need a credit card to start?",
+        "How much does Pro cost?",
+        "Can it replace QuickBooks or my spreadsheet?",
+        "How do tenants pay rent online?",
+        "Is my data secure?",
+        "What's the best free property management software for landlords?",
+        "Does it work on my phone?",
+        "Can I cancel anytime?",
+        "Get started with Landlord Studio now.",
+        "Contact Us",
+        "FEATURES",
+        "RESOURCES",
+        "About Us",
+        "COMPARE"
+      ]
+    },
+    {
+      "name": "buildium",
+      "url": "https://www.buildium.com",
+      "captures": [],
+      "error": "TimeoutError: page.goto: Timeout 20000ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"https://www.buildium.com/\", waiting until \"domcontentloaded\"\u001b[22m\n"
+    },
+    {
+      "name": "stessa",
+      "url": "https://www.stessa.com",
+      "captures": [
+        "stessa-footer.png"
+      ],
+      "title": "Stessa: Free Property Management Software for Landlords",
+      "sectionHeadings": [
+        "Join 350,000+ landlords using Stessa Ratings current as of September 15, 2026*",
+        "Investors using Stessa report saving on average up to $4,000 and 100+Â hours of valuable time every year.**",
+        "Reduce risks to your portfolio with comprehensive tenant screening.",
+        "Get paid reliably with automated rent collection.",
+        "Stay organized with a high-yield bank account for each property.",
+        "Build, send, and e-sign leases without leaving Stessa.",
+        "Retire your spreadsheets with an automated system that CPAs love.",
+        "Focus on performance with real-time dashboards and reports.",
+        "Lease confidently with access to 50+ legal templates and eSigning.",
+        "Keep track of repairs with built-in maintenance tracking.",
+        "Stessa in the newsâ€¦",
+        "What other landlords sayâ€¦",
+        "Download our mobile app",
+        "Start managing your portfolio more effectively with less effort.",
+        "Sign up for our newsletter",
+        "Start With a Property You Own"
+      ]
+    },
+    {
+      "name": "tenantcloud",
+      "url": "https://www.tenantcloud.com",
+      "captures": [
+        "tenantcloud-footer.png"
+      ],
+      "title": "TenantCloud: Property Management Software",
+      "sectionHeadings": [
+        "The all-in-one platform that scales with your portfolio",
+        "Our Features",
+        "Rent Collection",
+        "Collect payments, effortlessly",
+        "Tenant Screening",
+        "Find the right renters, faster",
+        "Accounting",
+        "Take full control of your accounting",
+        "Listing Syndication",
+        "Fill more vacancies in less time",
+        "Rent Collection",
+        "Collect payments, effortlessly",
+        "Tenant Screening",
+        "Find the right renters, faster",
+        "Accounting",
+        "Take full control of your accounting",
+        "Listing Syndication",
+        "Fill more vacancies in less time",
+        "Integrated with the apps you love",
+        "Plus, everything else youâ€™d expect on our highly rated platform ",
+        "4.7 Star Mobile Apps",
+        "World-Class Service",
+        "Owner Portal",
+        "Team Management",
+        "Hear from our raving fans",
+        "A solution that scales with your needs",
+        " Landlords ",
+        " Protect your property and find tenants you trust. ",
+        " Property Managers ",
+        " Protect your property and find tenants you trust. ",
+        " Tenants ",
+        " Enjoy your rental, stress-free. ",
+        " Service Pros ",
+        " Connect with landlords and find jobs in your area. ",
+        " Owners ",
+        " Take control of your rental management business. ",
+        "Property Management Software FAQs",
+        " What is property management software? ",
+        " Why do you need property management software? ",
+        " Who can use rental property management software? ",
+        " What features should you look for in rental property management software? ",
+        " What is the best property management software? ",
+        " How much does property management software cost? ",
+        " How to compare cloud-based property management software by feature set? ",
+        " What is included in property management software? ",
+        " What problems does property management software solve? ",
+        "List, manage, and maintenance your properties at scale. Effortlessly."
+      ]
+    }
+  ],
+  "reference_limits": [
+    "Propbinder footer not exposed in Awwwards preview",
+    "DashQ reviewed through Awwwards preview only",
+    "Buildium rendered browser view timed out; skipped as visual reference",
+    "Stessa homepage FAQ not exposed; footer reviewed"
+  ],
+  "backend_changed": false,
+  "new_dependencies": false,
+  "original_light_only_theme_preserved": true,
+  "lint": "not_configured",
+  "hashes": {
+    "apps/landing/src/components/landing-page.tsx": "7d548c7923f880bfe76d673a80490419ffef224ae170b8b8f7885c24198e7304",
+    "apps/landing/src/app/layout.tsx": "13807d662a1bd3ea98ed7ebaf6c9702373a761a850c545a415c88b954216f6a3",
+    "apps/landing/src/app/globals.css": "4ab0b7727f6b0a5316c6da3605b7cce799f24386d885273b669be2c293dc5ed6",
+    "apps/landing/src/styles/closing-sections.css": "b5c22cc1b76d9ed986aa8a0e4e8a98102215191c30f8d7207be175c7035bd3d9",
+    "apps/landing/tests/landing.spec.ts": "dbd0432f77576db9e04051e0e46dcca654ee94559cbdd548d8c712982d417807",
+    "apps/landing/tests/closing-sections.spec.ts": "7aa8eb4e84a8a2bfc696031a57ca6a818960c8927f8592dbb1f1ab72f8b0a95e",
+    "apps/landing/README.md": "74fa437431d8c29d2449fd9744b59edcb579e3cc43f54e606730cf79fb38f5b3",
+    "apps/landing/PRODUCT.md": "c3103740a4a4cf1b0ebac2db7376227c1ab46c165d9f50a4238fa77ece966ae7",
+    "apps/landing/src/lib/account-access.ts": "0652e6f688ebb6ab57db48ddee633cdd7a9f850217db6713fc6a33eab578ec68",
+    "apps/landing/src/lib/site-content.ts": "b2e76c80b7b8e19b94d7407237894d03ed99a0f504d3295f4308d3163427f3a9",
+    "apps/landing/public/brand/logo.png": "cd5058d9feb4ed0c38fb005a33f2bfe53d9dbe2cf8c3516a062a3b489d26095a",
+    "apps/landing/package.json": "e33082899156ca13bf2e3bdd7526f8a749b5c0babc85b8b45819710229d437dd"
+  },
+  "captures": {
+    "landing-1440": {
+      "path": ".cache/landing/closing-sections/screenshots/landing-1440.png",
+      "sha256": "fc4b702a688e1cd667e14dcc6d5e8f30d4afdb5311e3dbcf9d3c45154e459196"
+    },
+    "finance-1440": {
+      "path": ".cache/landing/closing-sections/screenshots/finance-1440.png",
+      "sha256": "8d45e9ceb39c8e52e40fb93466da5248f4809e987118491d1247906e9f1b2310"
+    },
+    "workflow-1440": {
+      "path": ".cache/landing/closing-sections/screenshots/workflow-1440.png",
+      "sha256": "a5768747f27226bea09ffb003a145ce8934746f68be09d027ad2f8e9cf605d78"
+    },
+    "faq-1440": {
+      "path": ".cache/landing/closing-sections/screenshots/faq-1440.png",
+      "sha256": "37bcda3d5cb0e5744920319be1d58defa363a7bb34b4b730f4fbdfd47f9abc7d"
+    },
+    "closing-1440": {
+      "path": ".cache/landing/closing-sections/screenshots/closing-1440.png",
+      "sha256": "b326a9dcf1d7f86e6d8e3f9b777dfdf1ff110c4aedcacd774daa3e10a54dabec"
+    },
+    "footer-1440": {
+      "path": ".cache/landing/closing-sections/screenshots/footer-1440.png",
+      "sha256": "80da9333230170e520b90cd40691bedc66d5ef366c793ba9cb8f2a3ed175840e"
+    },
+    "landing-768": {
+      "path": ".cache/landing/closing-sections/screenshots/landing-768.png",
+      "sha256": "bc156af5c2bda8bcc73cb34e889f3100b476d85449599e09b937b1863fab3e97"
+    },
+    "finance-768": {
+      "path": ".cache/landing/closing-sections/screenshots/finance-768.png",
+      "sha256": "99c53e363f1df5a9ab51ca2262acfed7286c55302a1d3b8d666f41da07b55d8c"
+    },
+    "workflow-768": {
+      "path": ".cache/landing/closing-sections/screenshots/workflow-768.png",
+      "sha256": "4ec3082c96d87e7774b21ecef8334e71069632fa9de3b3d59889d898be72b81a"
+    },
+    "faq-768": {
+      "path": ".cache/landing/closing-sections/screenshots/faq-768.png",
+      "sha256": "413d08fe9052cf21785f88ba26e7e7f8b2f7909374c38c36205d29a2470051ea"
+    },
+    "closing-768": {
+      "path": ".cache/landing/closing-sections/screenshots/closing-768.png",
+      "sha256": "f822aad430fc3441c226b63535bb4511808c644bdd7873cf60ca6a90479ba475"
+    },
+    "footer-768": {
+      "path": ".cache/landing/closing-sections/screenshots/footer-768.png",
+      "sha256": "b1ab5e669e6045c84a6e2337a9cc0439dd59042399430e386430b4f22f29b1a6"
+    },
+    "landing-375": {
+      "path": ".cache/landing/closing-sections/screenshots/landing-375.png",
+      "sha256": "8995c1d24fd3aa429e60f6f76685d44ff5bd372582776e6ff897d5b4cba00135"
+    },
+    "finance-375": {
+      "path": ".cache/landing/closing-sections/screenshots/finance-375.png",
+      "sha256": "31fd00ebdb8fc1b011e700944530fd5114a925b1db84a2c85f6958579dece701"
+    },
+    "workflow-375": {
+      "path": ".cache/landing/closing-sections/screenshots/workflow-375.png",
+      "sha256": "7fe3b4a2ed3dc61bb8fe73a45a23f7f3bbfeca303b969d0f805eb2e237d41d7b"
+    },
+    "faq-375": {
+      "path": ".cache/landing/closing-sections/screenshots/faq-375.png",
+      "sha256": "4f2adb04766e339b9ae4a167bdf4b83859632f8c78488c82b23fe8c4128a4fcc"
+    },
+    "closing-375": {
+      "path": ".cache/landing/closing-sections/screenshots/closing-375.png",
+      "sha256": "eaf06ab8207d3bfec62fab63ac9893de2fb5f9fd10860573d0c1118d645fc99e"
+    },
+    "footer-375": {
+      "path": ".cache/landing/closing-sections/screenshots/footer-375.png",
+      "sha256": "1b50505f3a9ca2ef7ffeac01731f6719df61d9a21205c9463d3c01e981393b6c"
+    }
+  }
+}

@@ -157,6 +157,7 @@ async function invitation(id) {
 const key = () => ({ 'Idempotency-Key': crypto.randomUUID() });
 const versioned = (n) => ({ ...key(), 'If-Match': String(n) });
 const at = (path) => '/accounts/' + created.id + path;
+
 test('ACC-010 AUTH-004 LP-13: only an explicit operator can provision; no public signup', async () => {
   for (const who of ['landlord1', 'staff', 'tenant1'])
     assert.equal(
@@ -948,4 +949,143 @@ test('ACC-001 ACC-002 OWN-001 LP-13/15: bounded UUID pages traverse all records 
       inserted,
     ]);
   }
+});
+
+test('SUP-001 AUTH-004 ACC-002 LP-11 LP-40: support messages require the current account principal and valid content', async () => {
+  owner = await fresh(owner, created.id);
+  const route = at('/support-messages');
+  assert.equal((await request(route, { body: {message:'Synthetic support'}, headers:key() })).status,401);
+  for (const who of ['staff','tenant1']) {
+    const scoped = await scope(sessions[who],fixtures.accounts[0]);
+    assert.equal((await request('/accounts/'+fixtures.accounts[0]+'/support-messages',{token:scoped.token,body:{message:'Denied synthetic request'},headers:key()})).status,403);
+  }
+  const other = await scope(sessions.landlord2,fixtures.accounts[1]);
+  assert.equal((await request(route,{token:other.token,body:{message:'Foreign synthetic request'},headers:key()})).status,404);
+  for(const body of [{message:'   '},{message:'x'.repeat(4001)},{message:'Valid',accountId:fixtures.accounts[1]}])
+    assert.equal((await request(route,{token:owner.token,body,headers:key()})).status,400);
+  assert.equal((await request(route,{token:owner.token,body:{message:'No replay key'}})).status,400);
+});
+
+test('SUP-001 SUP-002 AUD-004 LP-11 LP-13 LP-40: support sends once, persists and reaches the platform inbox without content in audit/replay', async () => {
+  const message='SYNTHETIC SUPPORT ONLY '+run+'\nFeedback & <script>plain text</script>';
+  const headers=key(), route=at('/support-messages');
+  const results=await Promise.all(Array.from({length:5},()=>request(route,{token:owner.token,body:{message},headers})));
+  assert(results.every(r=>r.status===201),JSON.stringify(results));
+  assert.equal(new Set(results.map(r=>r.data.id)).size,1);
+  const id=results[0].data.id;
+  assert.equal((await admin.query('SELECT count(*) FROM support_messages WHERE account_id=$1 AND id=$2',[created.id,id])).rows[0].count,'1');
+  const inbox=await request('/platform/support-messages',{token:sessions.operator.token});
+  assert.equal(inbox.status,200,JSON.stringify(inbox));
+  const row=inbox.data.items.find(m=>m.id===id);
+  assert.equal(row.accountId,created.id);assert.equal(row.message,message);
+  assert(row.accountName && row.senderName && row.senderEmail && row.createdAt);
+  assert.equal((await request('/platform/support-messages',{token:owner.token})).status,403);
+  assert.equal((await request('/platform/support-messages')).status,401);
+  assert.equal((await request(route,{token:owner.token,body:{message:message+'changed'},headers})).status,409);
+  const audit=(await admin.query("SELECT safe_change FROM audit_events WHERE account_id=$1 AND action_code='support.message_sent'",[created.id])).rows;
+  assert.equal(audit.length,1);assert(!JSON.stringify(audit).includes(message));
+  const replay=(await admin.query("SELECT protected_result FROM idempotency_requests WHERE account_id=$1 AND route_key='support.send'",[created.id])).rows;
+  assert(!JSON.stringify(replay).includes(message));
+  await assert.rejects(admin.query("UPDATE support_messages SET message='changed' WHERE id=$1",[id]),e=>e.code==='42501');
+  const client=await admin.connect();
+  try {await client.query('BEGIN');await client.query('SET LOCAL ROLE rental_accounts');await client.query("SELECT set_config('app.account_id',$1,true)",[fixtures.accounts[1]]);
+    assert.equal((await client.query('SELECT * FROM support_messages WHERE id=$1',[id])).rowCount,0);
+  } finally {await client.query('ROLLBACK');client.release();}
+  const ctx=await s.auth.authenticate(owner.token);
+  await assert.rejects(s.accounts.database.query('SELECT * FROM platform_support_inbox($1,$2,$3,NULL)',[ctx.userId,ctx.familyId,ctx.authVersion]),e=>e.code==='42501');
+});
+
+test('SUP-002 AUTH-007 LP-13 LP-40: admin inbox traverses bounded pages and rejects revoked sessions', async () => {
+  const marker='SYNTHETIC SUPPORT PAGE '+run;
+  const inserted=(await admin.query("INSERT INTO support_messages(account_id,sender_id,sender_name,sender_email,message) SELECT $1,$2,'Synthetic Sender','synthetic@example.test',$3||' '||n FROM generate_series(1,105) n RETURNING id",[created.id,(await s.auth.authenticate(owner.token)).userId,marker])).rows.map(r=>r.id);
+  const seen=new Set();let after;
+  do {const page=await request('/platform/support-messages'+(after?'?after='+after:''),{token:sessions.operator.token});assert.equal(page.status,200);assert(page.data.items.length<=100);
+    for(const message of page.data.items){assert(!seen.has(message.id));seen.add(message.id)}after=page.data.nextAfter;
+  } while(after);
+  for(const id of inserted)assert(seen.has(id));
+  assert.equal((await request('/platform/support-messages?after=invalid',{token:sessions.operator.token})).status,400);
+  const temporary=await login(fixtures.users.operator.email,fixtures.users.operator.password), ctx=await s.auth.authenticate(temporary.token);
+  await admin.query("UPDATE session_families SET revoked_at=now(),revoke_reason='Synthetic support session test' WHERE id=$1",[ctx.familyId]);
+  assert.equal((await request('/platform/support-messages',{token:temporary.token})).status,401);
+  await assert.rejects(s.accounts.database.query('SELECT * FROM platform_support_inbox($1,$2,$3,NULL)',[ctx.userId,ctx.familyId,ctx.authVersion]),e=>e.code==='42501');
+});
+
+test('SUP-003 AUTH-004 ACC-002 AUD-004 LP-11 LP-13 LP-40: admin reply is private, persistent, idempotent and readable by its landlord', async () => {
+  const made=await request(at('/support-messages'),{token:owner.token,body:{message:'SYNTHETIC REPLY PARENT '+run},headers:key()});
+  assert.equal(made.status,201);
+  const id=made.data.id, path='/platform/support-messages/'+id+'/replies', own=at('/support-messages/'+id+'/replies');
+  const message='SYNTHETIC ADMIN REPLY '+run+'\n<b>Plain text reply</b>', headers=key();
+  assert.equal((await request(path,{body:{message},headers})).status,401);
+  for(const token of [owner.token,sessions.staff.token,sessions.tenant1.token])
+    assert.equal((await request(path,{token,body:{message},headers:key()})).status,403);
+  for(const body of [{message:''},{message:'   '},{message:'x'.repeat(4001)},{message,accountId:created.id}])
+    assert.equal((await request(path,{token:sessions.operator.token,body,headers:key()})).status,400);
+  assert.equal((await request(path,{token:sessions.operator.token,body:{message}})).status,400);
+  const results=await Promise.all(Array.from({length:5},()=>request(path,{token:sessions.operator.token,body:{message},headers})));
+  assert(results.every(r=>r.status===201),JSON.stringify(results));
+  assert.equal(new Set(results.map(r=>r.data.id)).size,1);
+  assert.equal((await request('/platform/support-messages/'+id.toUpperCase()+'/replies',{token:sessions.operator.token,body:{message},headers})).data.id,results[0].data.id);
+  assert.equal((await request(path,{token:sessions.operator.token,body:{message:message+'changed'},headers})).status,409);
+  const landlord=await request(own,{token:owner.token}), platform=await request(path,{token:sessions.operator.token});
+  assert.equal(landlord.status,200);assert.equal(platform.status,200);
+  assert.deepEqual(landlord.data,platform.data);assert.equal(landlord.data.items.length,1);assert.equal(landlord.data.items[0].message,message);
+  assert.equal(landlord.data.items[0].messageId,id);assert(landlord.data.items[0].responderName);
+  const history=await request(at('/support-messages'),{token:owner.token});
+  assert.equal(history.status,200);assert(history.data.items.some(m=>m.id===id));
+  assert(history.data.items.every(m=>m.accountId===created.id));
+  assert.equal((await request(path,{token:owner.token})).status,403);
+  const other=await scope(sessions.landlord2,fixtures.accounts[1]);
+  assert.equal((await request(own,{token:other.token})).status,404);
+  assert.equal((await request('/accounts/'+fixtures.accounts[1]+'/support-messages/'+id+'/replies',{token:other.token})).status,404);
+  const staffContext=await scope(sessions.staff,fixtures.accounts[0]);
+  assert.equal((await request('/accounts/'+fixtures.accounts[0]+'/support-messages',{token:staffContext.token})).status,403);
+  assert.equal((await request('/platform/support-messages/'+crypto.randomUUID()+'/replies',{token:sessions.operator.token,body:{message},headers:key()})).status,404);
+  const saved=(await admin.query('SELECT id,message FROM support_replies WHERE support_message_id=$1',[id])).rows;
+  assert.equal(saved.length,1);assert.equal(saved[0].message,message);
+  const audit=(await admin.query("SELECT safe_change FROM audit_events WHERE account_id=$1 AND action_code='support.reply_sent'",[created.id])).rows;
+  const replay=(await admin.query("SELECT protected_result FROM idempotency_requests WHERE account_id=$1 AND route_key=$2",[created.id,'support.reply:'+id])).rows;
+  assert(!JSON.stringify(audit).includes(message));assert(!JSON.stringify(replay).includes(message));
+  await assert.rejects(admin.query("UPDATE support_replies SET message='changed' WHERE id=$1",[saved[0].id]),e=>e.code==='42501');
+  const client=await admin.connect();
+  try {await client.query('BEGIN');await client.query('SET LOCAL ROLE rental_accounts');await client.query("SELECT set_config('app.account_id',$1,true)",[fixtures.accounts[1]]);
+    assert.equal((await client.query('SELECT * FROM support_replies WHERE id=$1',[saved[0].id])).rowCount,0);
+  } finally {await client.query('ROLLBACK');client.release();}
+});
+
+test('SUP-003 ACC-002 ACC-005 LP-11 LP-13 LP-40: support history and reply pages are complete, bounded and bound to one conversation', async () => {
+  const made=await request(at('/support-messages'),{token:owner.token,body:{message:'SYNTHETIC REPLY PAGINATION '+run},headers:key()}), id=made.data.id;
+  const operator=(await s.auth.authenticate(sessions.operator.token)).userId;
+  const seeded=(await admin.query("INSERT INTO support_replies(account_id,support_message_id,responder_id,responder_name,message) SELECT $1,$2,$3,'Synthetic platform admin','Synthetic reply '||n FROM generate_series(1,105) n RETURNING id",[created.id,id,operator])).rows.map(row=>row.id);
+  for(const path of [at('/support-messages/'+id+'/replies'),'/platform/support-messages/'+id+'/replies']) {
+    const token=path.startsWith('/platform')?sessions.operator.token:owner.token;
+    const seen=new Set();let after;
+    do {const page=await request(path+(after?'?after='+after:''),{token});assert.equal(page.status,200);assert(page.data.items.length<=100);
+      for(const reply of page.data.items){assert.equal(reply.messageId,id);assert(!seen.has(reply.id));seen.add(reply.id)}after=page.data.nextAfter;
+    } while(after);
+    assert.equal(seen.size,105);for(const reply of seeded)assert(seen.has(reply));
+    assert.equal((await request(path+'?after=invalid',{token})).status,400);
+  }
+  const seen=new Set();let after;
+  do {const page=await request(at('/support-messages')+(after?'?after='+after:''),{token:owner.token});assert.equal(page.status,200);assert(page.data.items.length<=100);
+    for(const message of page.data.items){assert.equal(message.accountId,created.id);assert(!seen.has(message.id));seen.add(message.id)}after=page.data.nextAfter;
+  } while(after);
+  assert(seen.size>100);
+  const other=await request(at('/support-messages'),{token:owner.token});
+  const sibling=other.data.items.find(item=>item.id!==id);
+  const isolated=await request(at('/support-messages/'+sibling.id+'/replies'),{token:owner.token});
+  assert(isolated.data.items.every(reply=>reply.messageId===sibling.id));
+});
+
+test('SUP-003 AUTH-007 ACC-002 LP-13 LP-40: replies recheck revoked sessions and database sender/parent boundaries', async () => {
+  const original=await request(at('/support-messages'),{token:owner.token,body:{message:'SYNTHETIC REVOCATION PARENT '+run},headers:key()});
+  const id=original.data.id,path='/platform/support-messages/'+id+'/replies',temporary=await login(fixtures.users.operator.email,fixtures.users.operator.password);
+  const ctx=await s.auth.authenticate(temporary.token), headers=key(), body={message:'Synthetic reply before session revocation'};
+  assert.equal((await request(path,{token:temporary.token,body,headers})).status,201);
+  await admin.query("UPDATE session_families SET revoked_at=now(),revoke_reason='Synthetic reply revocation test' WHERE id=$1",[ctx.familyId]);
+  assert.equal((await request(path,{token:temporary.token,body,headers})).status,401);
+  assert.equal((await request(path,{token:temporary.token})).status,401);
+  await assert.rejects(s.accounts.database.query('SELECT platform_support_account($1,$2,$3,$4)',[ctx.userId,ctx.familyId,ctx.authVersion,id]),e=>e.code==='42501');
+  const principal=await s.auth.authenticate(owner.token);
+  await assert.rejects(admin.query("INSERT INTO support_replies(account_id,support_message_id,responder_id,responder_name,message) VALUES($1,$2,$3,'Fake admin','Denied')",[created.id,id,principal.userId]),e=>e.code==='42501');
+  await assert.rejects(admin.query("INSERT INTO support_replies(account_id,support_message_id,responder_id,responder_name,message) VALUES($1,$2,$3,'Synthetic admin','Foreign parent')",[fixtures.accounts[1],id,ctx.userId]),e=>e.code==='23503');
 });

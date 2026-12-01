@@ -1,0 +1,80 @@
+{
+  "status": "FINAL_APPROVED",
+  "recorded_on": "2026-11-21",
+  "approved_by": "User, explicit acceptance of all recommendations",
+  "instruction": "i agree with your recommendations. apply the decisions directly to the .md files as final policies",
+  "policies": [
+    {
+      "id": "R-01",
+      "topic": "Account provisioning",
+      "status": "FINAL_APPROVED",
+      "classification": "FINAL \u2014 approved policy",
+      "decision": "A platform administrator creates independent landlord accounts initially. Each landlord invites their own accountant/assistant. Public landlord self-registration and subscription billing are excluded from launch."
+    },
+    {
+      "id": "R-02",
+      "topic": "Landlord acting alone",
+      "status": "FINAL_APPROVED",
+      "classification": "FINAL \u2014 approved policy",
+      "decision": "The landlord may initiate and confirm their own refunds, reversals and debt write-offs with explicit confirmation, a reason and immutable audit. Accountant/assistant requests require landlord approval; staff cannot approve their own requests. Authority, account, target version and available funds are checked on execution."
+    },
+    {
+      "id": "R-03",
+      "topic": "Joint ownership versus access",
+      "status": "FINAL_APPROVED",
+      "classification": "FINAL \u2014 approved policy",
+      "decision": "Co-owners are ownership-party records with effective percentages by default. Login access requires explicit invitation and property-scoped permissions; a percentage alone grants no access. No automatic cross-account sharing, shared-property synchronization or co-owner payouts are included."
+    },
+    {
+      "id": "R-04",
+      "topic": "Expense authorization",
+      "status": "FINAL_APPROVED",
+      "classification": "FINAL \u2014 approved policy",
+      "decision": "Landlord-entered expenses are authorized when explicitly saved/confirmed. Accountant/assistant expenses require landlord approval. Delegated spending authority is inactive unless configured later with explicit limits; an absent limit is not unlimited authority."
+    },
+    {
+      "id": "R-05",
+      "topic": "Billing detail",
+      "status": "FINAL_APPROVED",
+      "classification": "FINAL \u2014 approved policy",
+      "decision": "Weekly rent is due at period start (offset zero). Monthly/quarterly/semi-annual/annual cycles use the configured due day in the period-start month, clamped to month end. Default line allocation is rent, then other charges, then late fees. Actual-days proration is used only when explicitly selected in the lease; no silent universal proration default."
+    },
+    {
+      "id": "R-06",
+      "topic": "Recognition and ownership changes",
+      "status": "FINAL_APPROVED",
+      "classification": "FINAL \u2014 approved policy",
+      "decision": "Attribute rent to the effective ownership arrangement on the later of cash receipt and invoice allocation date, interpreted in the property timezone. Authorized expenses use their effective expense date. Preserve source/share history and issued reports; corrections use linked new revisions rather than silent rewrites."
+    },
+    {
+      "id": "R-07",
+      "topic": "Credit and renewal deposits",
+      "status": "FINAL_APPROVED",
+      "classification": "FINAL \u2014 approved policy",
+      "decision": "Ordinary credit stays within the same landlord account, tenant, property and currency. Designated advance remains bound to its future periods. Renewal deposit carryover uses a linked same-account/currency transfer with no new cash receipt; no automatic cross-property/account credit transfer."
+    },
+    {
+      "id": "R-08",
+      "topic": "Rounding and currency",
+      "status": "FINAL_APPROVED",
+      "classification": "FINAL \u2014 approved policy",
+      "decision": "Follow configured currency precision, round each posted line half-up and allocate joint-share residuals deterministically using largest remainders and stable ownership-party ID tie-breaks. Shares must equal the posted source total; a sole owner receives exactly 100%."
+    },
+    {
+      "id": "R-09",
+      "topic": "Performance, recovery and retention",
+      "status": "FINAL_APPROVED",
+      "classification": "FINAL \u2014 approved deferral",
+      "decision": "Actual hosting capacity, workload, response/recovery targets and retention durations are deployment inputs. Supply and validate them before their affected phase/release gates. No numeric SLA, credential, retention period or measured result is invented; these later inputs do not block completion of the Phase 0 policy baseline."
+    },
+    {
+      "id": "R-10",
+      "topic": "Launch scope",
+      "status": "FINAL_APPROVED",
+      "classification": "FINAL \u2014 approved policy",
+      "decision": "Include secure password reset and PDF/CSV exports at launch. Defer optional MFA, extra tenant screening/profile fields, optional email messaging and lease-expiry SMS. Required rent SMS reminders/receipts, identity verification and lease-expiry visibility remain included."
+    }
+  ],
+  "operational_inputs": "Actual deployment/service/retention/credential/lease values remain configuration inputs under final R-09, not unanswered policy choices.",
+  "phase_1_started": false
+}

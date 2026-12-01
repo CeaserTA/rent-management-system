@@ -1,0 +1,133 @@
+{
+  "recorded_on": "2026-11-27",
+  "authority": "User requested impeccable bolder landing page refinement",
+  "scope": "landing_frontend_presentation_only",
+  "acceptance": "awaiting_user_review",
+  "source_requirements": [
+    "LAND-001",
+    "LAND-004"
+  ],
+  "regression_requirements": [
+    "LAND-002",
+    "LAND-003"
+  ],
+  "work_packages": [
+    "LP-11",
+    "LP-40"
+  ],
+  "original_phase_count": 11,
+  "additional_original_phase_gates_passed": 0,
+  "checks": {
+    "typecheck": "PASS",
+    "production_build": "PASS",
+    "browser": {
+      "startTime": "2026-11-27T10:09:59.064Z",
+      "duration": 74528.543,
+      "expected": 7,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "layout": [
+      {
+        "width": 1366,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      },
+      {
+        "width": 1024,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      },
+      {
+        "width": 390,
+        "layout": {
+          "pageOverflow": false,
+          "smallControls": [],
+          "overflowingCards": []
+        },
+        "violations": []
+      }
+    ],
+    "additional_layouts": [
+      {
+        "width": 320,
+        "overflow": false,
+        "clippedHeadline": false,
+        "overflowingContent": []
+      },
+      {
+        "width": 768,
+        "overflow": false,
+        "clippedHeadline": false,
+        "overflowingContent": []
+      },
+      {
+        "width": 901,
+        "overflow": false,
+        "clippedHeadline": false,
+        "overflowingContent": []
+      }
+    ],
+    "account_dialog_shared_content_adapter_logo_unchanged": true,
+    "landing_state_and_handlers_unchanged": true,
+    "new_fonts_colours_dependencies_animation": false,
+    "backend_or_api_changed": false,
+    "registration_or_billing_enabled": false,
+    "lint": "not_configured",
+    "capture_method": "Playwright Chromium"
+  },
+  "hashes": {
+    "apps/landing/src/app/globals.css": "e6ee0aaae8c0277a3f9300270704b287b7e61007be15f849f0ff518fd6a330c4",
+    "apps/landing/src/components/landing-page.tsx": "c743fab6b813d4d5d95b5ad26d7213e286759cda6a39bedf4777cc2da4c61a75",
+    "apps/landing/src/components/portfolio-preview.tsx": "eba4b832a9c4cb9d9aadfd20b1d1b281a1c3f2e6ed804eba92a66356cba75833",
+    "apps/landing/tests/landing.spec.ts": "056686dddfcac6f976753807a3fc6166190adc57e0f65af28639ebfd3fac0cce",
+    "apps/landing/PRODUCT.md": "b5a0084823eb4546275927f12998c9d706af14d493f7c9d033535e0c17ba66f9",
+    "apps/landing/src/components/account-dialog.tsx": "d4d852ff8a8f3cf237cce2881e4d58d70af3a5756af252ccf3390e368e2b4b9a",
+    "apps/landing/src/lib/site-content.ts": "df69acf75ef656a37369b1ed58cf49ec41d115c72350532ff8824a018e30c4f2",
+    "apps/landing/src/lib/account-access.ts": "0652e6f688ebb6ab57db48ddee633cdd7a9f850217db6713fc6a33eab578ec68",
+    "apps/landing/public/brand/logo.png": "cd5058d9feb4ed0c38fb005a33f2bfe53d9dbe2cf8c3516a062a3b489d26095a",
+    "apps/landing/package.json": "e33082899156ca13bf2e3bdd7526f8a749b5c0babc85b8b45819710229d437dd",
+    "package.json": "b33e72fa4dde5d08d9850814ac54872db313458cd74269bd0856903142938094",
+    "package-lock.json": "e2c48ee8f89312c7b3778a793105c4a313738cbd83fedc931bf31ba9afb13f77"
+  },
+  "captures": {
+    "before-1366": {
+      "path": ".cache/landing/bolder/before/landing-1366.png",
+      "sha256": "efbd33716fa9f2780785e5cb72a202986e7b766dd6cf3bc7e647ecbf7bf67f78"
+    },
+    "after-1366": {
+      "path": ".cache/landing/bolder/screenshots/landing-1366.png",
+      "sha256": "e30b5b12709a2a93b0a5d1af7cae1003a09ca8a7cd73f2d45580fee1b19684f9"
+    },
+    "before-1024": {
+      "path": ".cache/landing/bolder/before/landing-1024.png",
+      "sha256": "60c4d523a1c0cfbc12b7d278a12d53cf57223fa5c41d4f1055c1e851e945cf5f"
+    },
+    "after-1024": {
+      "path": ".cache/landing/bolder/screenshots/landing-1024.png",
+      "sha256": "f43450c2fbe02c9d4fd2235a269bdb54a9a561f72bc7bc18127fa5a30f358abc"
+    },
+    "before-390": {
+      "path": ".cache/landing/bolder/before/landing-390.png",
+      "sha256": "1a37ddb7b960a34daf2065d66b634913ec14c82507df47665e6e0f4867a9124a"
+    },
+    "after-390": {
+      "path": ".cache/landing/bolder/screenshots/landing-390.png",
+      "sha256": "0cd03f0d1dfb50c4b8d41b57181bf54956490cbec4328288b045bd8db38808cb"
+    }
+  },
+  "remaining_inputs": [
+    "Confirmed commercial pricing",
+    "Later account/authentication/subscription API integration",
+    "Public contact/legal inputs and deployment"
+  ]
+}
