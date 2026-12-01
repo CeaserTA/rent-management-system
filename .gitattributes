@@ -1,0 +1,2 @@
+# Keep the new applied migration's checksum stable on Windows checkouts.
+apps/api/prisma/migrations/0025_configurable_plan_features_trials/migration.sql text eol=lf

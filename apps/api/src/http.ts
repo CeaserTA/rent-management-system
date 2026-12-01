@@ -44,7 +44,7 @@ import {
 } from './contracts.js';
 import { FilesService } from './files.js';
 import { AccountsService } from './accounts.js';
-import {signupInput,catalogInput} from './public-access-contracts.js';
+import {signupInput,catalogInput,planAssignment} from './public-access-contracts.js';
 import { supportMessageInput, supportTicketInput, supportTicketStatusInput, supportTicketDeleteInput } from './support-contracts.js';
 import { TenantsService } from './tenants.js';
 import { LeasesService } from './leases.js';
@@ -154,6 +154,7 @@ class Guard implements CanActivate {
     if (target && req.context.accountId !== target) throw missing();
     const override = req.headers['x-account-id'] ?? req.query.accountId;
     if (override && override !== req.context.accountId) throw missing();
+    await this.svc.accounts.enforcePlan(req.context,req.path,req.method,req.body??{},req.query as Record<string,unknown>);
     return true;
   }
 }
@@ -534,6 +535,9 @@ class AccountsController {
   }
   @Get('platform/billing') catalog(@Req() req:HttpRequest) {return this.svc.accounts.pricingCatalog(req.context);}
   @Post('platform/billing') saveCatalog(@Req() req:HttpRequest,@Body() body:unknown,@Headers('idempotency-key') key:string) {return this.svc.accounts.savePricing(req.context,parse(catalogInput,body),key??'',req.requestId);}
+  @Get('accounts/:accountId/subscription') subscription(@Req() req:HttpRequest){return this.svc.accounts.subscription(req.context);}
+  @Get('platform/accounts/:id/subscription') accountSubscription(@Req() req:HttpRequest,@Param('id') id:string){return this.svc.accounts.subscription(req.context,uuid(id),true);}
+  @Post('platform/accounts/:id/subscription') assignPlan(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown,@Headers('idempotency-key') key:string){return this.svc.accounts.assignPlan(req.context,uuid(id),parse(planAssignment,body),key??'',req.requestId);}
   @Post('accounts/:accountId/support-messages') support(
     @Req() req: HttpRequest, @Body() body: unknown, @Headers('idempotency-key') key: string,
   ) {

@@ -56,13 +56,16 @@ export function AccountingReportsWorkspace({
   role,
   refreshVersion = 0,
   view = 'all',
+  planFeatures,
 }: {
   accountId: string;
   properties: PropertyOption[];
   role: string;
   refreshVersion?: number;
   view?: 'all' | 'expenses' | 'reports' | 'approvals';
+  planFeatures?: string[];
 }) {
+  const includes=(feature:string)=>!planFeatures||planFeatures.includes(feature);
   const now = new Date();
   const y = now.getUTCFullYear();
   const m = String(now.getUTCMonth() + 1).padStart(2, '0');
@@ -98,19 +101,19 @@ export function AccountingReportsWorkspace({
     setError('');
     try {
       const propArg = filterPropertyId || undefined;
-      if (view === 'all' || view === 'reports') {
+      if (includes('reports')&&(view === 'all' || view === 'reports')) {
         const [d, sh, tx, iss] = await Promise.all([
           reportsClient.dashboard(accountId, periodStart, periodEnd, propArg),
-          reportsClient.ownershipShares(accountId, periodStart, periodEnd, propArg),
-          reportsClient.taxSummary(accountId, periodStart, periodEnd, propArg),
-          reportsClient.listIssued(accountId),
+          includes('ownership_reports')?reportsClient.ownershipShares(accountId, periodStart, periodEnd, propArg):Promise.resolve(null),
+          includes('accounting_tax')?reportsClient.taxSummary(accountId, periodStart, periodEnd, propArg):Promise.resolve(null),
+          includes('report_snapshots')?reportsClient.listIssued(accountId):Promise.resolve([]),
         ]);
         setDashboard(d);
         setShares(sh);
         setTax(tx);
         setIssued(iss);
       }
-      if (view !== 'reports' && role !== 'coowner') {
+      if (includes('expenses')&&view !== 'reports' && role !== 'coowner') {
         const expList = await reportsClient.listExpenses(accountId, { propertyId: propArg, ...(view === 'approvals' ? { status: 'pending_approval' } : {}) });
         setExpenses(expList);
       }
@@ -121,7 +124,7 @@ export function AccountingReportsWorkspace({
 
   useEffect(() => {
     void loadAll();
-  }, [accountId, periodStart, periodEnd, filterPropertyId, refreshVersion]);
+  }, [accountId, periodStart, periodEnd, filterPropertyId, refreshVersion,planFeatures]);
 
   async function handleCreateExpense() {
     if (!expPropId || !expAmount || !expDesc) return;
@@ -221,7 +224,7 @@ export function AccountingReportsWorkspace({
     <>
       {error && <Alert tone="error">{error}</Alert>}
       {message && <Alert tone="success">{message}</Alert>}
-      {view !== 'reports' && role !== 'coowner' && (
+      {includes('expenses')&&view !== 'reports' && role !== 'coowner' && (
         <Card
           title={view === 'all' ? 'Building Operating Expenses (Live)' : view === 'approvals' ? 'Expense approvals' : 'Building operating expenses'}
           subtitle="Record building expenses and review requests awaiting landlord approval."
@@ -362,7 +365,7 @@ export function AccountingReportsWorkspace({
         </Card>
       )}
 
-      {(view === 'all' || view === 'reports') && <Card
+      {includes('reports')&&(view === 'all' || view === 'reports') && <Card
         title={view === 'all' ? 'Accounting, Tax, Ownership Shares & Exports (Live)' : 'Accounting, tax & ownership reports'}
         subtitle="Review account summaries, issue report snapshots and download CSV or PDF reports."
       >
@@ -393,9 +396,9 @@ export function AccountingReportsWorkspace({
           </Field>
           <div className="app-inline-form-actions">
             <ActionMenu
-              label="Export"
+              label={includes('exports')?'Export':'Exports not included in plan'}
               icon={<Download size={16} aria-hidden="true" />}
-              disabled={busy}
+              disabled={busy||!includes('exports')}
               items={[
                 {
                   label: 'Export Summary CSV',
@@ -404,17 +407,19 @@ export function AccountingReportsWorkspace({
                 },
                 {
                   label: 'Export Tax PDF',
-                  description: 'Accounting and tax summary',
+                  disabled:!includes('accounting_tax'),
+                  description: includes('accounting_tax')?'Accounting and tax summary':'Not included in this plan',
                   onSelect: () => void handleExport('tax_summary', 'pdf'),
                 },
                 {
                   label: 'Export Shares CSV',
-                  description: 'Ownership share summary',
+                  disabled:!includes('ownership_reports'),
+                  description: includes('ownership_reports')?'Ownership share summary':'Not included in this plan',
                   onSelect: () => void handleExport('ownership_share_summary', 'csv'),
                 },
               ]}
             />
-            {role !== 'coowner' && (
+            {role !== 'coowner' && includes('report_snapshots') && includes('ownership_reports') && (
               <Button variant="secondary" onClick={() => handleIssueSnapshot('ownership_share_summary')} disabled={busy}>
                 Issue immutable snapshot
               </Button>

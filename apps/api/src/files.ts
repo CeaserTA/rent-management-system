@@ -5,6 +5,7 @@ import type { Database } from './database.js';
 import type { Config } from './config.js';
 import type { AuthService, Context } from './auth.js';
 import { Policy } from './policy.js';
+import {requirePlanWrite} from './plan-features.js';
 import { Commands } from './commands.js';
 import { opaque, tokenHash, type Claims } from './crypto.js';
 import { bad, missing, conflict, dependency, Problem } from './errors.js';
@@ -208,6 +209,7 @@ export class FilesService {
     if (!row) throw missing();
     const ctx = await this.auth.validateClaims(row.claims as Claims);
     if (ctx.accountId !== accountId) throw missing();
+    if(mode==='upload')await this.db.tx(tx=>requirePlanWrite(tx,accountId),accountId);
     return {
       ctx,
       file: await this.metadata(ctx, id, mode === 'upload' ? 'files.upload' : 'files.read'),

@@ -5,6 +5,7 @@ import { Database } from './database.js';
 import type { Context } from './auth.js';
 import { Commands } from './commands.js';
 import { Policy } from './policy.js';
+import {requirePlanFeature} from './plan-features.js';
 import { bad, denied, missing, conflict, unauthorized, Problem } from './errors.js';
 import {
   decimalUnits,
@@ -740,6 +741,7 @@ export class PropertiesService {
               [ctx.accountId, id],
             );
           }
+          if(input.shares.length>1)await requirePlanFeature(tx,ctx.accountId!,'joint_ownership');
           for (const share of input.shares) {
             if (
               !(
@@ -817,6 +819,7 @@ export class PropertiesService {
               [ctx.accountId, id],
             )
           ).rows;
+          if(shares.length>1)await requirePlanFeature(tx,ctx.accountId!,'joint_ownership');
           if (
             shares.reduce((sum, s) => sum + decimalUnits(s.percentage, 6), 0n) !== 100000000n ||
             !shares.some((s) => s.party_id === root.landlord_party_id)

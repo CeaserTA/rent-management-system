@@ -1,4 +1,6 @@
 import {z} from 'zod';
+import {planFeatures,featureDependencies} from './plan-features.js';
+const featureKey=z.enum(planFeatures.map(feature=>feature.key));
 
 export const signupInput = z.object({
   name:z.string().trim().min(1).max(200),
@@ -13,12 +15,20 @@ const plan = z.object({
   monthly:z.number().finite().min(0).max(1000000000).nullable(),
   annually:z.number().finite().min(0).max(1000000000).nullable(),
   features:z.array(z.string().trim().min(1).max(120)).max(10),published:z.boolean(),
+  capabilities:z.array(z.object({key:featureKey,label:z.string().trim().min(1).max(120)}).strict()).max(planFeatures.length),
+  trialMonths:z.number().int().min(0).max(12),ctaLabel:z.string().trim().min(1).max(40),
 }).strict();
-export const catalogInput = z.object({version:z.number().int().positive(),currency:z.string().regex(/^[A-Z]{3}$/),plans:z.array(plan).length(3)}).strict().superRefine((value,ctx)=>{
+export const catalogInput = z.object({version:z.number().int().positive(),currency:z.string().regex(/^[A-Z]{3}$/),expiryMode:z.enum(['read_only','blocked','notice']),plans:z.array(plan).length(3)}).strict().superRefine((value,ctx)=>{
   if(new Set(value.plans.map(plan=>plan.id)).size!==3)ctx.addIssue({code:'custom',message:'Use each plan once.'});
-  const free=value.plans.find(plan=>plan.id==='starter');
-  if(!free?.published || free.monthly!==0 || free.annually!==0)ctx.addIssue({code:'custom',message:'The Starter plan must remain published and free.'});
-  if(value.plans.some(plan=>plan.published&&(plan.monthly===null||plan.annually===null)))ctx.addIssue({code:'custom',message:'Set both prices before publishing a plan.'});
+  const starter=value.plans.find(plan=>plan.id==='starter');
+  if(!starter?.published || starter.trialMonths<1 || starter.monthly===0 || starter.annually===0)ctx.addIssue({code:'custom',message:'Starter must offer a finite trial, with positive or unconfirmed post-trial prices.'});
+  for(const plan of value.plans){
+    if(plan.id!=='starter'&&plan.trialMonths!==0)ctx.addIssue({code:'custom',message:'Public registration starts with the Starter trial only.'});
+    if(new Set(plan.capabilities.map(feature=>feature.key)).size!==plan.capabilities.length)ctx.addIssue({code:'custom',message:'Select each feature once per plan.'});
+    for(const feature of plan.capabilities)for(const dependency of featureDependencies[feature.key]??[])if(!plan.capabilities.some(item=>item.key===dependency))ctx.addIssue({code:'custom',message:feature.key+' requires '+dependency+'.',path:['plans',value.plans.indexOf(plan),'capabilities']});
+    if(plan.published&&!plan.trialMonths&&(plan.monthly===null||plan.annually===null))ctx.addIssue({code:'custom',message:'Set both prices before publishing a plan without a trial.'});
+  }
 });
+export const planAssignment=z.object({version:z.number().int().min(0),planId:z.enum(['starter','growth','portfolio']),months:z.union([z.literal(1),z.literal(12)]),reason:z.string().trim().min(3).max(500)}).strict();
 export type PublicSignup = z.infer<typeof signupInput>;
 export type PricingCatalog = z.infer<typeof catalogInput>;

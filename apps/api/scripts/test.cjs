@@ -8,6 +8,8 @@ for (const name of [
   'crypto',
   'errors',
   'contracts',
+  'plan-features',
+  'public-access-contracts',
   'storage',
   'service-timeout',
   'queue',
@@ -31,3 +33,6 @@ require(path.join(out, 'tests/unit.cjs'));
 const adapters = fs.readFileSync(path.join(root, 'tests/adapters.cjs'), 'utf8');
 fs.writeFileSync(path.join(out, 'tests/adapters.cjs'), adapters);
 require(path.join(out, 'tests/adapters.cjs'));
+const plans=fs.readFileSync(path.join(root,'tests/plan-contracts.cjs'),'utf8');
+fs.writeFileSync(path.join(out,'tests/plan-contracts.cjs'),plans);
+require(path.join(out,'tests/plan-contracts.cjs'));

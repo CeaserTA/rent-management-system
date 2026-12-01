@@ -63,6 +63,7 @@ export function FinanceWorkspace({
   refreshVersion = 0,
   onChanged,
   view = 'all',
+  planFeatures,
 }: {
   accountId: string;
   leases: LeaseOption[];
@@ -70,7 +71,9 @@ export function FinanceWorkspace({
   refreshVersion?: number;
   onChanged?: () => void;
   view?: 'all' | 'payments' | 'deposits' | 'move-outs';
+  planFeatures?:string[];
 }) {
+  const included=(feature:string)=>!planFeatures||planFeatures.includes(feature);
   const [payments, setPayments] = useState<ConnectedPayment[]>([]);
   const [leaseId, setLeaseId] = useState(leases[0]?.id ?? '');
   const [cashAmount, setCashAmount] = useState('');
@@ -223,12 +226,12 @@ export function FinanceWorkspace({
   }
 
   useEffect(() => {
-    if (view === 'all' || view === 'payments') void loadPayments();
-  }, [accountId, refreshVersion]);
+    if (included('cash_records')&&(view === 'all' || view === 'payments')) void loadPayments();
+  }, [accountId, refreshVersion,planFeatures]);
 
   useEffect(() => {
-    if (leaseId && (view === 'all' || view === 'deposits')) void loadDeposit(leaseId);
-  }, [accountId, leaseId, refreshVersion]);
+    if (included('deposits')&&leaseId && (view === 'all' || view === 'deposits')) void loadDeposit(leaseId);
+  }, [accountId, leaseId, refreshVersion,planFeatures]);
 
   async function handleRecordCash() {
     if (!leaseId || !cashAmount) return;
@@ -344,7 +347,7 @@ export function FinanceWorkspace({
       {error && <Alert tone="error">{error}</Alert>}
       {message && <Alert tone="success">{message}</Alert>}
 
-      {(view === 'all' || view === 'payments') && (
+      {included('cash_records')&&(view === 'all' || view === 'payments') && (
         <>
           <Card
             title="Record cash payment"
@@ -643,7 +646,7 @@ export function FinanceWorkspace({
         </>
       )}
 
-      {(view === 'all' || view === 'deposits') && (
+      {included('deposits')&&(view === 'all' || view === 'deposits') && (
         <Card
           title="Security deposits"
           subtitle="Track held security deposits, authorized deductions and refunds separately from rent income."
@@ -780,7 +783,7 @@ export function FinanceWorkspace({
         </Card>
       )}
 
-      {(view === 'all' || view === 'move-outs') && (
+      {['leases','deposits','cash_records'].every(included)&&(view === 'all' || view === 'move-outs') && (
         <Card
           title="Move-out financial closure"
           className="move-out-closure-card"

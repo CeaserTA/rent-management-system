@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import type { Database } from './database.js';
 import type { Context } from './auth.js';
 import { bad, denied, missing } from './errors.js';
+import {accountPlan,requirePlanFeature,requirePlanWrite} from './plan-features.js';
 import type {
   updateSmsConfigInput,
   manualNotificationInput,
@@ -375,6 +376,7 @@ export class NotificationsService {
 
     return this.db.tx(async (tx) => {
       const asOf = asOfDateStr || null;
+      await requirePlanFeature(tx,ctx.accountId!,'reminders');await requirePlanWrite(tx,ctx.accountId!);
       const invoices = (
         await tx.query(
           `SELECT i.id, i.invoice_number, i.lease_id, i.tenant_id, i.due_on, i.grace_end_on, i.currency,
@@ -472,6 +474,8 @@ export class NotificationsService {
       ])
     ).rows[0];
     if (!notif) return;
+    const plan=await accountPlan(tx,accountId);
+    if(!plan.features.includes('reminders')||plan.readOnly||plan.blocked)return;
 
     if (notif.invoice_id && notif.event_type !== 'payment_receipt' && notif.event_type !== 'manual_notice') {
       const bp = (

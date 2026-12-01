@@ -30,7 +30,7 @@ export const landlordNavigation = [
 ] as const;
 export type LandlordSection = (typeof landlordNavigation)[number]['id'];
 
-export function LandlordLayout({ user, contexts, active, section, busy, onSelect, onNavigate, onSignOut, onPlatform, children }: {
+export function LandlordLayout({ user, contexts, active, section, busy, onSelect, onNavigate, onSignOut, onPlatform, allowedSections, children }: {
   user: ConnectedUser;
   contexts: AuthorizedContext[];
   active: AuthorizedContext | null;
@@ -40,6 +40,7 @@ export function LandlordLayout({ user, contexts, active, section, busy, onSelect
   onNavigate: (section: LandlordSection) => void;
   onSignOut: () => Promise<void>;
   onPlatform?: () => void;
+  allowedSections?:readonly LandlordSection[];
   children: ReactNode;
 }) {
   const [mobile, setMobile] = useState(false);
@@ -48,6 +49,7 @@ export function LandlordLayout({ user, contexts, active, section, busy, onSelect
   const [help, setHelp] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [query, setQuery] = useState('');
+  const navigation=landlordNavigation.filter(item=>!allowedSections||allowedSections.includes(item.id));
   const initials = user.displayName.split(' ').map((name) => name[0]).join('').slice(0, 2);
   useEffect(() => {
     const media = window.matchMedia('(max-width:760px)');
@@ -92,8 +94,8 @@ export function LandlordLayout({ user, contexts, active, section, busy, onSelect
           </Select>
         </div>
         <nav aria-label="Landlord workspace">
-          {landlordNavigation.map((item, index) => <div key={item.id}>
-            {item.group !== landlordNavigation[index - 1]?.group && <div className="nav-group">{item.group}</div>}
+          {navigation.map((item, index) => <div key={item.id}>
+            {item.group !== navigation[index - 1]?.group && <div className="nav-group">{item.group}</div>}
             <a href={'/connected#' + item.id} className={'nav-item ' + (item.id === section ? 'active' : '')}
               aria-current={item.id === section ? 'page' : undefined}
               onClick={(event) => { event.preventDefault(); onNavigate(item.id); }}><item.icon size={18} />{item.label}</a>
@@ -125,7 +127,7 @@ export function LandlordLayout({ user, contexts, active, section, busy, onSelect
       </div>
       {search && <Drawer title="Search your workspace" description="Find a workspace page. Search its records after opening it." onClose={() => setSearch(false)}>
         <Field label="Find a workspace page"><Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} /></Field>
-        {landlordNavigation.filter((item) => item.label.toLowerCase().includes(query.toLowerCase())).map((item) =>
+        {navigation.filter((item) => item.label.toLowerCase().includes(query.toLowerCase())).map((item) =>
           <a key={item.id} href={'/connected#' + item.id} className="list-item" onClick={(event) => { event.preventDefault(); onNavigate(item.id); setSearch(false); }}><item.icon size={18} />{item.label}</a>)}
       </Drawer>}
       {help && <Drawer title="Your rental workspace" description="Manage your own portfolio from the sidebar." onClose={() => setHelp(false)}>

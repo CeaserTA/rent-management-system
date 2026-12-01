@@ -1,4 +1,4 @@
-> Current public access follow-up (CR-009): the landing site at http://127.0.0.1:3001 uses the dashboard login at http://127.0.0.1:3000/login and free signup at http://127.0.0.1:3000/signup. Platform admins configure published plans under Billing & pricing. See [delivery and verification](docs/implementation/phase-10/PUBLIC_ACCESS_REPORT.md). Historical phase notes below remain preserved.
+> Current plan-access follow-up (CR-010): the landing site at http://127.0.0.1:3001 uses the dashboard login at http://127.0.0.1:3000/login and Starter trial signup at http://127.0.0.1:3000/signup. Starter is free for one calendar month by default, not forever. Platform admins configure actual included features, labels, trial length, prices, publication and expiry behavior under Billing & pricing; Landlord accounts → Manage plan activates individual account access. No automatic payment collection is connected. See [delivery and verification](docs/implementation/phase-10/PLAN_FEATURES_REPORT.md). Historical phase notes below remain preserved.
 
 # Rental platform
 

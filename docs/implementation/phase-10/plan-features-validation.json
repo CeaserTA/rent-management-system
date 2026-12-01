@@ -1,0 +1,484 @@
+{
+  "recorded_on": "2026-12-01",
+  "status": "local_complete_for_review",
+  "acceptance": "awaiting_user_review",
+  "authority": "docs/changes/CR-010-plan-features-trials.md",
+  "source_requirements": [
+    "PLAN-001",
+    "PLAN-002",
+    "PLAN-003",
+    "PLAN-004"
+  ],
+  "work_packages": [
+    "LP-08",
+    "LP-11",
+    "LP-13",
+    "LP-40"
+  ],
+  "original_phase_count": 11,
+  "additional_original_phases_completed": 0,
+  "original_phase_acceptance_changed": false,
+  "external_deployment_performed": false,
+  "typechecks": {
+    "web": true,
+    "api": true,
+    "landing": true
+  },
+  "production_builds": {
+    "web": true,
+    "api": true,
+    "landing_static_export": true
+  },
+  "unit_tests": {
+    "web": 30,
+    "api": 23
+  },
+  "lint": "No lint script is configured; no dependency added.",
+  "landing_browser_tests": {
+    "startTime": "2026-12-01T14:01:57.418Z",
+    "duration": 92229.055,
+    "expected": 8,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "isolated_api_and_browser": {
+    "database": "disposable_test_database",
+    "checks": [
+      "anonymous finite-trial catalog; no private or unpublished data",
+      "validation, role/account injection and untrusted signup origin rejected",
+      "atomic private registration, password hashing, automatic session and idempotent retry",
+      "independent landlord accounts and cross-account access denied",
+      "one calendar-month trial including month-end clamp; included core access and excluded team/report/audit access",
+      "existing staff credentials cannot bypass a plan without team access",
+      "existing dashboard login, CSRF-protected refresh and cookie sessions",
+      "admin pricing publication, finite Starter trial, stale versions, retries and public projection",
+      "admin feature edits grant and revoke real access; custom labels published; catalog edits and signup retries never reset existing trial dates",
+      "expiry modes: read-only, blocked and notice-only; existing data retained and support/status remain accessible",
+      "staff access follows the current plan; removing team access blocks existing staff sessions without revoking landlord permissions",
+      "current operator assignment, protected version/idempotency, no duplicate activation, access restored without restarting trial",
+      "revoked admin cannot replay a previously successful pricing write",
+      "existing administrator provisioning preserved",
+      "existing admin-provisioned accounts retain administrator-managed access",
+      "signup abuse throttling",
+      "browser: editable feature labels appear publicly; Starter Try free; per-account plan activation drawer at desktop/tablet/mobile",
+      "browser: landing links to canonical login/signup; real isolated signup reaches landlord dashboard; admin edits appear publicly; responsive and axe checks"
+    ],
+    "browser": true
+  },
+  "landing_layout": [
+    {
+      "width": 1440,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 400,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 768,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 306.03125,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 375,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "48px",
+        "paddingBottom": "48px",
+        "headerGap": "32px",
+        "bodyGap": "32px",
+        "headerColumns": 1,
+        "bodyColumns": 1,
+        "headerBottomDifference": 75.59375,
+        "leftDifference": 0,
+        "imageHeight": 280,
+        "bodyTopDifference": 312,
+        "imageBeforeTopics": true
+      },
+      "violations": []
+    }
+  ],
+  "landing_light_dark": [
+    {
+      "colorScheme": "light",
+      "width": 1440,
+      "geometry": {
+        "cardHeights": [
+          382.703125,
+          382.703125,
+          382.703125
+        ],
+        "previewWidth": 613.609375,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 587.609375,
+        "cashContentWidth": 588,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "light",
+      "width": 768,
+      "geometry": {
+        "cardHeights": [
+          476.09375,
+          476.09375,
+          476.09375
+        ],
+        "previewWidth": 620,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 594,
+        "cashContentWidth": 594,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "light",
+      "width": 375,
+      "geometry": {
+        "cardHeights": [
+          309.046875,
+          309.046875,
+          377.875
+        ],
+        "previewWidth": 335,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 309,
+        "cashContentWidth": 640,
+        "connector": "none",
+        "footerColumns": 1,
+        "faqColumns": 1,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "0px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 1440,
+      "geometry": {
+        "cardHeights": [
+          382.703125,
+          382.703125,
+          382.703125
+        ],
+        "previewWidth": 613.609375,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 587.609375,
+        "cashContentWidth": 588,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 768,
+      "geometry": {
+        "cardHeights": [
+          476.09375,
+          476.09375,
+          476.09375
+        ],
+        "previewWidth": 620,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 594,
+        "cashContentWidth": 594,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 375,
+      "geometry": {
+        "cardHeights": [
+          309.046875,
+          309.046875,
+          377.875
+        ],
+        "previewWidth": 335,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 309,
+        "cashContentWidth": 640,
+        "connector": "none",
+        "footerColumns": 1,
+        "faqColumns": 1,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "0px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    }
+  ],
+  "account_ui_checks": [
+    {
+      "width": 1440,
+      "pages": [
+        "signup",
+        "expanded_admin_feature_editor",
+        "plan_activation_drawer"
+      ],
+      "page_horizontal_overflow": false,
+      "selected_axe_violations": 0
+    },
+    {
+      "width": 768,
+      "pages": [
+        "signup",
+        "expanded_admin_feature_editor",
+        "plan_activation_drawer"
+      ],
+      "page_horizontal_overflow": false,
+      "selected_axe_violations": 0
+    },
+    {
+      "width": 375,
+      "pages": [
+        "signup",
+        "expanded_admin_feature_editor",
+        "plan_activation_drawer"
+      ],
+      "page_horizontal_overflow": false,
+      "selected_axe_violations": 0
+    }
+  ],
+  "migration": {
+    "name": "0025_configurable_plan_features_trials",
+    "sha256": "cbd121735eaa7a6af18837db12e9451c44861cb32444ade6f7464612290a7f28",
+    "applied_locally": true,
+    "prior_migrations_unchanged": true,
+    "git_checkout_line_endings": "LF pinned for new migration only; historical files unchanged"
+  },
+  "defaults": {
+    "starter_trial_calendar_months": 1,
+    "starter_cta": "Try free",
+    "expiry": "read_only",
+    "expiry_authority": "announced implementation assumption, administrator-configurable; optional user preference not received",
+    "legacy_admin_accounts": "retain administrator-managed access until explicitly assigned",
+    "starter_post_trial_prices": null
+  },
+  "payment_collection_connected": false,
+  "report": "docs/implementation/phase-10/PLAN_FEATURES_REPORT.md",
+  "screenshot_directory": ".cache/plan-trials/screenshots",
+  "files_changed": [
+    ".gitattributes",
+    "AGENTS.md",
+    "README.md",
+    "apps/api/prisma/migrations/0025_configurable_plan_features_trials/migration.sql",
+    "apps/api/scripts/test.cjs",
+    "apps/api/src/accounts.ts",
+    "apps/api/src/files.ts",
+    "apps/api/src/http.ts",
+    "apps/api/src/notifications.ts",
+    "apps/api/src/plan-features.ts",
+    "apps/api/src/policy.ts",
+    "apps/api/src/properties.ts",
+    "apps/api/src/public-access-contracts.ts",
+    "apps/api/src/tenants.ts",
+    "apps/api/tests/plan-contracts.cjs",
+    "apps/api/tests/public-access.cjs",
+    "apps/landing/PRODUCT.md",
+    "apps/landing/src/components/public-pricing.tsx",
+    "apps/landing/tests/landing.spec.ts",
+    "apps/landing/tests/public-catalog-fixture.ts",
+    "apps/web/src/app/globals.css",
+    "apps/web/src/components/account-administration.tsx",
+    "apps/web/src/components/account-plan-editor.tsx",
+    "apps/web/src/components/application.tsx",
+    "apps/web/src/components/connected.tsx",
+    "apps/web/src/components/finance-workspace.tsx",
+    "apps/web/src/components/landlord-layout.tsx",
+    "apps/web/src/components/platform-billing.tsx",
+    "apps/web/src/components/reports-workspace.tsx",
+    "apps/web/src/lib/foundation-client.ts",
+    "docs/changes/CR-010-plan-features-trials.md",
+    "docs/implementation/phase-10/PLAN_FEATURES_REPORT.md",
+    "docs/implementation/phase-10/plan-features-validation.json",
+    "docs/implementation/status.json"
+  ],
+  "existing_growth_portfolio_prices_and_publication": "preserved"
+}

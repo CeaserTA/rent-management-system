@@ -5714,3 +5714,15 @@ tr.row-selected td:first-child {
 .platform-billing-grid .field{margin-block:16px}
 .platform-billing-grid textarea{width:100%;min-height:120px;padding:12px;border:1px solid var(--border,#ccd5d9);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit}
 @media(max-width:1100px){.platform-billing-grid{grid-template-columns:1fr}}
+
+.plan-feature-picker{border:1px solid var(--line);border-radius:8px;padding:12px;margin:16px 20px;min-width:0}
+.plan-feature-picker legend{font-weight:600;padding-inline:6px}
+.plan-feature-picker>p{font-size:13px;padding:0;margin:0 0 12px}
+.plan-feature-picker>div{padding-block:8px;border-bottom:1px solid var(--line)}
+.plan-feature-picker .confirm{padding:8px;min-height:44px;margin:0}
+.plan-feature-picker input:not([type=checkbox]){width:100%;min-width:0;margin-top:6px}
+
+.platform-billing-grid{align-items:start}
+.plan-feature-panel summary{min-height:44px;padding:12px 20px;cursor:pointer;font-weight:600}
+.plan-feature-panel summary:focus-visible{outline:3px solid var(--teal);outline-offset:-3px}
+.account-plan-editor .button{transition-property:border-color,transform}

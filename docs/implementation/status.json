@@ -951,6 +951,41 @@
         768,
         375
       ]
+    },
+    "plan_features_trials": {
+      "recorded_on": "2026-12-01",
+      "status": "local_complete_for_review",
+      "acceptance": "awaiting_user_review",
+      "authority": "User approved implementation with administrator-configurable plan feature membership and a one-month Starter trial.",
+      "change_request": "docs/changes/CR-010-plan-features-trials.md",
+      "report": "docs/implementation/phase-10/PLAN_FEATURES_REPORT.md",
+      "validation": "docs/implementation/phase-10/plan-features-validation.json",
+      "backend_integration": "connected",
+      "admin_configurable_features": true,
+      "server_entitlements_enforced": true,
+      "starter_trial_months_default": 1,
+      "trial_ends_once": true,
+      "expiry_mode_admin_configurable": true,
+      "expiry_default": "read_only_announced_assumption",
+      "existing_admin_account_access_preserved": true,
+      "manual_plan_activation_enabled": true,
+      "automatic_payment_collection": false,
+      "typechecks_passed": true,
+      "production_builds_passed": true,
+      "web_unit_tests_passed": 30,
+      "api_unit_tests_passed": 23,
+      "landing_browser_tests_passed": 8,
+      "isolated_api_and_browser_passed": true,
+      "layout_viewports_passed": [
+        1440,
+        768,
+        375
+      ],
+      "applied_migration": "0025_configurable_plan_features_trials",
+      "original_phase_count": 11,
+      "additional_original_phases_completed": 0,
+      "original_phase_acceptance_changed": false,
+      "external_deployment_performed": false
     }
   }
 }

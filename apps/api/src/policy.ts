@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { Context } from './auth.js';
 import { denied, missing, unauthorized } from './errors.js';
+import {requirePlanFeature,type PlanFeature} from './plan-features.js';
 export class Policy {
   async principal(tx: PoolClient, ctx: Context) {
     if (!ctx.accountId || !ctx.contextId) throw denied();
@@ -32,12 +33,17 @@ export class Policy {
     fileId?: string,
   ) {
     await this.principal(tx, ctx);
+    if(ctx.contextType==='membership'&&ctx.role!=='landlord')await requirePlanFeature(tx,ctx.accountId!,'team');
+    if(ctx.contextType==='tenant')await requirePlanFeature(tx,ctx.accountId!,'tenant_portal');
+    if(ctx.role==='coowner')await requirePlanFeature(tx,ctx.accountId!,'coowner_access');
     const result = await tx.query(
       "SELECT * FROM protected_resources WHERE account_id=$1 AND id=$2 AND state='active' FOR SHARE",
       [ctx.accountId, parentId],
     );
     const parent = result.rows[0];
     if (!parent) throw missing();
+    const feature=({property:'buildings',tenant:'tenants',lease:'leases',expense:'expenses'} as Record<string,PlanFeature>)[parent.parent_kind];
+    if(feature)await requirePlanFeature(tx,ctx.accountId!,feature);
     if (
       parent.parent_kind === 'tenant' &&
       (

@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import type { PoolClient } from 'pg';
 import type { z } from 'zod';
 import type { Config } from './config.js';
-import type {PublicSignup, PricingCatalog} from './public-access-contracts.js';
+import type {PublicSignup, PricingCatalog,planAssignment} from './public-access-contracts.js';
+import {accountPlan,planFeatures,featureDependencies,requestFeatures,requirePlanWrite,requirePlanFeature} from './plan-features.js';
 import { Database } from './database.js';
 import { AuthService, type Context } from './auth.js';
 import { SmtpRecovery } from './recovery.js';
@@ -50,12 +51,12 @@ export class AccountsService {
     await this.database?.close();
   }
   async publicCatalog() {
-    const row=(await this.db.query('SELECT version,currency,plans FROM platform_pricing_catalog WHERE singleton')).rows[0];
+    const row=(await this.db.query('SELECT version,currency,plans,expiry_mode AS "expiryMode" FROM platform_pricing_catalog WHERE singleton')).rows[0];
     if(!row)throw dependency('Pricing is temporarily unavailable.');
-    return {...row,plans:row.plans.filter((plan:{published:boolean})=>plan.published),freeSignup:true};
+    return {...row,plans:row.plans.filter((plan:{published:boolean})=>plan.published),trialSignup:true};
   }
   async pricingCatalog(ctx:Context) {
-    return this.db.tx(async tx=>{await this.operator(tx,ctx);return (await tx.query('SELECT version,currency,plans FROM platform_pricing_catalog WHERE singleton')).rows[0];});
+    return this.db.tx(async tx=>{await this.operator(tx,ctx);return {...(await tx.query('SELECT version,currency,plans,expiry_mode AS "expiryMode" FROM platform_pricing_catalog WHERE singleton')).rows[0],availableFeatures:planFeatures.map(feature=>({...feature,requires:featureDependencies[feature.key]??[]}))};});
   }
   async savePricing(ctx:Context,input:PricingCatalog,key:string,requestId:string) {
     if(!/^[A-Za-z0-9._:-]{8,128}$/.test(key))throw bad('A valid Idempotency-Key is required.');
@@ -73,7 +74,7 @@ export class AccountsService {
       if(!currency)throw bad('Choose a configured currency.');
       for(const plan of input.plans)for(const amount of [plan.monthly,plan.annually])if(amount!==null&&Number(amount.toFixed(currency.minor_units))!==amount)throw bad('Prices must match the currency precision.');
       const data={...input,version:input.version+1};
-      await tx.query('UPDATE platform_pricing_catalog SET version=$1,currency=$2,plans=$3,updated_by=$4,updated_at=now() WHERE singleton',[data.version,input.currency,JSON.stringify(input.plans),ctx.userId]);
+      await tx.query('UPDATE platform_pricing_catalog SET version=$1,currency=$2,plans=$3,updated_by=$4,expiry_mode=$5,updated_at=now() WHERE singleton',[data.version,input.currency,JSON.stringify(input.plans),ctx.userId,input.expiryMode]);
       await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',[ctx.userId,'platform.pricing_updated',ctx.familyId,requestId]);
       await tx.query('INSERT INTO provisioning_requests(actor_user_id,client_key,request_hash,protected_result) VALUES($1,$2,$3,$4)',[ctx.userId,ledgerKey,hash,JSON.stringify(data)]);
       return data;
@@ -99,10 +100,55 @@ export class AccountsService {
       for(const permission of ['foundation.read','files.read','files.upload','files.identity','audit.read','ownership.read','ownership.manage'])await tx.query('INSERT INTO membership_grants(account_id,membership_id,permission_code) VALUES($1,$2,$3)',[account,member,permission]);
       for(const [policy,value] of [['R-02',{landlordOwnConfirmation:true,reasonRequired:true,staffSelfApproval:false}],['R-04',{staffApproval:'landlord',delegationEnabled:false}]] as const)await tx.query('INSERT INTO account_policy_versions(account_id,policy_key,value) VALUES($1,$2,$3)',[account,policy,JSON.stringify(value)]);
       await tx.query('INSERT INTO public_signup_requests(key_hash,request_hash,user_id,account_id) VALUES($1,$2,$3,$4)',[keyHash,requestHash,user,account]);
+      const starter=(await tx.query('SELECT plans FROM platform_pricing_catalog WHERE singleton FOR SHARE')).rows[0].plans.find((plan:{id:string})=>plan.id==='starter');
+      if(!starter?.published||!starter.trialMonths)throw dependency('Starter trial registration is temporarily unavailable.');
+      await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at)
+        VALUES($1,'starter','trial',statement_timestamp(),((statement_timestamp() AT TIME ZONE 'UTC')+make_interval(months=>$2)) AT TIME ZONE 'UTC')`,[account,starter.trialMonths]);
       await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,request_id) VALUES($1,$2,$3)',[user,'account.self_registered',requestId]);
-      await tx.query('INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,$3,$4,$5,$6,$7)',[account,user,'account.self_registered','account',account,requestId,JSON.stringify({plan:'starter',free:true})]);
+      await tx.query('INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,$3,$4,$5,$6,$7)',[account,user,'account.self_registered','account',account,requestId,JSON.stringify({plan:'starter',trialMonths:starter.trialMonths})]);
       return {accountId:account};
     });
+  }
+  async subscription(ctx:Context,accountId=ctx.accountId!,platform=false){
+    return this.db.tx(async tx=>{if(platform)await this.operator(tx,ctx);else {if(accountId!==ctx.accountId)throw missing();await this.actor(tx,ctx);await this.policy.principal(tx,ctx);}return accountPlan(tx,accountId);},accountId);
+  }
+  async enforcePlan(ctx:Context,path:string,method:string,body:Record<string,unknown>,query:Record<string,unknown>){
+    try{path=decodeURIComponent(path).toLowerCase().replace(/\/+$/,'');}catch{throw bad('Malformed request path.');}
+    if(!ctx.accountId||!/^\/api\/v1\/accounts\//.test(path))return;
+    const suffix=path.replace(/^\/api\/v1\/accounts\/[^/]+\/?/,'');
+    if(/^(subscription|foundation(?:\/resources)?|capabilities|profile)$/.test(suffix))return;
+    await this.db.tx(async tx=>{
+      const access=await accountPlan(tx,ctx.accountId!);
+      if(/^support-messages/.test(suffix)){if(access.state!=='expired'&&!access.features.includes('support'))throw new Problem(403,'PLAN_FEATURE_UNAVAILABLE','Your account plan does not include support.');return;} // Help remains available when access expires.
+      if(access.blocked)throw new Problem(403,'PLAN_EXPIRED','Plan access has ended. Contact the platform administrator.');
+      const readOnlyPost=method==='POST'&&(/^(leases\/[^/]+\/schedule-preview|move-outs\/leases\/[^/]+\/checks|tenants\/[^/]+\/identifiers\/reveal|tenants\/[^/]+\/identity\/[^/]+\/reveal)$/.test(suffix));
+      if(method!=='GET'&&!readOnlyPost)await requirePlanWrite(tx,ctx.accountId!);
+      const required=requestFeatures(path,method,body,query);
+      if(ctx.contextType==='membership'&&ctx.role!=='landlord')required.push('team');
+      if(ctx.role==='coowner')required.push('coowner_access');
+      if(ctx.contextType==='tenant')required.push('tenant_portal');
+      for(const feature of required)await requirePlanFeature(tx,ctx.accountId!,feature);
+    },ctx.accountId);
+  }
+  async assignPlan(ctx:Context,accountId:string,input:z.infer<typeof planAssignment>,key:string,requestId:string){
+    if(!/^[A-Za-z0-9._:-]{8,128}$/.test(key))throw bad('A valid Idempotency-Key is required.');
+    return this.db.tx(async tx=>{
+      await this.operator(tx,ctx);
+      if(!(await tx.query('SELECT lock_platform_pricing_operator($1,$2,$3) AS allowed',[ctx.userId,ctx.familyId,ctx.authVersion])).rows[0].allowed)throw denied();
+      await tx.query('SELECT id FROM landlord_accounts WHERE id=$1 FOR UPDATE',[accountId]);
+      const ledgerKey=digest('platform.plan:'+accountId+':'+key),hash=digest(canonical(input));
+      const prior=(await tx.query('SELECT request_hash,protected_result FROM provisioning_requests WHERE actor_user_id=$1 AND client_key=$2',[ctx.userId,ledgerKey])).rows[0];
+      if(prior){if(prior.request_hash!==hash)throw conflict('This plan request has different input.');return prior.protected_result;}
+      const current=await accountPlan(tx,accountId);this.version(current.version,input.version);
+      await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at,assigned_by)
+        VALUES($1,$2,'active',statement_timestamp(),((statement_timestamp() AT TIME ZONE 'UTC')+make_interval(months=>$3)) AT TIME ZONE 'UTC',$4)
+        ON CONFLICT(account_id) DO UPDATE SET plan_id=EXCLUDED.plan_id,access_kind='active',starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,assigned_by=EXCLUDED.assigned_by,version=account_subscriptions.version+1,updated_at=clock_timestamp()`,[accountId,input.planId,input.months,ctx.userId]);
+      const data=await accountPlan(tx,accountId);
+      await tx.query(`INSERT INTO account_subscription_events(account_id,plan_id,access_kind,starts_at,ends_at,actor_user_id,reason,request_id) VALUES($1,$2,'active',$3,$4,$5,$6,$7)`,[accountId,input.planId,data.startsAt,data.endsAt,ctx.userId,input.reason,requestId]);
+      await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',[ctx.userId,'account.plan_assigned',ctx.familyId,requestId]);
+      await tx.query('INSERT INTO provisioning_requests(actor_user_id,client_key,request_hash,protected_result) VALUES($1,$2,$3,$4)',[ctx.userId,ledgerKey,hash,JSON.stringify(data)]);
+      return data;
+    },accountId);
   }
   async sendSupport(ctx: Context, message: string, key: string, requestId: string, subject = 'General support') {
     return this.cmd.run(ctx, requestId, 'support.send', key, subject === 'General support' ? { message } : { message, subject },
@@ -322,6 +368,7 @@ export class AccountsService {
   ) {
     const seen = new Set<string>();
     if (role === 'coowner') {
+      await requirePlanFeature(tx,account,'coowner_access');
       if (!partyId || !grants.length)
         throw bad('Co-owner access requires an ownership party and explicit property permissions.');
       if (
@@ -1090,6 +1137,7 @@ export class AccountsService {
       ).rows[0];
       if (!i || i.state !== 'pending' || new Date(i.expires_at).getTime() <= Date.now())
         throw new Problem(422, 'INVALID_INVITATION', 'Invitation is invalid or expired.');
+        if(i.role_code!=='landlord'){await requirePlanWrite(tx,account);await requirePlanFeature(tx,account,'team');if(i.role_code==='coowner')await requirePlanFeature(tx,account,'coowner_access');}
       const user = (await tx.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [i.to_user_id]))
         .rows[0];
       if (user.status !== 'active') throw denied();

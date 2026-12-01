@@ -34,11 +34,13 @@ import {
   type AuthorizedContext,
   type ConnectedFile,
   type ConnectedUser,
+  type AccountPlan,
 } from '@/lib/foundation-client';
 import { Alert, Badge, Button, Card, DataTable, Field, FileUploadBox, KV, LogoutConfirmDialog, PageHeading, Select } from './ui';
 import { formatDateTime, formatEnumLabel } from '@/lib/display';
 type Foundation = Awaited<ReturnType<typeof foundationClient.foundation>>;
 export function ConnectedWorkspace() {
+  const [plan,setPlan]=useState<AccountPlan|null>(null);
   const router = useRouter(),
     sequence = useRef(0),
     activeContextRef = useRef<string | null>(null);
@@ -85,6 +87,12 @@ export function ConnectedWorkspace() {
     [parent, setParent] = useState(''),
     [chosen, setChosen] = useState<File | null>(null),
     [message, setMessage] = useState('');
+  useEffect(()=>{
+    if(!active)return;let live=true;
+    async function refresh(){try{const value=await foundationClient.subscription(active!.accountId);if(live)setPlan(value);}catch{if(live)setPlan(null);}}
+    const interval=setInterval(refresh,30000);window.addEventListener('focus',refresh);
+    return()=>{live=false;clearInterval(interval);window.removeEventListener('focus',refresh);};
+  },[active?.accountId]);
   useEffect(() => {
     let current = true;
     (async () => {
@@ -131,19 +139,23 @@ export function ConnectedWorkspace() {
     setRequestedProperty('');
     activeContextRef.current = null;
     setDetails(null);
+    setPlan(null);
     setResources([]);
     setFiles([]);
     setChosen(null);
     setParent('');
     try {
       await foundationClient.select(context);
+      const subscription=await foundationClient.subscription(context.accountId);
+      const workspaceAvailable=!subscription.blocked&&(context.contextType==='tenant'?subscription.features.includes('tenant_portal'):context.role==='landlord'||(subscription.features.includes('team')&&(context.role!=='coowner'||subscription.features.includes('coowner_access'))));
       const [detail, parents, rows] = await Promise.all([
         foundationClient.foundation(context.accountId),
-        foundationClient.resources(context.accountId),
-        foundationClient.files(context.accountId),
+        workspaceAvailable?foundationClient.resources(context.accountId):Promise.resolve([]),
+        workspaceAvailable?foundationClient.files(context.accountId):Promise.resolve([]),
       ]);
       if (current !== sequence.current) return;
       setActive(context);
+      setPlan(subscription);
       activeContextRef.current =
         context.accountId + ':' + context.contextType + ':' + context.contextId;
       setDetails(detail);
@@ -216,11 +228,15 @@ export function ConnectedWorkspace() {
       }} />;
   }
   const isLandlord = Boolean(user && (active ? active.role === 'landlord' : contexts.some((context) => context.role === 'landlord')));
-  const visible = (sections: LandlordSection[]) => !isLandlord || sections.includes(section);
+  const featureForSection:Partial<Record<LandlordSection,string>>={overview:'dashboard',properties:'buildings',tenants:'tenants',leases:'leases',invoices:'invoices',payments:'cash_records',deposits:'deposits',expenses:'expenses',approvals:'approvals','move-outs':'leases',reports:'reports',notifications:'reminders',support:'support',team:'team',audit:'audit'};
+  const roleAvailable=Boolean(plan&&(active?.contextType==='tenant'?plan.features.includes('tenant_portal'):active?.role==='landlord'||(plan.features.includes('team')&&(active?.role!=='coowner'||plan.features.includes('coowner_access')))));
+  const allowed=(section:LandlordSection)=>section==='settings'||(section==='support'&&plan?.state==='expired')||Boolean(plan&&!plan.blocked&&roleAvailable&&(!featureForSection[section]||plan.features.includes(featureForSection[section]!))&&(section!=='move-outs'||['leases','deposits','cash_records'].every(feature=>plan.features.includes(feature))));
+  const visible = (sections: LandlordSection[]) => sections.some(allowed)&&(!isLandlord || sections.includes(section));
   // The Move-outs composition shares already-loaded lease labels for display only.
   // Keep the resource options, ordering, IDs, requests and command callbacks intact.
   const financeWorkspace = (displayLeases: readonly Lease[] = []) => active && (
     <FinanceWorkspace
+      planFeatures={plan?.features}
       key={'finance:' + active.contextId + (isLandlord ? section : '')}
       view={isLandlord ? section as 'payments' | 'deposits' | 'move-outs' : 'all'}
       accountId={active.accountId}
@@ -252,6 +268,7 @@ export function ConnectedWorkspace() {
         </Alert>
         </>}
         {error && <Alert tone="error">{error}</Alert>}
+        {!isLandlord&&active&&plan&&(!roleAvailable||plan.blocked)&&<Alert>This account plan does not currently include your workspace access. Contact the landlord or platform administrator. Your sign-in and account security remain available.</Alert>}
         {message && <Alert tone="success">{message}</Alert>}
         {busy && !user && (
           <p className="inline-actions">
@@ -490,7 +507,7 @@ export function ConnectedWorkspace() {
                 }}
               />
             )}
-            {active?.contextType === 'tenant' && active.tenantId && (
+            {active?.contextType === 'tenant' && active.tenantId && roleAvailable && !plan?.blocked && (
               <TenantPortal key={'portal:' + active.contextId} accountId={active.accountId} />
             )}
             {active && (active.contextType === 'membership' || active.tenantId) && visible(['leases', 'move-outs']) && (
@@ -535,6 +552,7 @@ export function ConnectedWorkspace() {
             )}
             {active?.contextType === 'membership' && visible(['expenses', 'reports', 'approvals']) && (
               <AccountingReportsWorkspace
+                planFeatures={plan?.features}
                 key={'reports:' + active.contextId + (isLandlord ? section : '')}
                 view={isLandlord ? section as 'expenses' | 'reports' | 'approvals' : 'all'}
                 accountId={active.accountId}
@@ -622,9 +640,13 @@ export function ConnectedWorkspace() {
         )}
   </>);
   if (isLandlord && user) return <LandlordLayout user={user} contexts={contexts} active={active}
+    allowedSections={plan?landlordNavigation.filter(item=>allowed(item.id)).map(item=>item.id):['settings']}
     section={section} busy={busy} onSelect={select} onNavigate={navigate} onSignOut={signOut}
     onPlatform={platformPermissions.includes('accounts.provision') ? () => setPlatformView(true) : undefined}>
-    {content}
+    {plan?.state==='trial'&&<Alert>{plan.planName} free trial ends {formatDateTime(plan.endsAt!)}. A platform administrator can activate a plan; no payment is collected automatically.</Alert>}
+    {plan?.state==='expired'&&<Alert>Your {plan.planName} access ended {formatDateTime(plan.endsAt!)}. {plan.readOnly?'Your records are available to view; changes require plan activation.':plan.blocked?'Contact the platform administrator to activate a plan.':'Your administrator has enabled continued access while a plan is arranged.'}</Alert>}
+    {plan&&section==='settings'&&<Card title="Your plan"><p>{plan.planName} · {formatEnumLabel(plan.state)}{plan.endsAt?` · ends ${formatDateTime(plan.endsAt)}`:''}</p><p>Contact the platform administrator to activate or change plan access. This does not charge automatically.</p></Card>}
+    {plan&&!allowed(section)?<Card><p>This feature is not available under your current plan. Contact the platform administrator or open Settings to review plan access.</p><Button onClick={()=>navigate('settings')}>View plan access</Button></Card>:content}
   </LandlordLayout>;
   return (
     <div className="connected-shell">

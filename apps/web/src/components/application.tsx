@@ -570,6 +570,8 @@ export function Application() {
 function Auth() {
   const path = usePathname(), router = useRouter();
   const signupRequest=useRef({input:'',key:''});
+  const [trial,setTrial]=useState<{name:string;trialMonths:number}|null>(null),[trialError,setTrialError]=useState('');
+  useEffect(()=>{if(path!=='/signup')return;let current=true;setTrialError('');foundationClient.request<{plans:{id:string;name:string;trialMonths:number}[]}>('/public/billing',{credentials:'omit'}).then(data=>{const starter=data.plans.find(plan=>plan.id==='starter');if(!starter?.trialMonths)throw Error();if(current)setTrial(starter);}).catch(()=>{if(current)setTrialError('Trial settings could not be loaded. Refresh the page to try again.');});return()=>{current=false;};},[path]);
   const [feedback, setFeedback] = useState(''),
     [expired, setExpired] = useState(false);
   useEffect(() => {
@@ -631,9 +633,10 @@ function Auth() {
             </>
           ) : registering ? (
             <>
-              <h1 className="auth-heading">Get started for free</h1>
-              <p className="muted">Create your landlord workspace. No payment is required.</p>
-              <Form onCancel={()=>router.push('/login')} submit="Create free account" onSubmit={async f=>{
+              <h1 className="auth-heading">Start your free trial</h1>
+              <p className="muted">{trial?`${trial.name} is free for ${trial.trialMonths} calendar ${trial.trialMonths===1?'month':'months'}. A plan must then be activated; no payment is collected automatically.`:trialError?'Current trial settings are unavailable.':'Loading current trial settings…'}</p>
+              {trialError&&<Alert tone="error">{trialError}</Alert>}
+              {trial&&<Form onCancel={()=>router.push('/login')} submit="Start free trial" onSubmit={async f=>{
                 const input={name:String(f.get('name')),email:String(f.get('email')),phone:String(f.get('phone')),password:String(f.get('password'))};
                 const signature=JSON.stringify(input);
                 if(signupRequest.current.input!==signature)signupRequest.current={input:signature,key:crypto.randomUUID()};
@@ -644,7 +647,7 @@ function Auth() {
                 <Field label="Email address"><Input name="email" type="email" autoComplete="email" required maxLength={254} /></Field>
                 <Field label="Phone number" hint="Include your country code, for example +256."><Input name="phone" type="tel" autoComplete="tel" required minLength={7} maxLength={40} pattern={String.raw`\+?[0-9\s\(\)\-]+`} /></Field>
                 <Field label="Password" hint="Use at least 12 characters."><Input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
-              </Form>
+              </Form>}
               <p className="muted">Already have an account? <Link className="text-link" href="/login">Sign in</Link></p>
             </>
           ) : (

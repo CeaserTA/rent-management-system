@@ -1,5 +1,7 @@
 # Project delivery instructions
 
+Later local overlay CR-010: read `docs/changes/CR-010-plan-features-trials.md`. The user now requires administrator-configurable plan feature access and a finite Starter trial, initially one calendar month, replacing CR-009's permanently free Starter policy. Preserve existing authority/isolation, applied migrations and historical records. Automatic collection remains excluded.
+
 Later local overlay CR-009: read `docs/changes/CR-009-public-signup-billing.md`. The user now authorizes real free landlord signup and landing/backend integration. Landing account links use the dashboard's shared login/signup pages. Current platform administrators configure published pricing; existing provisioning remains. Preserve session checks, isolation, retry safety and applied migrations. Paid collection/automatic subscription activation is not included.
 
 Later local overlay CR-006: read `docs/changes/CR-006-support-replies.md` and `docs/implementation/phase-10/SUPPORT_REPLIES_REPORT.md`. Current platform administrators can reply to support messages; landlords read their account's saved messages and replies on the sidebar Support page. Preserve current authority/session checks, original-message/account binding, immutable replies, bounded history and idempotent retries. Replies are in-app; email delivery is not implied. Applied migrations through 0022 are immutable.

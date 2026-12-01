@@ -12,6 +12,7 @@ export interface ConnectedUser {
   displayName: string;
   normalizedLogin?: string;
 }
+export interface AccountPlan {version:number;planId:string|null;planName:string;state:'legacy'|'trial'|'active'|'expired';startsAt:string|null;endsAt:string|null;features:string[];readOnly:boolean;blocked:boolean}
 export interface ConnectedFile {
   id: string;
   parentId: string;
@@ -44,11 +45,11 @@ class FoundationClient {
     try {
       response = await fetch(base + '/api/v1' + path, {
         ...options,
-        credentials: 'include',
+        credentials: options.credentials??'include',
         cache: 'no-store',
         headers: {
           ...(options.body instanceof Blob ? {} : { 'Content-Type': 'application/json' }),
-          ...(this.access ? { Authorization: 'Bearer ' + this.access } : {}),
+          ...(this.access&&options.credentials!=='omit' ? { Authorization: 'Bearer ' + this.access } : {}),
           ...options.headers,
         },
       });
@@ -172,6 +173,7 @@ class FoundationClient {
       domainModulesConnected: boolean;
     }>('/accounts/' + account + '/foundation');
   }
+  async subscription(account:string){return this.request<AccountPlan>('/accounts/'+account+'/subscription');}
   async resources(account: string) {
     const rows: {
       id: string;

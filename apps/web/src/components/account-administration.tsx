@@ -12,6 +12,7 @@ import {
   type PrincipalInvitationResult,
 } from '@/lib/accounts-client';
 import { Plus } from 'lucide-react';
+import {AccountPlanEditor} from './account-plan-editor';
 import { formatDateTime, formatEnumLabel } from '@/lib/display';
 import { Alert, Badge, Button, Card, CopyReference, DataTable, Drawer, Field, Form, Input, PageHeading, Select } from './ui';
 type Resource = {
@@ -41,6 +42,7 @@ export function AccountAdministration({
   view?: 'all' | 'profile' | 'team';
 }) {
   const [setup, setSetup] = useState<(PrincipalInvitationResult['invitation'] & { name: string }) | null>(null);
+  const [planAccount,setPlanAccount]=useState<PlatformAccount|null>(null);
   const [generating, setGenerating] = useState(false);
   const [platform, setPlatform] = useState<PlatformAccount[]>([]),
     [profile, setProfile] = useState<AccountProfile | null>(null),
@@ -67,7 +69,7 @@ export function AccountAdministration({
         ]);
         setProfile(p);
         setCapabilities(c);
-        if (c.manageMembers) {
+        if (c.manageMembers && view!=='profile') {
           const [m, i] = await Promise.all([
             accountsClient.members(accountId),
             accountsClient.invitations(accountId),
@@ -127,6 +129,7 @@ export function AccountAdministration({
       )}
       {error && <Alert tone="error">{error}</Alert>}
       {message && <Alert tone="success">{message}</Alert>}
+      {planAccount&&<AccountPlanEditor account={planAccount} onClose={()=>setPlanAccount(null)} />}
       {setup?.setupUrl && (
         <Card title={'Account setup link: ' + setup.name} className="setup-link-card">
           <p>Share this single-use link with the intended principal landlord. It expires {formatDateTime(setup.expiresAt)}.</p>
@@ -167,7 +170,7 @@ export function AccountAdministration({
               {
                 label: 'Action',
                 render: (a) =>
-                  a.state === 'draft' ? (
+                  <div className="inline-actions"><Button variant="ghost" onClick={()=>setPlanAccount(a)}>Manage plan</Button>{a.state === 'draft' ? (
                     <Button
                       variant="ghost"
                       disabled={generating}
@@ -176,8 +179,8 @@ export function AccountAdministration({
                       Generate setup link
                     </Button>
                   ) : (
-                    'Recorded'
-                  ),
+                    null
+                  )}</div>,
               },
             ]}
           />

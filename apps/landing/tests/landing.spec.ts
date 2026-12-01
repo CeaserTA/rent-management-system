@@ -54,7 +54,9 @@ test('PUB-001 PUB-003: shared auth links and published pricing without account w
   await expect(page.locator('header').getByRole('link',{name:'Sign in',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/login');
   await expect(page.locator('.hero-actions').getByRole('link',{name:'Get started free',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/signup');
   await expect(page.locator('.price-card')).toHaveCount(3);
-  await expect(page.locator('.price-card').first()).toContainText('Free');
+  await expect(page.locator('.price-card').first()).toContainText('1 month free');
+  await expect(page.locator('.price-card').first()).toContainText('Price to be confirmed');
+  await expect(page.locator('.price-card').first().getByRole('link',{name:'Try free',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/signup');
   const growth=page.locator('.price-card').nth(1);
   await expect(growth).toContainText('50,000');
   await page.getByRole('button',{name:'Annually',exact:true}).click();
@@ -140,7 +142,7 @@ test('PUB-001 LAND-004: every account entry uses canonical pages with accessible
   for(const width of [1440,768,375]){
     await page.setViewportSize({width,height:1000});await page.goto('/');await expect(page.locator('.price-card')).toHaveCount(3);
     for(const selector of ['.hero-actions>a:first-child','.price-card:nth-child(1) .button','.price-card:nth-child(2) .button','.price-card:nth-child(3) .button','.closing-signup>a','.footer-create']){
-      const link=page.locator(selector);await expect(link).toHaveText('Get started free');await expect(link).toHaveAttribute('href','http://127.0.0.1:3000/signup');expect(await link.evaluate(node=>node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+      const link=page.locator(selector);await expect(link).toHaveText(selector.includes('price-card')?(selector.includes('(1)')?'Try free':'Start a Starter trial'):'Get started free');await expect(link).toHaveAttribute('href','http://127.0.0.1:3000/signup');expect(await link.evaluate(node=>node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     }
     await expect(page.getByRole('navigation',{name:'Footer navigation'}).getByRole('link',{name:'Platform admin',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/login');
   }
@@ -157,8 +159,8 @@ test('LAND-001 LAND-002 LP-11: connected fictional workflow and published pricin
   await expect(workflow).toHaveAccessibleDescription(/Illustrative example only\. These fictional records/);
   for (const cycle of ['Monthly','Annually']) {
     await page.getByRole('button', {name:cycle,exact:true}).click();
-    await expect(page.locator('#pricing')).toContainText('No payment is required to get started.');
-    await expect(page.locator('.plan-price').first()).toHaveText('Free');
+    await expect(page.locator('#pricing')).toContainText('there are no automatic charges.');
+    await expect(page.locator('.plan-price').first()).toHaveText('Price to be confirmed');
   }
 });
 
