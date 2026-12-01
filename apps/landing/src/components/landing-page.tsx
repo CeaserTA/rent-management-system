@@ -2,9 +2,10 @@
 
 import Image from 'next/image';
 import {useRef, useState} from 'react';
-import {ArrowDown, ArrowRight, BarChart3, Building2, Check, CheckCircle2, ChevronDown, Info, Menu, ReceiptText, ShieldCheck, Users, Wallet, X} from 'lucide-react';
-import {pricing, questions, signupPreview, systemCapabilities, type BillingCycle, type PlanId} from '@/lib/site-content';
-import {AccountDialog, type AccountMode} from './account-dialog';
+import {ArrowDown, ArrowRight, BarChart3, Building2, Check, CheckCircle2, ChevronDown, Menu, ReceiptText, ShieldCheck, Users, Wallet, X} from 'lucide-react';
+import {questions} from '@/lib/site-content';
+import {workspaceLinks} from '@/lib/workspace-links';
+import {PublicPricing} from './public-pricing';
 import {PortfolioPreview} from './portfolio-preview';
 import {FinancePreview} from './finance-preview';
 
@@ -23,40 +24,20 @@ const featureGroups = [
   {title: 'Ownership & insights', icon: ShieldCheck, items: features.slice(4, 6)},
 ];
 
-function workspaceUrl() {
-  const value = process.env.NEXT_PUBLIC_WORKSPACE_URL;
-  if (!value) return null;
-  try {const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) ? url.href : null;} catch {return null;}
-}
-
 export function LandingPage() {
   const [menu, setMenu] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const accountTrigger = useRef<HTMLButtonElement | null>(null);
-  const [cycle, setCycle] = useState<BillingCycle>('monthly');
-  const [accountMode, setAccountMode] = useState<AccountMode | null>(null);
-  const [plan, setPlan] = useState<PlanId>('starter');
   const [openQuestion, setOpenQuestion] = useState<number | null>(0);
-  const loginUrl = workspaceUrl();
-  function rememberTrigger(trigger: HTMLButtonElement) {
-    accountTrigger.current = trigger.closest('#mobile-navigation') ? menuButton.current : trigger;
-  }
-  function returnFocus() {
-    const trigger = accountTrigger.current;
-    if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus({preventScroll: true});
-    else menuButton.current?.focus({preventScroll: true});
-  }
-  function signup(trigger: HTMLButtonElement, value: PlanId = 'starter') {rememberTrigger(trigger); setPlan(value); setMenu(false); setAccountMode('signup');}
-  function signin(trigger: HTMLButtonElement, mode: 'signin' | 'admin') {rememberTrigger(trigger); setMenu(false); if (loginUrl) window.location.assign(loginUrl); else setAccountMode(mode);}
+  const links=workspaceLinks();
   return <>
     <a href="#main-content" className="skip-link">Skip to content</a>
     <header className="site-header">
       <div className="container header-inner">
         <a href="#home" className="site-brand" aria-label="Rent Management System home"><Image src="/brand/logo.png" width={190} height={75} priority alt="Rent Management System" /></a>
         <nav className="desktop-nav" aria-label="Main navigation"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a><a href="#faq">FAQs</a></nav>
-        <div className="header-actions"><button className="button text-button sign-in" onClick={event => signin(event.currentTarget, 'signin')}>Sign in</button><button ref={menuButton} className="menu-toggle" aria-expanded={menu} aria-controls={menu ? 'mobile-navigation' : undefined} aria-label={menu ? 'Close navigation' : 'Open navigation'} onClick={() => setMenu(value => !value)}>{menu ? <X size={23} /> : <Menu size={23} />}</button></div>
+        <div className="header-actions"><a className="button text-button sign-in" href={links.signin}>Sign in</a><button ref={menuButton} className="menu-toggle" aria-expanded={menu} aria-controls={menu ? 'mobile-navigation' : undefined} aria-label={menu ? 'Close navigation' : 'Open navigation'} onClick={() => setMenu(value => !value)}>{menu ? <X size={23} /> : <Menu size={23} />}</button></div>
       </div>
-      {menu && <nav id="mobile-navigation" className="mobile-nav" aria-label="Mobile navigation" onKeyDown={event => {if (event.key === 'Escape') {setMenu(false);menuButton.current?.focus();}}}>{[['Features','#features'], ['How it works','#how-it-works'], ['Pricing','#pricing'], ['FAQs','#faq']].map(([label, href]) => <a href={href} key={href} onClick={() => setMenu(false)}>{label}</a>)}<button onClick={event => signin(event.currentTarget, 'signin')}>Sign in</button></nav>}
+      {menu && <nav id="mobile-navigation" className="mobile-nav" aria-label="Mobile navigation" onKeyDown={event => {if (event.key === 'Escape') {setMenu(false);menuButton.current?.focus();}}}>{[['Features','#features'], ['How it works','#how-it-works'], ['Pricing','#pricing'], ['FAQs','#faq']].map(([label, href]) => <a href={href} key={href} onClick={() => setMenu(false)}>{label}</a>)}<a href={links.signin}>Sign in</a></nav>}
     </header>
 
     <main id="main-content">
@@ -66,7 +47,7 @@ export function LandingPage() {
             <h1 id="hero-title">Run every building, tenant and rent payment <span>from one place.</span></h1>
             <p>Keep leases, rent invoices and cash records connected to the right building.</p>
             <div className="hero-actions">
-              <button className="button primary large hero-create-compact" onClick={event => signup(event.currentTarget)}>{signupPreview.label}</button>
+              <a className="button primary large hero-create-compact" href={links.signup}>Get started free</a>
             <a className="button secondary large" href="#features">Explore the features</a></div>
           </div>
           <div className="hero-portfolio"><PortfolioPreview /></div>
@@ -106,35 +87,19 @@ export function LandingPage() {
         </ol>
       </div></section>
 
-      <section className="section pricing-section" id="pricing" aria-labelledby="pricing-title"><div className="container"><div className="section-heading centered"><h2 id="pricing-title">Pricing, in progress.</h2><p>Starter, Growth and Portfolio are draft names. Prices, limits and plan differences are awaiting confirmation. No subscriptions are available here.</p></div>
-        <div className="billing-switch" role="group" aria-label="Billing preference, preview only" aria-describedby="pricing-preference-note"><button aria-pressed={cycle === 'monthly'} onClick={() => setCycle('monthly')}>Monthly</button><button aria-pressed={cycle === 'annually'} onClick={() => setCycle('annually')}>Annually</button></div>
-        <p className="pricing-notice" id="pricing-preference-note"><Info size={17} aria-hidden="true" /><span>This changes the form’s preview preference only. It does not select a subscription.</span></p>
-
-        <div className="pricing-grid">{pricing.plans.map(item => {
-          const amount = cycle === 'monthly' ? item.monthly : item.annually;
-          return <article className="price-card" key={item.id} aria-labelledby={'plan-' + item.id}>
-            <div className="plan-title"><h3 id={'plan-' + item.id}>{item.name}</h3><span>Draft</span></div>
-            <div className="plan-price">{amount === null ? <strong className="price-pending">Price not set</strong> : <><strong>{new Intl.NumberFormat('en-UG', {style:'currency',currency:pricing.currency,maximumFractionDigits:0}).format(amount)}</strong><span>{cycle === 'monthly' ? '/ month' : '/ year'}</span></>}</div>
-            <p className="plan-description">No plan differences have been confirmed.</p>
-            <button className="button primary full" aria-describedby={'plan-' + item.id} onClick={event => signup(event.currentTarget, item.id)}>{signupPreview.label}</button>
-            <small className="plan-billing-note">{cycle === 'monthly' ? 'Monthly' : 'Annual'} preference · preview only</small>
-          </article>;
-        })}</div>
-        <div className="pricing-capabilities"><h3>Current system capabilities</h3><p>These describe the system, not differences between the draft plans.</p><ul>{systemCapabilities.map(feature => <li key={feature}><Check size={18} aria-hidden="true" /><span>{feature}</span></li>)}</ul></div>
-      </div></section>
+      <PublicPricing signupUrl={links.signup} />
 
       <section className="section faq-section" id="faq" aria-labelledby="faq-title"><div className="container faq-grid"><div className="section-heading"><h2 id="faq-title">Good questions.<br />Clear answers.</h2><p>Get to know the workspace before you get started.</p></div><div className="faq-list">{questions.map((item,index) => <article className="faq-item" data-open={openQuestion === index} key={item.question}><h3><button aria-expanded={openQuestion === index} aria-controls={'faq-answer-' + index} onClick={() => setOpenQuestion(value => value === index ? null : index)}>{item.question}<ChevronDown size={20} aria-hidden="true" /></button></h3><div className="faq-answer" id={'faq-answer-' + index} data-open={openQuestion === index} aria-hidden={openQuestion !== index}><div className="faq-answer-inner"><p>{item.answer}</p></div></div></article>)}</div></div></section>
 
-      <section className="cta-section" aria-labelledby="cta-title"><div className="container"><div className="cta-panel"><div><h2 id="cta-title">Give your rentals<br />a place to come together.</h2><p>One workspace for the portfolio you’ve worked to build.</p><p className="cta-proof">Buildings, leases and cash receipts, connected.</p></div><div className="closing-signup"><button className="button accent large" onClick={event => signup(event.currentTarget)}>{signupPreview.label}</button></div></div></div></section>
+      <section className="cta-section" aria-labelledby="cta-title"><div className="container"><div className="cta-panel"><div><h2 id="cta-title">Give your rentals<br />a place to come together.</h2><p>One workspace for the portfolio you’ve worked to build.</p><p className="cta-proof">Buildings, leases and cash receipts, connected.</p></div><div className="closing-signup"><a className="button accent large" href={links.signup}>Get started free</a></div></div></div></section>
     </main>
 
     <footer className="site-footer"><div className="container footer-main"><div className="footer-brand-column"><a className="site-brand footer-brand" href="#home" aria-label="Rent Management System home"><Image src="/brand/logo.png" width={190} height={75} alt="Rent Management System" /></a><p>A clearer view of your rentals.</p></div>
       <nav aria-label="Footer navigation">
         <div className="footer-group"><h3>Product</h3><a href="#features">Features</a><a href="#pricing">Pricing</a></div>
         <div className="footer-group"><h3>Support</h3><a href="#faq">Help & FAQs</a></div>
-        <div className="footer-group footer-account"><h3>Account</h3><button onClick={event => signin(event.currentTarget, 'signin')}>Sign in</button><button className="footer-create" onClick={event => signup(event.currentTarget)}>{signupPreview.label}</button><button onClick={event => signin(event.currentTarget, 'admin')}>Platform admin</button></div>
+        <div className="footer-group footer-account"><h3>Account</h3><a href={links.signin}>Sign in</a><a className="footer-create" href={links.signup}>Get started free</a><a href={links.signin}>Platform admin</a></div>
       </nav>
     </div><div className="container footer-bottom"><span>© {new Date().getFullYear()} Rent Management System</span><span>Built for independent landlords.</span></div></footer>
-    {accountMode && <AccountDialog key={accountMode + plan + cycle} mode={accountMode} plan={plan} cycle={cycle} onClose={() => setAccountMode(null)} onReturnFocus={returnFocus} />}
   </>;
 }

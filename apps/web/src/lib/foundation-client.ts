@@ -78,6 +78,13 @@ class FoundationClient {
     this.epoch++;
     return data;
   }
+  async signup(input:{name:string;email:string;phone:string;password:string},key:string) {
+    const data=await this.request<{accessToken:string;csrfToken:string;user:ConnectedUser;contexts:AuthorizedContext[]}>('/auth/signup',{
+      method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(input),
+    });
+    this.access=data.accessToken;this.verification=data.csrfToken;this.epoch++;
+    return data;
+  }
   async restore() {
     if (!this.refreshFlight)
       this.refreshFlight = this.restoreOnce().finally(() => {

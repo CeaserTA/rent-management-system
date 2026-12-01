@@ -1,5 +1,7 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {publicCatalog} from './public-catalog-fixture';
+test.beforeEach(async({page})=>{await page.route('**/api/v1/public/billing',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:publicCatalog})}));});
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 
@@ -46,68 +48,26 @@ test('LAND-001 LP-11: one-page sections, actual dashboard captures and FAQ navig
   expect(errors).toEqual([]);
 });
 
-test('LAND-002 LAND-003 LP-11: annual preference, plan selection and honest signup preview without writes', async ({page}) => {
-  const writes: string[] = [];page.on('request', request => {if (request.method() !== 'GET') writes.push(request.method() + ' ' + request.url());});
+test('PUB-001 PUB-003: shared auth links and published pricing without account writes', async ({page}) => {
+  const writes:string[]=[];page.on('request',request=>{if(request.method()!=='GET')writes.push(request.url());});
   await page.goto('/');
+  await expect(page.locator('header').getByRole('link',{name:'Sign in',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/login');
+  await expect(page.locator('.hero-actions').getByRole('link',{name:'Get started free',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/signup');
   await expect(page.locator('.price-card')).toHaveCount(3);
-  await expect(page.locator('#pricing .section-heading')).toContainText('plan differences are awaiting confirmation');
-  await expect(page.locator('.price-card.featured')).toHaveCount(0);
-  await expect(page.locator('.price-pending')).toHaveText(['Price not set', 'Price not set', 'Price not set']);
-  await expect(page.locator('.pricing-capabilities li')).toHaveCount(6);
-  await expect(page.locator('#pricing')).not.toContainText('Featured plan');
-  await expect(page.locator('#pricing')).not.toContainText('no charge today');
-  await page.getByRole('button', {name: 'Annually', exact: true}).click();
-  await expect(page.getByRole('button', {name: 'Annually', exact: true})).toHaveAttribute('aria-pressed', 'true');
-  const growth = page.locator('.price-card').filter({hasText: 'Growth'}).getByRole('button', {name: 'Create an account', exact: true});
-  await growth.click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Draft plan preference', {exact: true})).toHaveValue('growth');
-  await expect(dialog).toContainText('Annual billing preference');
-  await dialog.getByRole('button', {name: 'Preview sign-up', exact: true}).click();
-  await expect(dialog.getByRole('status')).toHaveCount(0);
-  await dialog.getByLabel('Full name', {exact: true}).fill('Example Landlord');
-  await dialog.getByLabel('Email address', {exact: true}).fill('landlord@example.test');
-  await dialog.getByLabel('Phone number', {exact: true}).fill('not-a-number');
-  await dialog.getByRole('button', {name: 'Preview sign-up', exact: true}).click();
-  await expect(dialog.getByRole('alert')).toContainText('Enter a phone number');
-  await expect(dialog.getByLabel('Phone number', {exact: true})).toHaveAttribute('aria-invalid', 'true');
-  await expect(dialog.getByLabel('Phone number', {exact: true})).toHaveAccessibleDescription(/Enter a phone number/);
-  await expect(dialog.getByLabel('Phone number', {exact: true})).toBeFocused();
-  await expect(dialog.getByLabel('Full name', {exact: true})).toHaveValue('Example Landlord');
-  await dialog.getByLabel('Phone number', {exact: true}).fill('+256 700 000 000');
-  await dialog.getByLabel('Full name', {exact: true}).fill('  ');
-  await dialog.getByRole('button', {name: 'Preview sign-up', exact: true}).click();
-  await expect(dialog.getByLabel('Full name', {exact: true})).toHaveAttribute('aria-invalid', 'true');
-  await expect(dialog.getByLabel('Full name', {exact: true})).toHaveAccessibleDescription('Enter your full name.');
-  await expect(dialog.getByLabel('Full name', {exact: true})).toBeFocused();
-  await expect(dialog.getByLabel('Phone number', {exact: true})).not.toHaveAttribute('aria-invalid', 'true');
-  await expect(dialog.getByLabel('Phone number', {exact: true})).not.toHaveAttribute('aria-describedby');
-  expect((await new AxeBuilder({page}).include('[role="dialog"]').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
-  await dialog.getByLabel('Full name', {exact: true}).fill('Example Landlord');
-  await dialog.getByRole('button', {name: 'Preview sign-up', exact: true}).click();
-  await expect(dialog.getByRole('status')).toContainText('Your details have not been sent or saved');
-  await expect(dialog).toContainText('No account was created');
-  await dialog.getByRole('button', {name: 'Back to the page', exact: true}).click();
-  await expect(growth).toBeFocused();
-  expect(writes).toEqual([]);
-  expect(await page.evaluate(() => ({local: localStorage.length, session: sessionStorage.length}))).toEqual({local: 0, session: 0});
+  await expect(page.locator('.price-card').first()).toContainText('Free');
+  const growth=page.locator('.price-card').nth(1);
+  await expect(growth).toContainText('50,000');
+  await page.getByRole('button',{name:'Annually',exact:true}).click();
+  await expect(growth).toContainText('500,000');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(writes).toEqual([]);expect(await page.evaluate(()=>({local:localStorage.length,session:sessionStorage.length}))).toEqual({local:0,session:0});
 });
 
-test('LAND-003 LP-11: landlord and platform administrator sign-in remain disconnected previews', async ({page}) => {
-  const writes: string[] = [];page.on('request', request => {if (request.method() !== 'GET') writes.push(request.url());});
-  await page.goto('/');
-  for (const name of ['Sign in','Platform admin']) {
-    await (name === 'Sign in' ? page.locator('header').getByRole('button', {name, exact:true}) : page.getByRole('navigation', {name:'Footer navigation'}).getByRole('button', {name, exact:true})).click();
-    const dialog = page.getByRole('dialog');
-    if (name === 'Platform admin') await expect(dialog.getByRole('heading', {name: 'Platform administrator', exact: true})).toBeVisible();
-    await dialog.getByLabel('Email address', {exact: true}).fill('example@example.test');
-    await dialog.getByLabel('Password', {exact: true}).fill('EXAMPLE-PREVIEW-ONLY');
-    await dialog.getByRole('button', {name: 'Preview sign-in', exact: true}).click();
-    await expect(dialog).toContainText('No account was created, no sign-in took place');
-    await dialog.getByRole('button', {name: 'Back to the page', exact: true}).click();
-    await expect(name === 'Sign in' ? page.locator('header').getByRole('button', {name, exact:true}) : page.getByRole('navigation', {name:'Footer navigation'}).getByRole('button', {name, exact:true})).toBeFocused();
-  }
-  expect(writes).toEqual([]);
+test('PUB-003: unavailable pricing has an honest error state and keeps free signup accessible',async({page})=>{
+  await page.route('**/api/v1/public/billing',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}));
+  await page.goto('/');await expect(page.locator('#pricing').getByRole('alert')).toContainText('Pricing is temporarily unavailable');
+  await expect(page.locator('.price-card')).toHaveCount(0);
+  await expect(page.locator('#pricing').getByRole('link',{name:'Get started free',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/signup');
 });
 
 test('LAND-004 LP-11 LP-40: responsive page, pricing and signup accessibility at three widths', async ({page}) => {
@@ -172,45 +132,21 @@ test('LAND-004 LP-11 LP-40: responsive page, pricing and signup accessibility at
     await expect(page.locator('.phone-mockup')).toBeVisible();
     if (width === 1440) expect(await page.locator('.laptop-mockup').evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(700);
     if (width === 375) expect(await page.locator('.phone-mockup').evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(180);
-    const growth = page.locator('.price-card').filter({hasText: 'Growth'}).getByRole('button', {name: 'Create an account', exact: true});
-    await growth.click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByLabel('Full name', {exact: true})).toBeFocused();
-    expect((await new AxeBuilder({page}).include('[role="dialog"]').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1)).toBe(true);
-    await page.screenshot({path: resolve(captures, 'signup-' + width + '.png'), fullPage: true});
-    await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(growth).toBeFocused();
   }
   writeFileSync(resolve(captures,'../layout-results.json'), JSON.stringify(results,null,2));
 });
 
-test('LAND-003 LAND-004 LP-11 LP-40: signup entry and focus return after navigation cleanup', async ({page}) => {
-  for (const width of [1366,1024,390]) {
-    await page.setViewportSize({width,height:width === 390 ? 844 : 1000});
-    await page.goto('/');
-    const selectors = ['.hero-actions>button', '.price-card:nth-child(1) button', '.price-card:nth-child(2) button', '.price-card:nth-child(3) button', '.closing-signup>button', '.footer-create'];
-    for (const [index, selector] of selectors.entries()) {
-      const trigger = page.locator(selector);
-      await expect(trigger).toHaveText('Create an account');
-      await trigger.click();
-      await expect(page.getByRole('dialog')).toContainText('Preview only. Use example details; nothing is sent or saved.');
-      await expect(page.getByRole('dialog').getByLabel('Full name', {exact:true})).toBeFocused();
-      if (index % 2) await page.getByRole('button', {name:'Close dialog',exact:true}).click();
-      else await page.keyboard.press('Escape');
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(trigger).toBeFocused();
+test('PUB-001 LAND-004: every account entry uses canonical pages with accessible touch targets',async({page})=>{
+  for(const width of [1440,768,375]){
+    await page.setViewportSize({width,height:1000});await page.goto('/');await expect(page.locator('.price-card')).toHaveCount(3);
+    for(const selector of ['.hero-actions>a:first-child','.price-card:nth-child(1) .button','.price-card:nth-child(2) .button','.price-card:nth-child(3) .button','.closing-signup>a','.footer-create']){
+      const link=page.locator(selector);await expect(link).toHaveText('Get started free');await expect(link).toHaveAttribute('href','http://127.0.0.1:3000/signup');expect(await link.evaluate(node=>node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     }
-    if (width === 390) {
-      await page.getByRole('button', {name:'Open navigation',exact:true}).click();
-      await page.getByRole('navigation', {name:'Mobile navigation',exact:true}).getByRole('button', {name:'Sign in',exact:true}).click();
-      await expect(page.getByRole('dialog')).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('button', {name:'Open navigation',exact:true})).toBeFocused();
-    }
+    await expect(page.getByRole('navigation',{name:'Footer navigation'}).getByRole('link',{name:'Platform admin',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/login');
   }
 });
 
-test('LAND-001 LAND-002 LP-11: connected fictional workflow and provisional pricing', async ({page}) => {
+test('LAND-001 LAND-002 LP-11: connected fictional workflow and published pricing', async ({page}) => {
   await page.goto('/');
   const workflow = page.locator('.rental-workflow');
   await expect(workflow.locator('dt')).toHaveText(['Building','Unit','Tenant','Lease','Rent invoice','Cash payment','Receipt / record']);
@@ -221,8 +157,8 @@ test('LAND-001 LAND-002 LP-11: connected fictional workflow and provisional pric
   await expect(workflow).toHaveAccessibleDescription(/Illustrative example only\. These fictional records/);
   for (const cycle of ['Monthly','Annually']) {
     await page.getByRole('button', {name:cycle,exact:true}).click();
-    await expect(page.locator('#pricing')).toContainText('No subscriptions are available here.');
-    await expect(page.locator('.plan-price')).toHaveText(['Price not set','Price not set','Price not set']);
+    await expect(page.locator('#pricing')).toContainText('No payment is required to get started.');
+    await expect(page.locator('.plan-price').first()).toHaveText('Free');
   }
 });
 

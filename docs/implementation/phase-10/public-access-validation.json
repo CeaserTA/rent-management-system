@@ -1,0 +1,472 @@
+{
+  "recorded_on": "2026-12-01",
+  "status": "local_complete_for_review",
+  "acceptance": "awaiting_user_review",
+  "authority": "docs/changes/CR-009-public-signup-billing.md",
+  "source_requirements": [
+    "PUB-001",
+    "PUB-002",
+    "PUB-003",
+    "PUB-004"
+  ],
+  "work_packages": [
+    "LP-08",
+    "LP-11",
+    "LP-13",
+    "LP-40"
+  ],
+  "original_phase_count": 11,
+  "additional_original_phases_completed": 0,
+  "original_phase_acceptance_changed": false,
+  "external_deployment_performed": false,
+  "typechecks": {
+    "web": true,
+    "api": true,
+    "landing": true
+  },
+  "production_builds": {
+    "web": true,
+    "api": true,
+    "landing_static_export": true
+  },
+  "unit_tests": {
+    "web": 30,
+    "api": 20
+  },
+  "landing_browser_tests": {
+    "startTime": "2026-12-01T09:10:16.498Z",
+    "duration": 85164.32800000001,
+    "expected": 8,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "isolated_api_and_browser": {
+    "database": "disposable_test_database",
+    "checks": [
+      "anonymous free catalog; no private or unpublished data",
+      "validation, role/account injection and untrusted signup origin rejected",
+      "atomic private registration, password hashing, automatic session and idempotent retry",
+      "independent landlord accounts and cross-account access denied",
+      "existing dashboard login, CSRF-protected refresh and cookie sessions",
+      "admin pricing publication, strict free plan, stale versions, retries and public projection",
+      "revoked admin cannot replay a previously successful pricing write",
+      "existing administrator provisioning preserved",
+      "signup abuse throttling",
+      "browser: landing links to canonical login/signup; real isolated signup reaches landlord dashboard; admin edits appear publicly; responsive and axe checks"
+    ],
+    "browser": true
+  },
+  "hydration_safety": {
+    "shared_form_method": "post",
+    "disabled_until_hydrated": true,
+    "javascript_disabled_browser_passed": true,
+    "landlord_signin_after_return_from_landing_passed": true
+  },
+  "applied_migration": "0024_public_signup_pricing",
+  "prior_applied_migrations_modified": false,
+  "approved_specifications_modified": false,
+  "default_live_catalog": {
+    "version": 1,
+    "currency": "UGX",
+    "published_plans": [
+      "starter"
+    ],
+    "monthly": 0,
+    "annually": 0
+  },
+  "layout": [
+    {
+      "width": 1440,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 400,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 768,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "72px",
+        "paddingBottom": "72px",
+        "headerGap": "36px",
+        "bodyGap": "48px",
+        "headerColumns": 2,
+        "bodyColumns": 2,
+        "headerBottomDifference": 0,
+        "leftDifference": 0,
+        "imageHeight": 306.03125,
+        "bodyTopDifference": 0,
+        "imageBeforeTopics": false
+      },
+      "violations": []
+    },
+    {
+      "width": 375,
+      "layout": {
+        "pageOverflow": false,
+        "smallControls": [],
+        "overflowingCards": []
+      },
+      "featureLayout": {
+        "paddingTop": "48px",
+        "paddingBottom": "48px",
+        "headerGap": "32px",
+        "bodyGap": "32px",
+        "headerColumns": 1,
+        "bodyColumns": 1,
+        "headerBottomDifference": 75.59375,
+        "leftDifference": 0,
+        "imageHeight": 280,
+        "bodyTopDifference": 312,
+        "imageBeforeTopics": true
+      },
+      "violations": []
+    }
+  ],
+  "themes": [
+    {
+      "colorScheme": "light",
+      "width": 1440,
+      "geometry": {
+        "cardHeights": [
+          382.703125,
+          382.703125,
+          382.703125
+        ],
+        "previewWidth": 613.609375,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 587.609375,
+        "cashContentWidth": 588,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "light",
+      "width": 768,
+      "geometry": {
+        "cardHeights": [
+          476.09375,
+          476.09375,
+          476.09375
+        ],
+        "previewWidth": 620,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 594,
+        "cashContentWidth": 594,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "light",
+      "width": 375,
+      "geometry": {
+        "cardHeights": [
+          309.046875,
+          309.046875,
+          377.875
+        ],
+        "previewWidth": 335,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 309,
+        "cashContentWidth": 640,
+        "connector": "none",
+        "footerColumns": 1,
+        "faqColumns": 1,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "0px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 1440,
+      "geometry": {
+        "cardHeights": [
+          382.703125,
+          382.703125,
+          382.703125
+        ],
+        "previewWidth": 613.609375,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 587.609375,
+        "cashContentWidth": 588,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 768,
+      "geometry": {
+        "cardHeights": [
+          476.09375,
+          476.09375,
+          476.09375
+        ],
+        "previewWidth": 620,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 594,
+        "cashContentWidth": 594,
+        "connector": "none",
+        "footerColumns": 3,
+        "faqColumns": 2,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "72px",
+            "72px"
+          ],
+          [
+            "0px",
+            "64px"
+          ],
+          [
+            "72px",
+            "72px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    },
+    {
+      "colorScheme": "dark",
+      "width": 375,
+      "geometry": {
+        "cardHeights": [
+          309.046875,
+          309.046875,
+          377.875
+        ],
+        "previewWidth": 335,
+        "statsBeforeCash": true,
+        "cashWindowWidth": 309,
+        "cashContentWidth": 640,
+        "connector": "none",
+        "footerColumns": 1,
+        "faqColumns": 1,
+        "pageOverflow": false,
+        "paddings": [
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ],
+          [
+            "0px",
+            "48px"
+          ],
+          [
+            "48px",
+            "48px"
+          ]
+        ],
+        "colorScheme": "light"
+      },
+      "violations": []
+    }
+  ],
+  "signup_and_admin_layout_widths": [
+    1440,
+    768,
+    375
+  ],
+  "signup_and_admin_selected_axe_violations": 0,
+  "limits": [
+    "Email ownership verification is not newly implemented or claimed",
+    "Paid plan activation, subscription collection and payment gateway not implemented",
+    "Existing production/provider release gates remain deferred"
+  ],
+  "hashes": {
+    "apps/api/src/accounts.ts": "e6f5354c823d4aae3c6bd4d645e7b5da7f6080022356181e836b8dba2ecbec9d",
+    "apps/api/src/http.ts": "1d9c6c70a2efef46333e28119795353cd03d5cf66e3053b3f358cd16da48d73c",
+    "apps/api/src/public-access-contracts.ts": "f68be31de89a6e58b1d5bd37af1bca7c876596e01fbd41f7c46679a5b917de6e",
+    "apps/api/prisma/migrations/0024_public_signup_pricing/migration.sql": "5a2ccc44e2b572bc80dc96583e360cad23759cf90f8508fdba542e1d88a5f085",
+    "apps/api/tests/public-access.cjs": "46deea145db8d4aec2aefaa7a58f9fcad547028404bd5144c8a314b7d817b6c9",
+    "apps/web/src/components/application.tsx": "8103c0830f2528c138dce335da54457fa14d5f58da0b81f8a457faa726b26e9a",
+    "apps/web/src/components/platform-billing.tsx": "dca3844c071d79af8492540c96355e3cec12adc5435df1d0b5ec31673e19ba00",
+    "apps/web/src/components/platform-workspace.tsx": "1f8cf74fd2ec717209d33782c4e18640b247b0b44a28a5c90a04c07555b8ac83",
+    "apps/web/src/components/ui.tsx": "bdd8bff69ffb3462f293f03c223bdd8c9827847f8843ee1317241654b21224a7",
+    "apps/web/src/lib/foundation-client.ts": "1d7aa1ae467317201adb5d967286580e445cc70e06ebb659e02f11401213b3ae",
+    "apps/landing/src/components/landing-page.tsx": "553023ed9292f6e573819fe93a5f6ea7aef866376c2a52a982ebb6e6350e3fde",
+    "apps/landing/src/components/public-pricing.tsx": "cafe94ef2fceb41c9714d67c1ffe3572a7144e9c34bc856f89608928ec5dc9be",
+    "apps/landing/src/lib/workspace-links.ts": "abb47dbb485b2fc833d8964550ab111a4804291ecb5c7ce8e3833aadd90fd85e",
+    "apps/landing/src/lib/site-content.ts": "a788e3728828f8c3049539fb74028b7c068cabb96e0eff331f3fb8eeb3f388d1",
+    "apps/landing/src/styles/closing-sections.css": "6eeff9b5004d454b06fe8c8dbf6ed0df61139856062bcc161ec357eb4e06ced9"
+  },
+  "screenshots": [
+    {
+      "path": ".cache/public-access/screenshots/billing-1440.png",
+      "sha256": "484e1e663034c2376f5b1966cd56ce7fde5e65acef1fc48b73e8b4551b75d4ea"
+    },
+    {
+      "path": ".cache/public-access/screenshots/billing-375.png",
+      "sha256": "a6b32196965e8bdf0cdd8d5889a11f7a141b99d2ccc43644712157d1af82c8e6"
+    },
+    {
+      "path": ".cache/public-access/screenshots/billing-768.png",
+      "sha256": "d56ba8788f146547e79f8c5debb91e407dcf90ebf987dde63bd200f56a88d130"
+    },
+    {
+      "path": ".cache/public-access/screenshots/pricing-1440.png",
+      "sha256": "934e5417b13041d4de695a82549869f1df1a43c245cb40ea694e83eec338393c"
+    },
+    {
+      "path": ".cache/public-access/screenshots/pricing-375.png",
+      "sha256": "9fdcf5d06133070e920e6653606d3b708fde30b3f070477f822fc05738e2f764"
+    },
+    {
+      "path": ".cache/public-access/screenshots/pricing-768.png",
+      "sha256": "2dbcd872882ec43085f5f8191195d4607e7919bc5a3581e3dba4b83dda539c19"
+    },
+    {
+      "path": ".cache/public-access/screenshots/signup-1440.png",
+      "sha256": "64a1c717d520fee7e0591cdec08eb9550c2edb451f264fab9ce6307d25391a07"
+    },
+    {
+      "path": ".cache/public-access/screenshots/signup-375.png",
+      "sha256": "acaa789bd777ca5bd8585552b44fb8e27acf3ee8114d62b35add523e4ca60427"
+    },
+    {
+      "path": ".cache/public-access/screenshots/signup-768.png",
+      "sha256": "a18a945f4f0eee2a7967d502200092c30edcfaff0ed71904205d6482cd1a3671"
+    }
+  ]
+}

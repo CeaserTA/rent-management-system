@@ -1,3 +1,5 @@
+> Current public access follow-up (CR-009): the landing site at http://127.0.0.1:3001 uses the dashboard login at http://127.0.0.1:3000/login and free signup at http://127.0.0.1:3000/signup. Platform admins configure published plans under Billing & pricing. See [delivery and verification](docs/implementation/phase-10/PUBLIC_ACCESS_REPORT.md). Historical phase notes below remain preserved.
+
 # Rental platform
 
 One shared application serves independent landlord accounts managing their own portfolios. Optional accountants/assistants and explicitly invited co-owners have scoped permissions. Sole ownership is 100% for the operating landlord; joint ownership has distinct positive shares totaling 100%, including that landlord.

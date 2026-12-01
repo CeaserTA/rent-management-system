@@ -44,6 +44,7 @@ import {
 } from './contracts.js';
 import { FilesService } from './files.js';
 import { AccountsService } from './accounts.js';
+import {signupInput,catalogInput} from './public-access-contracts.js';
 import { supportMessageInput, supportTicketInput, supportTicketStatusInput, supportTicketDeleteInput } from './support-contracts.js';
 import { TenantsService } from './tenants.js';
 import { LeasesService } from './leases.js';
@@ -261,6 +262,12 @@ class AuthController {
     res.cookie(cookieName(this.svc.c, 'csrf'), token, cookieOptions(this.svc.c));
     res.status(200);
     return { ...result.data, csrfToken: token };
+  }
+  @Post('signup') @Public() async signup(@Body() body:unknown,@Req() req:HttpRequest,@Headers('idempotency-key') key:string,@Res({passthrough:true}) res:Response) {
+    const input=parse(signupInput,body);
+    await this.svc.accounts.signup(input,key??'',req.ip??'unknown',req.requestId);
+    const result=await this.login({email:input.email,password:input.password},req,res);
+    res.status(201);return result;
   }
   @Post('refresh') @Public() async refresh(
     @Req() req: HttpRequest,
@@ -520,6 +527,13 @@ class HealthController {
 @Controller()
 class AccountsController {
   constructor(@Inject('FOUNDATION') readonly svc: Services) {}
+  @Get('public/billing') @Public() publicBilling(@Res({passthrough:true}) res:Response) {
+    // Only this anonymous, non-sensitive catalog is readable by the separate landing origin.
+    res.setHeader('Access-Control-Allow-Origin','*');res.removeHeader('Access-Control-Allow-Credentials');
+    return this.svc.accounts.publicCatalog();
+  }
+  @Get('platform/billing') catalog(@Req() req:HttpRequest) {return this.svc.accounts.pricingCatalog(req.context);}
+  @Post('platform/billing') saveCatalog(@Req() req:HttpRequest,@Body() body:unknown,@Headers('idempotency-key') key:string) {return this.svc.accounts.savePricing(req.context,parse(catalogInput,body),key??'',req.requestId);}
   @Post('accounts/:accountId/support-messages') support(
     @Req() req: HttpRequest, @Body() body: unknown, @Headers('idempotency-key') key: string,
   ) {

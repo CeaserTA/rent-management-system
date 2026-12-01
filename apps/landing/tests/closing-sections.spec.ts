@@ -1,10 +1,12 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {publicCatalog} from './public-catalog-fixture';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 
 test('LAND-001 LAND-003 LAND-004 LP-11 LP-40: closing sections, themes and keyboard interaction', async ({page}) => {
   const results = [];
+  await page.route('**/api/v1/public/billing',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:publicCatalog})}));
   const captures = resolve(process.env.LANDING_CAPTURE_DIR ?? '../../.cache/landing/screenshots');
   mkdirSync(captures, {recursive:true});
   for (const colorScheme of ['light','dark'] as const) {
@@ -59,11 +61,10 @@ test('LAND-001 LAND-003 LAND-004 LP-11 LP-40: closing sections, themes and keybo
       await page.keyboard.press('Space');
       await expect(faq.locator('button[aria-expanded=true]')).toHaveCount(0);
       await questions.nth(0).click();
-      for (const name of ['Sign in','Create an account','Platform admin']) {
-        const trigger=page.getByRole('navigation',{name:'Footer navigation'}).getByRole('button',{name,exact:true});
-        await trigger.click();await expect(page.getByRole('dialog')).toBeVisible();
-        await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
-      }
+      const footer=page.getByRole('navigation',{name:'Footer navigation'});
+      await expect(footer.getByRole('link',{name:'Sign in',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/login');
+      await expect(footer.getByRole('link',{name:'Platform admin',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/login');
+      await expect(footer.getByRole('link',{name:'Get started free',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/signup');
       const violations=colorScheme === 'dark' ? (await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations : [];
       expect(violations).toEqual([]);
       results.push({colorScheme,width,geometry,violations});

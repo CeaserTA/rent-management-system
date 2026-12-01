@@ -38,8 +38,17 @@
 .pricing-section .billing-switch{background:#fff;border:1px solid var(--line)}
 .pricing-section .billing-switch button[aria-pressed=true]{background:var(--green-dark);color:#fff;box-shadow:none}
 .pricing-section .pricing-grid{gap:24px}
+.pricing-section .pricing-grid[data-plan-count="1"]{grid-template-columns:minmax(0,440px);justify-content:center}
+.pricing-section .pricing-grid[data-plan-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.public-plan-features{list-style:none;margin:0 0 24px;padding:0;display:grid;gap:10px}
+.public-plan-features li{display:flex;align-items:start;gap:8px;overflow-wrap:anywhere}
+.public-plan-features svg{flex-shrink:0;margin-top:3px}
 .pricing-section .price-card{border-radius:16px;padding:24px}
+.pricing-section .plan-price{flex-wrap:wrap;min-width:0;max-width:100%}
+.pricing-section .plan-price strong{font-size:clamp(22px,2.2vw,34px);min-width:0;max-width:100%;overflow-wrap:anywhere}
 .pricing-section .plan-title{margin-bottom:24px;padding-bottom:24px;border-bottom:1px solid var(--line)}
+.pricing-section .plan-title h3{min-width:0;overflow-wrap:anywhere}
+.pricing-section .plan-description{overflow-wrap:anywhere}
 .pricing-section .plan-title > span{background:var(--soft);border:0}
 .pricing-section .plan-description{padding-bottom:16px;border-bottom:1px solid var(--line)}
 .pricing-section .price-card .button.primary{background:var(--green-dark)}
@@ -95,7 +104,8 @@
  .how-section .rental-workflow > li{padding:20px}
  .workflow-step svg{display:none}
  .how-section .section-heading{margin-bottom:28px}
- .pricing-section .pricing-grid{grid-template-columns:1fr;gap:16px}
+ .pricing-section .pricing-grid,.pricing-section .pricing-grid[data-plan-count]{grid-template-columns:1fr;gap:16px}
+ .pricing-section .plan-price strong{font-size:32px}
  .pricing-section .pricing-capabilities{padding:24px}
  .faq-section .faq-grid{grid-template-columns:1fr;gap:28px}
  .faq-section .faq-item button{padding:20px 18px}

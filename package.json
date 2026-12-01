@@ -46,7 +46,8 @@
     "test:tenants": "npm run test:tenants --workspace @rental/api",
     "test:leases": "npm run test:leases --workspace @rental/api",
     "test:billing": "npm run test:billing --workspace @rental/api",
-    "test:billing:unit": "npm run test:billing:unit --workspace @rental/api"
+    "test:billing:unit": "npm run test:billing:unit --workspace @rental/api",
+    "test:public-access": "npm run test:public-access --workspace @rental/api"
   },
   "engines": {
     "node": ">=24.0.0"

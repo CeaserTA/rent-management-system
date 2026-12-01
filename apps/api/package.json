@@ -26,7 +26,8 @@
     "test:payments": "node --env-file=.env --env-file=.env.accounts --env-file=.env.identity --test tests/payments.cjs",
     "test:notifications": "node --env-file=.env --env-file=.env.accounts --env-file=.env.identity --test tests/notifications.cjs",
     "test:reports:unit": "node --test tests/reports-calculator.cjs",
-    "test:reports": "node --env-file=.env --env-file=.env.accounts --env-file=.env.identity --test tests/reports.cjs"
+    "test:reports": "node --env-file=.env --env-file=.env.accounts --env-file=.env.identity --test tests/reports.cjs",
+    "test:public-access": "node --env-file=.env --env-file=.env.accounts --env-file-if-exists=.env.identity --test tests/public-access.cjs"
   },
   "dependencies": {
     "@nestjs/common": "12.5.0",

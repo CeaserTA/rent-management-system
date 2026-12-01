@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import { BrandLogo } from './brand-logo';
 import { useState } from 'react';
-import { Building2, ChevronRight, Home, LogOut, MessageSquare, ShieldCheck } from 'lucide-react';
+import { Building2, ChevronRight, Home, LogOut, MessageSquare, ShieldCheck, CreditCard } from 'lucide-react';
+import {PlatformBilling} from './platform-billing';
 import type { ConnectedUser } from '@/lib/foundation-client';
 import { foundationClient } from '@/lib/foundation-client';
 import { AccountAdministration } from './account-administration';
@@ -17,11 +18,11 @@ export function PlatformWorkspace({ user, sessions, onSignOut, onRevoke, onPortf
   onRevoke: (id: string, current: boolean) => Promise<void>;
   onPortfolio?: () => void;
 }) {
-  const [tab, setTab] = useState<'accounts' | 'sessions' | 'support'>('accounts');
+  const [tab, setTab] = useState<'accounts' | 'sessions' | 'support' | 'billing'>('accounts');
   const [error, setError] = useState('');
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const initials = user.displayName.split(' ').map((part) => part[0]).join('').slice(0, 2);
-  const title = tab === 'accounts' ? 'Landlord accounts' : tab === 'support' ? 'Support messages' : 'Your sessions';
+  const title = tab === 'accounts' ? 'Landlord accounts' : tab === 'support' ? 'Support messages' : tab==='billing'?'Billing & pricing':'Your sessions';
   return (
     <div className="app-shell platform-workspace">
       <a href="#platform-content" className="skip-link">Skip to content</a>
@@ -33,6 +34,7 @@ export function PlatformWorkspace({ user, sessions, onSignOut, onRevoke, onPortf
           <button className={'nav-item ' + (tab === 'accounts' ? 'active' : '')} aria-current={tab === 'accounts' ? 'page' : undefined} onClick={() => setTab('accounts')}><Building2 size={18} />Landlord accounts</button>
           <button className={'nav-item ' + (tab === 'sessions' ? 'active' : '')} aria-current={tab === 'sessions' ? 'page' : undefined} onClick={() => setTab('sessions')}><ShieldCheck size={18} />Your sessions</button>
           <button className={'nav-item ' + (tab === 'support' ? 'active' : '')} aria-current={tab === 'support' ? 'page' : undefined} onClick={() => setTab('support')}><MessageSquare size={18} />Support messages</button>
+          <button className={'nav-item '+(tab==='billing'?'active':'')} aria-current={tab==='billing'?'page':undefined} onClick={()=>setTab('billing')}><CreditCard size={18} />Billing & pricing</button>
           {onPortfolio && <button className="nav-item" onClick={onPortfolio}><Home size={18} />Authorized portfolios</button>}
         </nav>
         <div className="sidebar-bottom">
@@ -52,6 +54,7 @@ export function PlatformWorkspace({ user, sessions, onSignOut, onRevoke, onPortf
             <AccountAdministration platformDashboard platformPermissions={['accounts.provision']} resources={[]} onProfileChanged={() => {}} />
           </div>
           {tab === 'support' && <PlatformSupportInbox />}
+          {tab === 'billing' && <PlatformBilling />}
           {tab === 'sessions' && <>
             <PageHeading eyebrow="YOUR SECURE ACCOUNT" title="Your sessions" description="Review and revoke your signed-in sessions." />
             <Card><DataTable search={false} rows={sessions} columns={[

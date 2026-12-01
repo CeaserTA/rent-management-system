@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { PoolClient } from 'pg';
 import type { z } from 'zod';
 import type { Config } from './config.js';
+import type {PublicSignup, PricingCatalog} from './public-access-contracts.js';
 import { Database } from './database.js';
 import { AuthService, type Context } from './auth.js';
 import { SmtpRecovery } from './recovery.js';
@@ -47,6 +48,61 @@ export class AccountsService {
   }
   async close() {
     await this.database?.close();
+  }
+  async publicCatalog() {
+    const row=(await this.db.query('SELECT version,currency,plans FROM platform_pricing_catalog WHERE singleton')).rows[0];
+    if(!row)throw dependency('Pricing is temporarily unavailable.');
+    return {...row,plans:row.plans.filter((plan:{published:boolean})=>plan.published),freeSignup:true};
+  }
+  async pricingCatalog(ctx:Context) {
+    return this.db.tx(async tx=>{await this.operator(tx,ctx);return (await tx.query('SELECT version,currency,plans FROM platform_pricing_catalog WHERE singleton')).rows[0];});
+  }
+  async savePricing(ctx:Context,input:PricingCatalog,key:string,requestId:string) {
+    if(!/^[A-Za-z0-9._:-]{8,128}$/.test(key))throw bad('A valid Idempotency-Key is required.');
+    return this.db.tx(async tx=>{
+      await this.operator(tx,ctx);
+      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended('platform-pricing',67415))");
+      await this.operator(tx,ctx);
+      if(!(await tx.query('SELECT lock_platform_pricing_operator($1,$2,$3) AS allowed',[ctx.userId,ctx.familyId,ctx.authVersion])).rows[0].allowed)throw denied();
+      const ledgerKey=digest('platform.pricing:'+key),hash=digest(canonical(input));
+      const prior=(await tx.query('SELECT request_hash,protected_result FROM provisioning_requests WHERE actor_user_id=$1 AND client_key=$2',[ctx.userId,ledgerKey])).rows[0];
+      if(prior){if(prior.request_hash!==hash)throw conflict('This pricing request has different input.');return prior.protected_result;}
+      const current=(await tx.query('SELECT version FROM platform_pricing_catalog WHERE singleton FOR UPDATE')).rows[0];
+      this.version(current.version,input.version);
+      const currency=(await tx.query('SELECT minor_units FROM currencies WHERE code=$1',[input.currency])).rows[0];
+      if(!currency)throw bad('Choose a configured currency.');
+      for(const plan of input.plans)for(const amount of [plan.monthly,plan.annually])if(amount!==null&&Number(amount.toFixed(currency.minor_units))!==amount)throw bad('Prices must match the currency precision.');
+      const data={...input,version:input.version+1};
+      await tx.query('UPDATE platform_pricing_catalog SET version=$1,currency=$2,plans=$3,updated_by=$4,updated_at=now() WHERE singleton',[data.version,input.currency,JSON.stringify(input.plans),ctx.userId]);
+      await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',[ctx.userId,'platform.pricing_updated',ctx.familyId,requestId]);
+      await tx.query('INSERT INTO provisioning_requests(actor_user_id,client_key,request_hash,protected_result) VALUES($1,$2,$3,$4)',[ctx.userId,ledgerKey,hash,JSON.stringify(data)]);
+      return data;
+    });
+  }
+  async signup(input:PublicSignup,key:string,ip:string,requestId:string) {
+    await this.auth.limit('public-signup',input.email,ip,5);
+    if(!/^[A-Za-z0-9._:-]{8,128}$/.test(key))throw bad('A valid Idempotency-Key is required.');
+    const password=await passwordHash(input.password),keyHash=tokenHash('signup-key:'+key,this.c),requestHash=tokenHash('signup-input:'+canonical(input),this.c);
+    return this.db.tx(async tx=>{
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,92371))',['signup-key:'+keyHash]);
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,92371))',['account-identity:'+input.email]);
+      const prior=(await tx.query('SELECT request_hash,user_id,account_id FROM public_signup_requests WHERE key_hash=$1',[keyHash])).rows[0];
+      if(prior){if(prior.request_hash!==requestHash)throw conflict('This signup request has different input.');return {accountId:prior.account_id};}
+      if((await tx.query('SELECT id FROM users WHERE normalized_login=$1',[input.email])).rowCount)throw conflict('Unable to create this account. Sign in, reset your password or use your invitation if you already have access.');
+      const user=randomUUID(),account=randomUUID(),member=randomUUID(),party=randomUUID();
+      await tx.query("INSERT INTO users(id,normalized_login,display_name,password_hash,credential_state) VALUES($1,$2,$3,$4,'ready')",[user,input.email,input.name,password]);
+      await tx.query("INSERT INTO landlord_accounts(id,principal_user_id,name,state,default_currency,timezone,locale) VALUES($1,$2,$3,'active','UGX','Africa/Nairobi','en-UG')",[account,user,input.name.slice(0,180)+"'s portfolio"]);
+      await tx.query("SELECT set_config('app.account_id',$1,true)",[account]);
+      await tx.query("INSERT INTO ownership_parties(id,account_id,party_type,legal_name,email,phone) VALUES($1,$2,'person',$3,$4,$5)",[party,account,input.name,input.email,input.phone]);
+      await tx.query('UPDATE landlord_accounts SET landlord_party_id=$2 WHERE id=$1',[account,party]);
+      await tx.query("INSERT INTO memberships(id,account_id,user_id,role_code,state) VALUES($1,$2,$3,'landlord','active')",[member,account,user]);
+      for(const permission of ['foundation.read','files.read','files.upload','files.identity','audit.read','ownership.read','ownership.manage'])await tx.query('INSERT INTO membership_grants(account_id,membership_id,permission_code) VALUES($1,$2,$3)',[account,member,permission]);
+      for(const [policy,value] of [['R-02',{landlordOwnConfirmation:true,reasonRequired:true,staffSelfApproval:false}],['R-04',{staffApproval:'landlord',delegationEnabled:false}]] as const)await tx.query('INSERT INTO account_policy_versions(account_id,policy_key,value) VALUES($1,$2,$3)',[account,policy,JSON.stringify(value)]);
+      await tx.query('INSERT INTO public_signup_requests(key_hash,request_hash,user_id,account_id) VALUES($1,$2,$3,$4)',[keyHash,requestHash,user,account]);
+      await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,request_id) VALUES($1,$2,$3)',[user,'account.self_registered',requestId]);
+      await tx.query('INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,$3,$4,$5,$6,$7)',[account,user,'account.self_registered','account',account,requestId,JSON.stringify({plan:'starter',free:true})]);
+      return {accountId:account};
+    });
   }
   async sendSupport(ctx: Context, message: string, key: string, requestId: string, subject = 'General support') {
     return this.cmd.run(ctx, requestId, 'support.send', key, subject === 'General support' ? { message } : { message, subject },

@@ -1,5 +1,7 @@
 # Project delivery instructions
 
+Later local overlay CR-009: read `docs/changes/CR-009-public-signup-billing.md`. The user now authorizes real free landlord signup and landing/backend integration. Landing account links use the dashboard's shared login/signup pages. Current platform administrators configure published pricing; existing provisioning remains. Preserve session checks, isolation, retry safety and applied migrations. Paid collection/automatic subscription activation is not included.
+
 Later local overlay CR-006: read `docs/changes/CR-006-support-replies.md` and `docs/implementation/phase-10/SUPPORT_REPLIES_REPORT.md`. Current platform administrators can reply to support messages; landlords read their account's saved messages and replies on the sidebar Support page. Preserve current authority/session checks, original-message/account binding, immutable replies, bounded history and idempotent retries. Replies are in-app; email delivery is not implied. Applied migrations through 0022 are immutable.
 
 Later local overlay CR-005: see `docs/changes/CR-005-landlord-support.md` and `docs/implementation/phase-10/SUPPORT_REPORT.md`. National ID uploads belong in Add/Edit tenant; the overview only reviews existing copies. Support has its own landlord sidebar page at `/connected#support` and is removed from the dashboard. Messages are stored in-app and read by current platform administrators in Support messages. Keep sender/account/session authorization, bounded inbox reads, immutable messages and retry idempotency. No external email delivery is implied.

@@ -919,6 +919,38 @@
       "additional_original_phases_completed": 0,
       "original_phase_acceptance_changed": false,
       "external_deployment_performed": false
+    },
+    "public_access_integration": {
+      "recorded_on": "2026-12-01",
+      "status": "local_complete_for_review",
+      "acceptance": "awaiting_user_review",
+      "authority": "Explicit user request for real free landlord registration, shared dashboard login and platform-admin published billing/pricing",
+      "change_request": "docs/changes/CR-009-public-signup-billing.md",
+      "report": "docs/implementation/phase-10/PUBLIC_ACCESS_REPORT.md",
+      "validation": "docs/implementation/phase-10/public-access-validation.json",
+      "backend_integration": "connected",
+      "public_landlord_signup_enabled": true,
+      "account_actions": "canonical_dashboard_login_and_signup",
+      "platform_pricing": "persisted_admin_config_with_public_published_catalog",
+      "free_starter_enabled": true,
+      "paid_subscription_activation_enabled": false,
+      "original_phase_count": 11,
+      "additional_original_phases_completed": 0,
+      "original_phase_acceptance_changed": false,
+      "external_deployment_performed": false,
+      "applied_migration": "0024_public_signup_pricing",
+      "typechecks_passed": true,
+      "production_builds_passed": true,
+      "web_unit_tests_passed": 30,
+      "api_unit_tests_passed": 20,
+      "landing_browser_tests_passed": 8,
+      "isolated_signup_pricing_integration_passed": true,
+      "browser_end_to_end_passed": true,
+      "layout_viewports_passed": [
+        1440,
+        768,
+        375
+      ]
     }
   }
 }

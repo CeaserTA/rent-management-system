@@ -5707,3 +5707,10 @@ tr.row-selected td:first-child {
   .support-ticket-list-description { padding-left:16px; padding-right:16px; }
   .support-ticket-reader { gap:16px; }
 }
+
+/* CR-009 public pricing administration. */
+.platform-billing-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.platform-billing-grid .card{min-width:0}
+.platform-billing-grid .field{margin-block:16px}
+.platform-billing-grid textarea{width:100%;min-height:120px;padding:12px;border:1px solid var(--border,#ccd5d9);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit}
+@media(max-width:1100px){.platform-billing-grid{grid-template-columns:1fr}}

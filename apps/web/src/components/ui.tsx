@@ -631,6 +631,8 @@ export function Form({
 }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const [hydrated,setHydrated]=useState(false);
+  useEffect(()=>{setHydrated(true);},[]);
   async function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -644,8 +646,8 @@ export function Form({
     }
   }
   return (
-    <form onSubmit={send}>
-      <fieldset disabled={busy} className="form-fields">
+      <form method="post" onSubmit={send}>
+        <fieldset disabled={busy || !hydrated} className="form-fields">
         {children}
         {confirm && (
           <label className="confirm">

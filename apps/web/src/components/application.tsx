@@ -4,7 +4,7 @@ import { BrandLogo } from './brand-logo';
 import Image from 'next/image';
 import loginIllustration from '../../../../img/Computer login-pana.png';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -163,7 +163,7 @@ export function Application() {
   }, [path, router]);
   if (path === '/connected') return <ConnectedWorkspace />;
   if (path === '/invitation') return <ConnectedInvitation />;
-  if (['/login', '/forgot-password', '/reset-password', '/invitation'].includes(path))
+  if (['/login', '/signup', '/forgot-password', '/reset-password', '/invitation'].includes(path))
     return <Auth />;
   if (!ready)
     return (
@@ -569,12 +569,14 @@ export function Application() {
 }
 function Auth() {
   const path = usePathname(), router = useRouter();
+  const signupRequest=useRef({input:'',key:''});
   const [feedback, setFeedback] = useState(''),
     [expired, setExpired] = useState(false);
   useEffect(() => {
     setExpired(new URLSearchParams(window.location.search).has('expired'));
     setFeedback('');
   }, [path]);
+  const registering=path==='/signup';
   const reset = path === '/forgot-password',
     complete = path === '/reset-password';
   return (
@@ -593,7 +595,7 @@ function Auth() {
           />
         </div>
       </section>
-      <section className="auth-form-panel" aria-label={reset || complete ? 'Password recovery' : 'Sign in'}>
+      <section className="auth-form-panel" aria-label={registering ? 'Create landlord account' : reset || complete ? 'Password recovery' : 'Sign in'}>
         <div className="auth-form-inner">
           <div className="auth-mobile-brand"><BrandLogo /></div>
           {reset || complete ? (
@@ -627,6 +629,24 @@ function Auth() {
                 )}
               </Form>
             </>
+          ) : registering ? (
+            <>
+              <h1 className="auth-heading">Get started for free</h1>
+              <p className="muted">Create your landlord workspace. No payment is required.</p>
+              <Form onCancel={()=>router.push('/login')} submit="Create free account" onSubmit={async f=>{
+                const input={name:String(f.get('name')),email:String(f.get('email')),phone:String(f.get('phone')),password:String(f.get('password'))};
+                const signature=JSON.stringify(input);
+                if(signupRequest.current.input!==signature)signupRequest.current={input:signature,key:crypto.randomUUID()};
+                await foundationClient.signup(input,signupRequest.current.key);
+                signupRequest.current={input:'',key:''};router.push('/connected');
+              }}>
+                <Field label="Full name"><Input name="name" autoComplete="name" required maxLength={200} /></Field>
+                <Field label="Email address"><Input name="email" type="email" autoComplete="email" required maxLength={254} /></Field>
+                <Field label="Phone number" hint="Include your country code, for example +256."><Input name="phone" type="tel" autoComplete="tel" required minLength={7} maxLength={40} pattern={String.raw`\+?[0-9\s\(\)\-]+`} /></Field>
+                <Field label="Password" hint="Use at least 12 characters."><Input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
+              </Form>
+              <p className="muted">Already have an account? <Link className="text-link" href="/login">Sign in</Link></p>
+            </>
           ) : (
             <>
               <h1 className="auth-heading">Sign in</h1>
@@ -644,9 +664,11 @@ function Auth() {
                 <Field label="Password"><Input name="password" type="password" autoComplete="current-password" required /></Field>
                 <Link className="text-link forgot-link" href="/forgot-password">Forgot password?</Link>
               </Form>
+              <p className="muted">New to the platform? <Link className="text-link" href="/signup">Get started free</Link></p>
             </>
           )}
           {feedback && <SideAlert onClose={() => setFeedback('')}>{feedback}</SideAlert>}
+          <a className="back-link" href={process.env.NEXT_PUBLIC_LANDING_URL??'http://127.0.0.1:3001'}>Back to the website</a>
         </div>
       </section>
     </main>

@@ -1,5 +1,7 @@
 # Phase 10 (Local Scope) — Full Frontend Wiring & LP-40 Integrated Regression
 
+Local follow-up, 1 December 2026: [CR-009 public access and pricing](PUBLIC_ACCESS_REPORT.md) connects landing account links to shared dashboard login/signup, adds real free landlord registration and platform-admin published pricing, and preserves manual provisioning. Original phase acceptance and release gates remain unchanged.
+
 Local frontend follow-up, 27 November 2026: [CR-008 standalone public landing page](../frontend/LANDING_REPORT.md) adds a separate one-page Next.js frontend with feature/pricing presentation and disconnected account forms. Original integrated phase and deployment gates remain unchanged.
 
 Local functional follow-up, 26 November 2026: [CR-007 Support tickets](SUPPORT_TICKETS_REPORT.md) adds subjects, human-readable references, persisted statuses and admin Reply/Mark as solved/Delete workflow, following the user's new table-based design request. Original phase/release gates remain unchanged.

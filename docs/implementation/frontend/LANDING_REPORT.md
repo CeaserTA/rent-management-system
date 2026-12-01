@@ -1,5 +1,7 @@
 # Standalone landing frontend — local delivery
 
+Current connected-access follow-up: [CR-009 shared login, free signup and platform pricing](../phase-10/PUBLIC_ACCESS_REPORT.md), recorded 1 December 2026. This supersedes the historical disconnected account and provisional catalog boundaries below; earlier presentation evidence remains preserved.
+
 Latest follow-up: [supplied reference and actual finance screenshots](LANDING_REFERENCE_REPORT.md), recorded 28 November 2026, following [finance, workflow, FAQ and closing sections](LANDING_CLOSING_REPORT.md), [navigation cleanup and visual feature overview](LANDING_FEATURES_REPORT.md), [hero with actual dashboard devices](LANDING_HERO_REPORT.md), [bolder visual refinement](LANDING_BOLDER_REPORT.md) and [user-approved critique refinement](LANDING_POLISH_REPORT.md). These reports supersede the original presentation details below; the original delivery evidence is retained.
 
 Recorded 27 November 2026. Authority: [CR-008](../../changes/CR-008-landing-frontend.md), the user's one-page Next.js landing request and Pricing Table 1 reference. Status: frontend delivered locally for review; user acceptance pending. Backend integration, actual account creation, subscription billing and external deployment are not performed.
