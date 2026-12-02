@@ -46,6 +46,15 @@ test('MariaDB query binding rejects missing parameters and non-array ANY binding
   assert.throws(() => mariaDbBindings('SELECT id=ANY($1::text[])', ['scalar']), /must be an array/);
 });
 
+test('MariaDB query binding maps transaction-local account and guarded-delete context', () => {
+  const account = mariaDbBindings("SELECT set_config('app.account_id',$1,true)", ['acct-1']);
+  assert.deepEqual(account, { sql: 'SET @app_account_id = ?', values: ['acct-1'] });
+  const deletion = mariaDbBindings("SELECT set_config('app.deleting_unused_property', 'true', true)");
+  assert.deepEqual(deletion, { sql: "SET @app_deleting_unused_property = 'true'", values: [] });
+  const literal = mariaDbBindings("SELECT 'SELECT set_config(''app.account_id'',$1,true)'");
+  assert.equal(literal.sql, "SELECT 'SELECT set_config(''app.account_id'',$1,true)'");
+});
+
 test('MariaDB client binds converted SQL and normalizes rows and affected row counts', async () => {
   const calls = [];
   let released = false;

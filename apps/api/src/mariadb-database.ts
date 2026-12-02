@@ -53,18 +53,22 @@ export class MariaDbDatabase implements DatabaseAdapter {
     const client = new MariaDbSqlClient(connection);
     try {
       await connection.query("SET time_zone = '+00:00'");
+      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL');
       return await client.query<Row>(sql, values);
     } finally {
+      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL').catch(() => {});
       client.release();
     }
   }
 
-  async tx<T>(operation: (client: SqlClient) => Promise<T>, _accountId?: string): Promise<T> {
+  async tx<T>(operation: (client: SqlClient) => Promise<T>, accountId?: string): Promise<T> {
     const connection = await this.pool.getConnection();
     const client = new MariaDbSqlClient(connection);
     try {
       await connection.query("SET time_zone = '+00:00'");
+      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL');
       await connection.beginTransaction();
+      if (accountId) await connection.query('SET @app_account_id = ?', [accountId]);
       const result = await operation(client);
       await connection.commit();
       return result;
@@ -72,6 +76,7 @@ export class MariaDbDatabase implements DatabaseAdapter {
       await connection.rollback().catch(() => {});
       throw error;
     } finally {
+      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL').catch(() => {});
       client.release();
     }
   }

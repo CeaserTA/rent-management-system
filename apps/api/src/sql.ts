@@ -73,6 +73,20 @@ export function mariaDbBindings(sql: string, values: readonly unknown[] = []) {
       continue;
     }
 
+    const deleteGuard = sql.slice(i).match(/^SELECT\s+set_config\s*\(\s*'app\.deleting_unused_property'\s*,\s*'true'\s*,\s*true\s*\)/i);
+    if (deleteGuard) {
+      output += "SET @app_deleting_unused_property = 'true'";
+      i += deleteGuard[0].length;
+      continue;
+    }
+    const accountContext = sql.slice(i).match(/^SELECT\s+set_config\s*\(\s*'app\.account_id'\s*,\s*\$(\d+)\s*,\s*true\s*\)/i);
+    if (accountContext) {
+      bind(Number(accountContext[1]) - 1);
+      output += 'SET @app_account_id = ?';
+      i += accountContext[0].length;
+      continue;
+    }
+
     // PostgreSQL's account-scoped filters commonly use `column = ANY($n::type[])`.
     // mysql2's query formatter expands an array value inside `IN (?)`.
     const arrayMatch = sql.slice(i).match(/^=\s*ANY\s*\(\s*\$(\d+)::[a-z_][a-z0-9_]*\[\]\s*\)/i);

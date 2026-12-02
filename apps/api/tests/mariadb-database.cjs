@@ -46,9 +46,12 @@ test('MariaDB database adapter uses one connection and commits a transaction', a
   assert.deepEqual(result, [{ id: 'row-1' }]);
   assert.deepEqual(pool.log, [
     { sql: "SET time_zone = '+00:00'", values: undefined },
+    { sql: 'SET @app_deleting_unused_property = NULL, @app_account_id = NULL', values: undefined },
     'begin',
+    { sql: 'SET @app_account_id = ?', values: ['account-a'] },
     { sql: 'SELECT id FROM tenants WHERE account_id=?', values: ['account-a'] },
     'commit',
+    { sql: 'SET @app_deleting_unused_property = NULL, @app_account_id = NULL', values: undefined },
     'release',
   ]);
 });
@@ -62,8 +65,10 @@ test('MariaDB database adapter rolls back failed operations and still releases t
   );
   assert.deepEqual(pool.log, [
     { sql: "SET time_zone = '+00:00'", values: undefined },
+    { sql: 'SET @app_deleting_unused_property = NULL, @app_account_id = NULL', values: undefined },
     'begin',
     'rollback',
+    { sql: 'SET @app_deleting_unused_property = NULL, @app_account_id = NULL', values: undefined },
     'release',
   ]);
   await database.close();
