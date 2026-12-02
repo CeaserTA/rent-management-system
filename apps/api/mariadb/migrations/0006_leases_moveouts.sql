@@ -189,15 +189,11 @@ CREATE TABLE move_out_checks (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 ALTER TABLE occupancy_blocks
-  DROP FOREIGN KEY occupancy_reservation_fk,
-  DROP INDEX occupancy_reservation,
   DROP CONSTRAINT occupancy_dates_check,
   MODIFY reservation_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
   MODIFY end_exclusive DATE NULL,
   ADD COLUMN lease_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER reservation_id,
-  ADD UNIQUE KEY occupancy_reservation (account_id,reservation_id),
   ADD UNIQUE KEY occupancy_lease (account_id,lease_id),
-  ADD CONSTRAINT occupancy_reservation_fk FOREIGN KEY (account_id,reservation_id,unit_id) REFERENCES unit_reservations(account_id,id,unit_id),
   ADD CONSTRAINT occupancy_lease_fk FOREIGN KEY (account_id,lease_id,unit_id) REFERENCES leases(account_id,id,unit_id),
   ADD CONSTRAINT occupancy_dates_check CHECK (end_exclusive IS NULL OR end_exclusive > start_on),
   ADD CONSTRAINT occupancy_source_check CHECK ((reservation_id IS NULL) <> (lease_id IS NULL));
