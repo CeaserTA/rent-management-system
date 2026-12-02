@@ -33,9 +33,30 @@ The two application subdomains are proposed names, subject to cPanel DNS and TLS
 
 ## CI and deployment
 
-The current GitHub Actions workflow runs validation/build checks, including the landing app. It does not deploy. The API package includes a one-shot `cron` script for a once-per-minute cPanel schedule after build, but it currently expects the PostgreSQL runtime. Add an automatic production deploy only after SSH/Terminal availability and the account's supported deployment method are confirmed. Store deployment credentials as GitHub Actions secrets; never put them in this repository. The release workflow must deploy the API, dashboard and static landing output, apply only reviewed MariaDB migrations, restart Passenger apps and retain a documented rollback path.
+The current GitHub Actions workflow runs validation/build checks, including MariaDB 10.6.28 migrations (`0001`–`0012`), smoke checks, MariaDB integration tests (isolation, authority, immutability, idempotency, concurrency, and bounded cron outbox claims), API/dashboard builds, and landing checks. It does not deploy automatically yet.
+
+### Prepared cPanel deployment & rollback path (pending SSH/provider confirmation)
+
+Once cPanel SSH access, hostnames, TLS, SMTP, and clean-scan verdict support are confirmed:
+
+1. **Pre-release database backup**: Run `mysqldump --single-transaction --routines --triggers` against the production MariaDB database into a private backup directory outside `public_html` before applying any migration. Because MariaDB DDL auto-commits, schema rollback requires restoring this dump.
+2. **Release staging**: Upload the built workspace artifact (`apps/api/dist`, `apps/web/.next`, `apps/landing/out`, production `node_modules`) into a timestamped release directory outside `public_html` (e.g., `~/releases/<sha>`).
+3. **Database migration**: Run `npm run db:migrate:mariadb --workspace @rental/api` using `MARIADB_MIGRATION_URL` (private `.env.mariadb.migration`). The runner verifies MariaDB 10.6.x, acquires a `GET_LOCK` migration lock, validates checksums, and stops on any interrupted migration.
+4. **Atomic switch & Passenger restart**: Repoint the `~/current` symlink to `~/releases/<sha>`, sync `apps/landing/out` to the `rent.dsmpride.com` document root, and `touch tmp/restart.txt` in both the API and dashboard Passenger roots.
+5. **Bounded cPanel cron**: Configure a once-per-minute cPanel cron job with `flock -n ~/tmp/rental-cron.lock` invoking `BACKGROUND_JOBS=database-cron node ~/current/apps/api/dist/src/cron.js` (once the full API query port is enabled on MariaDB).
+6. **Rollback**: Repoint `~/current` to the previous release directory, `touch tmp/restart.txt` for API and dashboard, restore the previous static landing directory, and—if a schema migration was applied—restore the pre-release `mysqldump` snapshot.
+
+Store deployment credentials as GitHub Actions secrets; never put them in this repository.
 
 The dashboard startup file uses Next.js' documented custom-server interface to let Passenger launch it. Next.js documents that a custom server may remove some framework optimizations; this startup choice should be confirmed with a live cPanel smoke test before production release. [Next.js custom server guide](https://nextjs.org/docs/app/guides/custom-server)
+
+## Provider capabilities still blocking production
+
+1. **App-visible clean file-scan verdict**: Host-wide Imunify360 real-time scanning does not expose a synchronous clean verdict to the API. Private uploads remain quarantined until a verifiable scanner interface is confirmed on the host.
+2. **cPanel SSH / deployment mechanism**: SSH/Terminal access, key-based GitHub Actions deployment permissions, and `flock` availability for cron overlap prevention are not yet verified on the target account.
+3. **SMTP credentials and rate limits**: cPanel TLS SMTP host, port, sender identity, and hourly send caps are unverified.
+4. **MariaDB backups, restore drill, and cPanel resource limits**: `mysqldump` privilege, restore verification, Passenger memory/CPU limits, and cron execution-time caps are unverified.
+5. **DNS and TLS**: `rent.dsmpride.com`, `app.rent.dsmpride.com`, and `api.rent.dsmpride.com` DNS records and HTTPS certificates are unverified.
 
 ## Release gates
 

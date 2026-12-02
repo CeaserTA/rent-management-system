@@ -37,6 +37,7 @@ export function mariaDbPoolOptions(connectionString: string) {
  * before this adapter can serve landlord requests.
  */
 export class MariaDbDatabase implements DatabaseAdapter {
+  readonly dialect = 'mariadb' as const;
   readonly pool: Pool;
 
   constructor(connectionString: string, pool?: Pool) {
@@ -56,6 +57,7 @@ export class MariaDbDatabase implements DatabaseAdapter {
       await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL');
       return await client.query<Row>(sql, values);
     } finally {
+      await client.releaseLocks();
       await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL').catch(() => {});
       client.release();
     }
@@ -76,6 +78,7 @@ export class MariaDbDatabase implements DatabaseAdapter {
       await connection.rollback().catch(() => {});
       throw error;
     } finally {
+      await client.releaseLocks();
       await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL').catch(() => {});
       client.release();
     }

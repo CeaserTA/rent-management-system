@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import type { PoolConnection } from 'mysql2/promise';
 
 /** Minimal query/transaction surface shared by the PostgreSQL and MariaDB adapters. */
 // Existing raw-query code follows node-postgres' row typing. Keep parity while adapters change;
 // domain contracts and validated request inputs remain explicitly typed.
+export type SqlDialect = 'postgres' | 'mariadb';
 export type SqlRow = Record<string, any>;
 
 export type SqlResult<Row = any> = {
@@ -11,11 +13,18 @@ export type SqlResult<Row = any> = {
 };
 
 export interface SqlClient {
+  readonly dialect: SqlDialect;
   query<Row = any>(
     text: string,
     values?: readonly unknown[],
   ): Promise<SqlResult<Row>>;
+  lock(namespace: number, key: string): Promise<void>;
   release(): void;
+}
+
+export function parseJson<T = any>(value: unknown): T {
+  if (typeof value === 'string') return JSON.parse(value) as T;
+  return value as T;
 }
 
 /**
@@ -123,6 +132,8 @@ export function mariaDbBindings(sql: string, values: readonly unknown[] = []) {
 }
 /** Query adapter for mysql2 connections; not yet selected by the API database runtime. */
 export class MariaDbSqlClient implements SqlClient {
+  readonly dialect = 'mariadb' as const;
+  private readonly heldLocks = new Set<string>();
   constructor(readonly connection: PoolConnection) {}
 
   async query<Row = any>(text: string, values: readonly unknown[] = []): Promise<SqlResult<Row>> {
@@ -135,6 +146,26 @@ export class MariaDbSqlClient implements SqlClient {
         ? Number((result as { affectedRows: number }).affectedRows)
         : 0;
     return { rows: [], rowCount };
+  }
+
+  async lock(namespace: number, key: string): Promise<void> {
+    const lockName =
+      'rp_' +
+      createHash('sha256')
+        .update(`${namespace}:${key}`)
+        .digest('hex')
+        .slice(0, 60);
+    const [rows] = await this.connection.query('SELECT GET_LOCK(?, 10) AS acquired', [lockName]);
+    const acquired = Array.isArray(rows) ? Number((rows[0] as { acquired?: unknown })?.acquired) : 0;
+    if (acquired !== 1) throw new Error('Could not acquire MariaDB transaction advisory lock.');
+    this.heldLocks.add(lockName);
+  }
+
+  async releaseLocks(): Promise<void> {
+    for (const lockName of this.heldLocks) {
+      await this.connection.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => {});
+    }
+    this.heldLocks.clear();
   }
 
   release() {

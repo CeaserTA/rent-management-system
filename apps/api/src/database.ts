@@ -1,12 +1,14 @@
 import { Pool, type QueryResultRow } from 'pg';
 import type { Config } from './config.js';
-import type { SqlClient, SqlResult } from './sql.js';
+import type { SqlClient, SqlDialect, SqlResult } from './sql.js';
 export interface DatabaseAdapter {
+  readonly dialect: SqlDialect;
   query<T = any>(sql: string, values?: readonly unknown[]): Promise<SqlResult<T>>;
   tx<T>(fn: (client: SqlClient) => Promise<T>, accountId?: string): Promise<T>;
   close(): Promise<void>;
 }
 export class Database implements DatabaseAdapter {
+  readonly dialect = 'postgres' as const;
   readonly pool: Pool;
   constructor(
     readonly config: Pick<Config, 'DATABASE_URL' | 'WORKER_DATABASE_URL'>,
@@ -37,9 +39,13 @@ export class Database implements DatabaseAdapter {
   async tx<T>(fn: (c: SqlClient) => Promise<T>, accountId?: string): Promise<T> {
     const c = await this.pool.connect();
     const client: SqlClient = {
+      dialect: 'postgres',
       query: async <Row = any>(text: string, values: readonly unknown[] = []) => {
         const result = await c.query<Row & QueryResultRow>(text, [...values]);
         return { rows: result.rows as Row[], rowCount: result.rowCount ?? result.rows.length };
+      },
+      lock: async (namespace: number, key: string) => {
+        await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,$2))', [key, namespace]);
       },
       release: () => c.release(),
     };

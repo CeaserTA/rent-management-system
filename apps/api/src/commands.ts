@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { SqlClient } from './sql.js';
+import { parseJson, type SqlClient } from './sql.js';
 import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { bad, conflict } from './errors.js';
@@ -28,7 +28,7 @@ export class Commands {
     if (!r.rowCount) return null;
     if (r.rows[0].request_hash !== digest(canonical(input)))
       throw conflict('This idempotency key was used with a different request.');
-    return r.rows[0].protected_result;
+    return parseJson(r.rows[0].protected_result);
   }
   async run<T>(
     ctx: Context,
@@ -48,9 +48,7 @@ export class Commands {
     status = 200,
   ) {
     return this.db.tx(async (tx) => {
-      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,67415))', [
-        ctx.accountId + ':' + ctx.userId + ':' + route + ':' + key,
-      ]);
+      await tx.lock(67415, ctx.accountId + ':' + ctx.userId + ':' + route + ':' + key);
       await authorize(tx);
       const prior = await this.cached(tx, ctx, route, key, input);
       if (prior) return prior as T;

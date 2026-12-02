@@ -580,8 +580,8 @@ export class PaymentsService {
           ],
         );
         await client.query(
-          `UPDATE advance_period_reservations SET state='consumed' WHERE id=$1`,
-          [res.id],
+          `UPDATE advance_period_reservations SET state='consumed' WHERE account_id=$1 AND id=$2`,
+          [inv.account_id, res.id],
         );
       }
       return true;

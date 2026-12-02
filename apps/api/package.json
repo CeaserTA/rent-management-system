@@ -11,6 +11,7 @@
     "db:migrate": "node scripts/migrate.cjs",
     "db:migrate:mariadb": "node scripts/migrate-mariadb.cjs",
     "test:mariadb:smoke": "node --test tests/mariadb-smoke.cjs",
+    "test:mariadb:integration": "node --test tests/mariadb-integration.cjs",
     "db:seed": "node scripts/seed.cjs",
     "test": "node scripts/test.cjs",
     "test:integration": "node --env-file-if-exists=.env.identity --env-file=.env --test tests/integration.cjs",
