@@ -1,0 +1,129 @@
+import type { PoolConnection } from 'mysql2/promise';
+
+/** Minimal query/transaction surface shared by the PostgreSQL and MariaDB adapters. */
+// Existing raw-query code follows node-postgres' row typing. Keep parity while adapters change;
+// domain contracts and validated request inputs remain explicitly typed.
+export type SqlRow = Record<string, any>;
+
+export type SqlResult<Row = any> = {
+  rows: Row[];
+  rowCount: number;
+};
+
+export interface SqlClient {
+  query<Row = any>(
+    text: string,
+    values?: readonly unknown[],
+  ): Promise<SqlResult<Row>>;
+  release(): void;
+}
+
+/**
+ * Translates the small, mechanical part of this codebase's PostgreSQL query
+ * notation for mysql2's text-query protocol. It is not a general SQL port:
+ * callers must still review dialect-specific statements and transaction
+ * semantics before using a MariaDB connection.
+ */
+export function mariaDbBindings(sql: string, values: readonly unknown[] = []) {
+  let output = '';
+  const bound: unknown[] = [];
+  const bind = (index: number) => {
+    if (index < 0 || index >= values.length)
+      throw new Error(`SQL parameter $${index + 1} has no bound value.`);
+    bound.push(values[index]);
+  };
+
+  for (let i = 0; i < sql.length; ) {
+    const char = sql[i];
+    if (char === "'" || char === '"' || char === '`') {
+      const quote = char;
+      output += char;
+      i++;
+      while (i < sql.length) {
+        const current = sql[i];
+        output += current;
+        i++;
+        if (current === '\\' && i < sql.length) {
+          output += sql[i++];
+        } else if (current === quote) {
+          if (sql[i] === quote) output += sql[i++];
+          else break;
+        }
+      }
+      continue;
+    }
+    if (
+      (char === '-' && sql[i + 1] === '-' && /\s/.test(sql[i + 2] ?? ' ')) ||
+      char === '#'
+    ) {
+      const end = sql.indexOf('\n', i);
+      if (end < 0) {
+        output += sql.slice(i);
+        break;
+      }
+      output += sql.slice(i, end + 1);
+      i = end + 1;
+      continue;
+    }
+    if (char === '/' && sql[i + 1] === '*') {
+      const end = sql.indexOf('*/', i + 2);
+      if (end < 0) throw new Error('Unterminated SQL block comment.');
+      output += sql.slice(i, end + 2);
+      i = end + 2;
+      continue;
+    }
+
+    // PostgreSQL's account-scoped filters commonly use `column = ANY($n::type[])`.
+    // mysql2's query formatter expands an array value inside `IN (?)`.
+    const arrayMatch = sql.slice(i).match(/^=\s*ANY\s*\(\s*\$(\d+)::[a-z_][a-z0-9_]*\[\]\s*\)/i);
+    if (arrayMatch) {
+      const value = values[Number(arrayMatch[1]) - 1];
+      if (!Array.isArray(value)) throw new Error('SQL ANY parameter must be an array.');
+      bound.push(value.length ? value : [null]);
+      output = output.replace(/\s+$/, '');
+      output += ' IN (?)';
+      i += arrayMatch[0].length;
+      continue;
+    }
+
+    // Remove PostgreSQL casts used to type bound values; MySQL infers types from bindings.
+    if (char === ':' && sql[i + 1] === ':') {
+      const cast = sql.slice(i + 2).match(/^[a-z_][a-z0-9_]*(?:\[\])?/i);
+      if (!cast) throw new Error('Unsupported PostgreSQL cast syntax.');
+      i += 2 + cast[0].length;
+      continue;
+    }
+
+    if (char === '$' && /\d/.test(sql[i + 1] ?? '')) {
+      let end = i + 1;
+      while (end < sql.length && /\d/.test(sql[end])) end++;
+      bind(Number(sql.slice(i + 1, end)) - 1);
+      output += '?';
+      i = end;
+      continue;
+    }
+    output += char;
+    i++;
+  }
+  return { sql: output, values: bound };
+}
+/** Query adapter for mysql2 connections; not yet selected by the API database runtime. */
+export class MariaDbSqlClient implements SqlClient {
+  constructor(readonly connection: PoolConnection) {}
+
+  async query<Row = any>(text: string, values: readonly unknown[] = []): Promise<SqlResult<Row>> {
+    const bindings = mariaDbBindings(text, values);
+    const [result] = await this.connection.query(bindings.sql, bindings.values as any[]);
+    if (Array.isArray(result))
+      return { rows: result as Row[], rowCount: result.length };
+    const rowCount =
+      result && typeof result === 'object' && 'affectedRows' in result
+        ? Number((result as { affectedRows: number }).affectedRows)
+        : 0;
+    return { rows: [], rowCount };
+  }
+
+  release() {
+    this.connection.release();
+  }
+}

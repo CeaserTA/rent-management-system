@@ -28,6 +28,9 @@ test('LP-06 configuration: missing or placeholder secrets fail startup', () => {
   assert.throws(() => config({}), /configuration/);
   assert.throws(() => config({ ...env, AUTH_TOKEN_PEPPER: env.AUTH_JWT_SECRET }), /Distinct/);
   assert.throws(() => config({ ...env, NODE_ENV: 'production' }), /Production/);
+  const cron = config({ ...env, BACKGROUND_JOBS: 'database-cron', REDIS_URL: 'not-used' });
+  assert.equal(cron.BACKGROUND_JOBS, 'database-cron');
+  assert.equal(config({ ...env, PORT: '4321' }).API_PORT, 4321);
 });
 test('AUTH-001 LP-08: salted scrypt password verification and mismatch', async () => {
   const hash = await passwordHash('synthetic-password');

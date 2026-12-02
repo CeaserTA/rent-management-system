@@ -1,4 +1,4 @@
-import type {PoolClient} from 'pg';
+import type { SqlClient } from './sql.js';
 import {Problem,dependency,missing} from './errors.js';
 
 // Supported operations are code-defined; plan membership and labels are stored in the catalog.
@@ -29,7 +29,7 @@ export type PlanFeature=typeof planFeatures[number]['key'];
 export const featureDependencies:Partial<Record<PlanFeature,PlanFeature[]>>={leases:['buildings','tenants'],invoices:['leases'],cash_records:['invoices'],deposits:['leases'],expenses:['buildings'],dashboard:['buildings','invoices','cash_records'],approvals:['team','expenses'],tenant_portal:['leases'],reminders:['invoices'],reports:['dashboard','expenses'],joint_ownership:['buildings'],coowner_access:['team','joint_ownership'],ownership_reports:['reports'],accounting_tax:['reports'],report_snapshots:['reports']};
 export type PlanAccess={version:number;planId:string|null;planName:string;state:'legacy'|'trial'|'active'|'expired';startsAt:string|null;endsAt:string|null;features:PlanFeature[];readOnly:boolean;blocked:boolean};
 
-export async function accountPlan(tx:PoolClient,accountId:string):Promise<PlanAccess>{
+export async function accountPlan(tx:SqlClient,accountId:string):Promise<PlanAccess>{
   await tx.query("SELECT set_config('app.account_id',$1,true)",[accountId]);
   const row=(await tx.query(`SELECT a.id,s.version,s.plan_id,s.access_kind,s.starts_at,s.ends_at,
     s.ends_at<=clock_timestamp() AS expired,c.plans,c.expiry_mode
@@ -42,12 +42,12 @@ export async function accountPlan(tx:PoolClient,accountId:string):Promise<PlanAc
   return {version:row.version,planId:row.plan_id,planName:plan.name,state:row.expired?'expired':row.access_kind,
     startsAt:row.starts_at.toISOString(),endsAt:row.ends_at.toISOString(),features:plan.capabilities.map((feature:{key:PlanFeature})=>feature.key),readOnly:row.expired&&row.expiry_mode==='read_only',blocked:row.expired&&row.expiry_mode==='blocked'};
 }
-export async function requirePlanFeature(tx:PoolClient,accountId:string,key:PlanFeature){
+export async function requirePlanFeature(tx:SqlClient,accountId:string,key:PlanFeature){
   const plan=await accountPlan(tx,accountId);
   if(plan.blocked)throw new Problem(403,'PLAN_EXPIRED','Plan access has ended. Contact the platform administrator to activate a plan.');
   if(!plan.features.includes(key))throw new Problem(403,'PLAN_FEATURE_UNAVAILABLE','Your account plan does not include this feature. Contact the platform administrator.');
 }
-export async function requirePlanWrite(tx:PoolClient,accountId:string){
+export async function requirePlanWrite(tx:SqlClient,accountId:string){
   const plan=await accountPlan(tx,accountId);
   if(plan.readOnly||plan.blocked)throw new Problem(403,'PLAN_EXPIRED','Plan access has ended. Your existing records are retained; contact the platform administrator.');
 }

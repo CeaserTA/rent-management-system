@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
-import type { Database } from './database.js';
+import type { SqlClient } from './sql.js';
+import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { Policy } from './policy.js';
 import { Commands } from './commands.js';
@@ -46,11 +46,11 @@ export class ReportsService {
   readonly policy = new Policy();
   readonly commands: Commands;
 
-  constructor(readonly db: Database) {
+  constructor(readonly db: DatabaseAdapter) {
     this.commands = new Commands(db);
   }
 
-  private async isPrincipal(tx: PoolClient, ctx: Context): Promise<boolean> {
+  private async isPrincipal(tx: SqlClient, ctx: Context): Promise<boolean> {
     if (ctx.contextType !== 'membership' || ctx.role !== 'landlord') return false;
     const res = await tx.query(
       "SELECT 1 FROM landlord_accounts WHERE id=$1 AND state='active' AND principal_user_id=$2",
@@ -67,7 +67,7 @@ export class ReportsService {
    *   Ownership percentages alone grant zero access (OWN-008, R-03).
    */
   private async allowedPropertyIds(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     permission: string,
   ): Promise<{ isPrincipal: boolean; propertyIds: string[] | null }> {
@@ -98,7 +98,7 @@ export class ReportsService {
     }
   }
 
-  private async getMinorUnitsMap(tx: PoolClient): Promise<Map<string, number>> {
+  private async getMinorUnitsMap(tx: SqlClient): Promise<Map<string, number>> {
     const res = await tx.query('SELECT code, minor_units FROM currencies');
     const map = new Map<string, number>();
     for (const r of res.rows) {
@@ -111,7 +111,7 @@ export class ReportsService {
    * Resolve effective ownership arrangement for a property on a specific effective date (R-06).
    */
   private async resolveArrangementShares(
-    tx: PoolClient,
+    tx: SqlClient,
     accountId: string,
     propertyId: string,
     effectiveDate: string,
@@ -276,7 +276,7 @@ export class ReportsService {
   }
 
   private async buildRentalSummaryTx(
-    tx: PoolClient,
+    tx: SqlClient,
     accountId: string,
     allowedProperties: string[] | null,
     query: ReportPeriodQuery & { periodStart: string; periodEnd: string },
@@ -641,7 +641,7 @@ export class ReportsService {
   }
 
   private async buildOwnershipShareTx(
-    tx: PoolClient,
+    tx: SqlClient,
     accountId: string,
     allowedProperties: string[] | null,
     query: ReportPeriodQuery & { periodStart: string; periodEnd: string },
@@ -851,7 +851,7 @@ export class ReportsService {
   }
 
   private async buildTaxSummaryTx(
-    tx: PoolClient,
+    tx: SqlClient,
     accountId: string,
     allowedProperties: string[] | null,
     query: ReportPeriodQuery & { periodStart: string; periodEnd: string },
@@ -957,7 +957,7 @@ export class ReportsService {
   }
 
   private async buildPerformanceTx(
-    tx: PoolClient,
+    tx: SqlClient,
     accountId: string,
     allowedProperties: string[] | null,
     query: ReportPeriodQuery & { periodStart: string; periodEnd: string },
@@ -1045,7 +1045,7 @@ export class ReportsService {
   }
 
   private async buildOverdueTx(
-    tx: PoolClient,
+    tx: SqlClient,
     accountId: string,
     allowedProperties: string[] | null,
     propertyId?: string,

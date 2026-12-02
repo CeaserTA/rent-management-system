@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { SqlClient } from './sql.js';
 import type { z } from 'zod';
-import { Database } from './database.js';
+import type { DatabaseAdapter } from './database.js';
 import { Commands } from './commands.js';
 import type { Context } from './auth.js';
 import type { TenantsService } from './tenants.js';
@@ -35,19 +35,19 @@ const joins =
 const termsColumns = `id,version_number AS "versionNumber",source_kind AS "sourceKind",effective_from::text AS "effectiveFrom",original_anchor::text AS "originalAnchor",billing_cycle AS "billingCycle",rent::text,deposit::text,currency,due_day AS "dueDay",due_offset AS "dueOffset",grace_days AS "graceDays",fee_enabled AS "feeEnabled",fee_type AS "feeType",fee_value::text AS "feeValue",proration_rule AS "prorationRule",advance_periods AS "advancePeriods",reason,created_by AS "createdBy",created_at AS "createdAt"`;
 export class LeasesService {
   readonly commands: Commands;
-  billingChange?: (tx: PoolClient, ctx: Context, id: string) => Promise<unknown>;
+  billingChange?: (tx: SqlClient, ctx: Context, id: string) => Promise<unknown>;
   constructor(
-    readonly db: Database,
+    readonly db: DatabaseAdapter,
     readonly tenants: TenantsService,
     readonly properties: PropertiesService,
   ) {
     this.commands = new Commands(db);
   }
-  scope(tx: PoolClient, ctx: Context, write = false) {
+  scope(tx: SqlClient, ctx: Context, write = false) {
     return this.tenants.scope(tx, ctx, write);
   }
   async can(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     codes: string[],
     row?: { id: string; propertyId: string },
@@ -64,14 +64,14 @@ export class LeasesService {
     );
   }
   async allow(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     codes: string[],
     row?: { id: string; propertyId: string },
   ) {
     if (!(await this.can(tx, ctx, codes, row))) throw denied();
   }
-  async row(tx: PoolClient, ctx: Context, id: string, write = false) {
+  async row(tx: SqlClient, ctx: Context, id: string, write = false) {
     const row = (
       await tx.query(
         'SELECT ' +
@@ -85,7 +85,7 @@ export class LeasesService {
     if (!row) throw missing();
     return row;
   }
-  async readable(tx: PoolClient, ctx: Context, row: any) {
+  async readable(tx: SqlClient, ctx: Context, row: any) {
     if (ctx.contextType === 'tenant') {
       const own = (
         await tx.query(
@@ -129,7 +129,7 @@ export class LeasesService {
       throw e;
     }
   }
-  async terms(tx: PoolClient, ctx: Context, l: any, history = false) {
+  async terms(tx: SqlClient, ctx: Context, l: any, history = false) {
     return (
       await tx.query(
         'SELECT ' +
@@ -305,14 +305,14 @@ export class LeasesService {
       };
     }, ctx.accountId);
   }
-  async precision(tx: PoolClient, currency: string) {
+  async precision(tx: SqlClient, currency: string) {
     const r = (await tx.query('SELECT minor_units FROM currencies WHERE code=$1', [currency]))
       .rows[0];
     if (!r) throw bad('Select a configured currency.');
     return r.minor_units as number;
   }
   async writeTerms(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     l: any,
     input: Draft['terms'],
@@ -371,7 +371,7 @@ export class LeasesService {
     return id;
   }
   async event(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     id: string,
     type: string,
@@ -384,7 +384,7 @@ export class LeasesService {
       [ctx.accountId, id, type, termsId, ctx.userId, reason, JSON.stringify(snapshot)],
     );
   }
-  async insert(tx: PoolClient, ctx: Context, input: Draft, previousId: string | null = null) {
+  async insert(tx: SqlClient, ctx: Context, input: Draft, previousId: string | null = null) {
     const unit = (
       await tx.query(
         'SELECT u.*,p.state AS property_state FROM units u JOIN properties p ON p.account_id=u.account_id AND p.id=u.property_id WHERE u.account_id=$1 AND u.id=$2 FOR SHARE OF u,p',
@@ -483,7 +483,7 @@ export class LeasesService {
     key: string,
     requestId: string,
     mutate: (
-      tx: PoolClient,
+      tx: SqlClient,
       l: any,
     ) => Promise<{ termsId?: string | null; data?: any; eventType?: string }>,
     reason: string,

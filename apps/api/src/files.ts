@@ -1,7 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { SqlClient } from './sql.js';
 import { z } from 'zod';
-import type { Database } from './database.js';
+import type { DatabaseAdapter } from './database.js';
 import type { Config } from './config.js';
 import type { AuthService, Context } from './auth.js';
 import { Policy } from './policy.js';
@@ -16,7 +16,7 @@ export class FilesService {
   readonly commands: Commands;
   readonly policy = new Policy();
   constructor(
-    readonly db: Database,
+    readonly db: DatabaseAdapter,
     readonly c: Config,
     readonly auth: AuthService,
     readonly store: ObjectStore,
@@ -36,7 +36,7 @@ export class FilesService {
       gv: ctx.grantVersion,
     };
   }
-  private async ticket(tx: PoolClient, ctx: Context, fileId: string, mode: 'upload' | 'download') {
+  private async ticket(tx: SqlClient, ctx: Context, fileId: string, mode: 'upload' | 'download') {
     const token = opaque(),
       expiresAt = new Date(Date.now() + this.c.FILE_URL_TTL_SECONDS * 1000);
     await tx.query(
@@ -244,7 +244,7 @@ export class FilesService {
   async complete(ctx: Context, id: string, version: number, key: string, requestId: string) {
     const row = await this.metadata(ctx, id, 'files.upload'),
       input = { id, version };
-    const authorize = (tx: PoolClient) =>
+    const authorize = (tx: SqlClient) =>
       this.policy.resource(tx, ctx, row.parent_id, 'files.upload', row.sensitivity === 'identity');
     const prior = await this.commands.replay(ctx, 'files.complete', key, input, authorize);
     if (prior) return prior;

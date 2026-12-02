@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { PoolClient } from 'pg';
+import type { SqlClient } from './sql.js';
 import type { z } from 'zod';
 import type { Config } from './config.js';
 import type {PublicSignup, PricingCatalog,planAssignment} from './public-access-contracts.js';
 import {accountPlan,planFeatures,featureDependencies,requestFeatures,requirePlanWrite,requirePlanFeature} from './plan-features.js';
-import { Database } from './database.js';
+import { Database, type DatabaseAdapter } from './database.js';
 import { AuthService, type Context } from './auth.js';
 import { SmtpRecovery } from './recovery.js';
 import { Policy } from './policy.js';
@@ -27,7 +27,7 @@ type Invite = z.infer<typeof invitationInput>;
 type Party = z.infer<typeof partyInput>;
 type PartyEdit = z.infer<typeof partyUpdate>;
 export class AccountsService {
-  readonly database?: Database;
+  readonly database?: DatabaseAdapter;
   readonly commands?: Commands;
   readonly policy = new Policy();
   constructor(
@@ -92,11 +92,12 @@ export class AccountsService {
       if((await tx.query('SELECT id FROM users WHERE normalized_login=$1',[input.email])).rowCount)throw conflict('Unable to create this account. Sign in, reset your password or use your invitation if you already have access.');
       const user=randomUUID(),account=randomUUID(),member=randomUUID(),party=randomUUID();
       await tx.query("INSERT INTO users(id,normalized_login,display_name,password_hash,credential_state) VALUES($1,$2,$3,$4,'ready')",[user,input.email,input.name,password]);
-      await tx.query("INSERT INTO landlord_accounts(id,principal_user_id,name,state,default_currency,timezone,locale) VALUES($1,$2,$3,'active','UGX','Africa/Nairobi','en-UG')",[account,user,input.name.slice(0,180)+"'s portfolio"]);
+      await tx.query("INSERT INTO landlord_accounts(id,principal_user_id,name,state,default_currency,timezone,locale) VALUES($1,$2,$3,'draft','UGX','Africa/Nairobi','en-UG')",[account,user,input.name.slice(0,180)+"'s portfolio"]);
       await tx.query("SELECT set_config('app.account_id',$1,true)",[account]);
       await tx.query("INSERT INTO ownership_parties(id,account_id,party_type,legal_name,email,phone) VALUES($1,$2,'person',$3,$4,$5)",[party,account,input.name,input.email,input.phone]);
       await tx.query('UPDATE landlord_accounts SET landlord_party_id=$2 WHERE id=$1',[account,party]);
       await tx.query("INSERT INTO memberships(id,account_id,user_id,role_code,state) VALUES($1,$2,$3,'landlord','active')",[member,account,user]);
+      await tx.query("UPDATE landlord_accounts SET state='active' WHERE id=$1",[account]);
       for(const permission of ['foundation.read','files.read','files.upload','files.identity','audit.read','ownership.read','ownership.manage'])await tx.query('INSERT INTO membership_grants(account_id,membership_id,permission_code) VALUES($1,$2,$3)',[account,member,permission]);
       for(const [policy,value] of [['R-02',{landlordOwnConfirmation:true,reasonRequired:true,staffSelfApproval:false}],['R-04',{staffApproval:'landlord',delegationEnabled:false}]] as const)await tx.query('INSERT INTO account_policy_versions(account_id,policy_key,value) VALUES($1,$2,$3)',[account,policy,JSON.stringify(value)]);
       await tx.query('INSERT INTO public_signup_requests(key_hash,request_hash,user_id,account_id) VALUES($1,$2,$3,$4)',[keyHash,requestHash,user,account]);
@@ -248,7 +249,7 @@ export class AccountsService {
           safeChange: { messageId, messageLength: message.length } };
       }, 201);
   }
-  private async lockSupportTicket(tx: PoolClient, messageId: string) {
+  private async lockSupportTicket(tx: SqlClient, messageId: string) {
     await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,71823))', [messageId]);
   }
   async changeSupportTicket(ctx: Context, messageId: string, expectedVersion: number,
@@ -272,14 +273,14 @@ export class AccountsService {
           safeChange: {status: nextStatus, deleted, version: current.version + 1}};
       });
   }
-  private async actor(tx: PoolClient, ctx: Context) {
+  private async actor(tx: SqlClient, ctx: Context) {
     const r = await tx.query(
       "SELECT u.id FROM users u JOIN session_families f ON f.user_id=u.id WHERE u.id=$1 AND u.status='active' AND u.credential_state='ready' AND u.auth_version=$2 AND f.id=$3 AND f.revoked_at IS NULL AND f.expires_at>now() FOR SHARE OF u,f",
       [ctx.userId, ctx.authVersion, ctx.familyId],
     );
     if (!r.rowCount) throw unauthorized();
   }
-  private async operator(tx: PoolClient, ctx: Context) {
+  private async operator(tx: SqlClient, ctx: Context) {
     await this.actor(tx, ctx);
     if (
       !(
@@ -291,7 +292,7 @@ export class AccountsService {
     )
       throw denied();
   }
-  private async root(tx: PoolClient, ctx: Context, write = false) {
+  private async root(tx: SqlClient, ctx: Context, write = false) {
     if (!ctx.accountId) throw denied();
     const a = (
       await tx.query(
@@ -305,7 +306,7 @@ export class AccountsService {
     await this.policy.principal(tx, ctx);
     return a;
   }
-  private async landlord(tx: PoolClient, ctx: Context) {
+  private async landlord(tx: SqlClient, ctx: Context) {
     const a = await this.root(tx, ctx, true);
     if (
       ctx.contextType !== 'membership' ||
@@ -315,7 +316,7 @@ export class AccountsService {
       throw denied();
     return a;
   }
-  private async partiesAllowed(tx: PoolClient, ctx: Context, write = false) {
+  private async partiesAllowed(tx: SqlClient, ctx: Context, write = false) {
     const a = await this.root(tx, ctx, write);
     if (ctx.role === 'landlord' && a.principal_user_id === ctx.userId) return a;
     if (
@@ -338,7 +339,7 @@ export class AccountsService {
     if (actual !== expected)
       throw new Problem(412, 'STALE_VERSION', 'Reload the record before making this change.');
   }
-  async identity(tx: PoolClient, email: string, name: string, hash: string) {
+  async identity(tx: SqlClient, email: string, name: string, hash: string) {
     await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,92371))', [
       'account-identity:' + email,
     ]);
@@ -360,7 +361,7 @@ export class AccountsService {
     ).rows[0];
   }
   private async validateGrants(
-    tx: PoolClient,
+    tx: SqlClient,
     account: string,
     role: string,
     grants: Grant[],
@@ -487,7 +488,7 @@ export class AccountsService {
         throw bad('Co-owner access cannot cover the entire account.');
     }
   }
-  private async installGrants(tx: PoolClient, account: string, member: string, grants: Grant[]) {
+  private async installGrants(tx: SqlClient, account: string, member: string, grants: Grant[]) {
     await tx.query('DELETE FROM membership_grants WHERE account_id=$1 AND membership_id=$2', [
       account,
       member,
@@ -499,7 +500,7 @@ export class AccountsService {
       );
   }
   private async invitation(
-    tx: PoolClient,
+    tx: SqlClient,
     account: string,
     member: string,
     to: string,

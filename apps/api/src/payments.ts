@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { SqlClient } from './sql.js';
 import type { z } from 'zod';
-import type { Database } from './database.js';
+import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import type { BillingService } from './billing.js';
 import type { NotificationsService } from './notifications.js';
@@ -30,7 +30,7 @@ export class PaymentsService {
   readonly commands: Commands;
 
   constructor(
-    readonly db: Database,
+    readonly db: DatabaseAdapter,
     readonly billing?: BillingService,
     readonly notifications?: NotificationsService,
   ) {
@@ -42,7 +42,7 @@ export class PaymentsService {
     return this.billing.security;
   }
 
-  async scope(tx: PoolClient, ctx: Context, write = false) {
+  async scope(tx: SqlClient, ctx: Context, write = false) {
     if (ctx.accountId) {
       await tx.query("SELECT set_config('app.account_id', $1, true)", [ctx.accountId]);
     }
@@ -50,7 +50,7 @@ export class PaymentsService {
   }
 
   async can(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     permissions: string[],
     row?: { id?: string; leaseId?: string; propertyId?: string },
@@ -75,7 +75,7 @@ export class PaymentsService {
   }
 
   async allow(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     permissions: string[],
     row?: { id?: string; leaseId?: string; propertyId?: string },
@@ -83,13 +83,13 @@ export class PaymentsService {
     if (!(await this.can(tx, ctx, permissions, row))) throw denied();
   }
 
-  async precision(tx: PoolClient, currency: string): Promise<number> {
+  async precision(tx: SqlClient, currency: string): Promise<number> {
     const res = await tx.query('SELECT minor_units FROM currencies WHERE code=$1', [currency]);
     if (!res.rowCount) throw bad('Unsupported currency: ' + currency);
     return res.rows[0].minor_units;
   }
 
-  async resolveTenantId(tx: PoolClient, ctx: Context): Promise<string | null> {
+  async resolveTenantId(tx: SqlClient, ctx: Context): Promise<string | null> {
     if (ctx.contextType !== 'tenant') return null;
     const res = await tx.query(
       `SELECT resource_id FROM tenant_links WHERE account_id=$1 AND id=$2 AND user_id=$3 AND state='active' AND grant_version=$4`,
@@ -98,7 +98,7 @@ export class PaymentsService {
     return res.rows[0]?.resource_id ?? null;
   }
 
-  async nextReceiptNumber(tx: PoolClient, accountId: string): Promise<string> {
+  async nextReceiptNumber(tx: SqlClient, accountId: string): Promise<string> {
     const res = await tx.query(
       `INSERT INTO payment_counters(account_id, next_number) VALUES($1, 1)
        ON CONFLICT(account_id) DO UPDATE SET next_number = payment_counters.next_number + 1
@@ -123,11 +123,11 @@ export class PaymentsService {
       'payments.record',
       key,
       input,
-      async (tx: PoolClient) => {
+      async (tx: SqlClient) => {
         await this.scope(tx, ctx, true);
         await this.allow(tx, ctx, ['payments.record']);
       },
-      async (tx: PoolClient) => {
+      async (tx: SqlClient) => {
         const leaseRes = await tx.query(
           `SELECT l.id, l.tenant_id, l.property_id, l.currency, l.state, p.timezone
            FROM leases l

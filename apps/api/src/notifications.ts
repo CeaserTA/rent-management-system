@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
-import type { PoolClient } from 'pg';
-import type { Database } from './database.js';
+import type { SqlClient } from './sql.js';
+import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { bad, denied, missing } from './errors.js';
 import {accountPlan,requirePlanFeature,requirePlanWrite} from './plan-features.js';
@@ -47,7 +47,7 @@ export type SmsConfig = SmsProviderConfig;
 
 export class NotificationsService {
   constructor(
-    private readonly db: Database,
+    private readonly db: DatabaseAdapter,
     private readonly providerRegistry: SmsProviderRegistry = createDefaultSmsRegistry(),
   ) {}
 
@@ -56,7 +56,7 @@ export class NotificationsService {
   }
 
   private async audit(
-    tx: PoolClient,
+    tx: SqlClient,
     accountId: string,
     userId: string | null | undefined,
     action: string,
@@ -462,7 +462,7 @@ export class NotificationsService {
   }
 
   async dispatchNotificationTx(
-    tx: PoolClient,
+    tx: SqlClient,
     accountId: string,
     notificationId: string,
     requestId: string,
@@ -618,7 +618,7 @@ export class NotificationsService {
   }
 
   async dispatchPaymentReceipt(
-    tx: PoolClient,
+    tx: SqlClient,
     accountId: string,
     paymentId: string,
     tenantId: string,

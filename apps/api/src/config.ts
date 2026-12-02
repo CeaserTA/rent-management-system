@@ -34,6 +34,7 @@ const schema = z.object({
   CLAMAV_HOST: z.string().default('127.0.0.1'),
   CLAMAV_PORT: z.coerce.number().int().default(3310),
   REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
+  BACKGROUND_JOBS: z.enum(['bullmq', 'database-cron']).default('bullmq'),
   QUEUE_NAME: z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,64}$/)
@@ -63,6 +64,7 @@ export type Config = z.infer<typeof schema>;
 export function config(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = schema.safeParse({
     ...env,
+    API_PORT: env.API_PORT ?? env.PORT ?? '4000',
     BILLING_ENGINE: env.BILLING_ENGINE ?? (env.NODE_ENV === 'production' ? 'disabled' : 'native'),
   });
   if (!parsed.success)
@@ -107,6 +109,6 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     [c.AUTH_JWT_SECRET, c.AUTH_TOKEN_PEPPER].includes(c.TENANT_IDENTITY_KEY)
   )
     throw new Error('Protected identity key must be separate from authentication secrets.');
-  redisConnection(c.REDIS_URL);
+  if (c.BACKGROUND_JOBS === 'bullmq') redisConnection(c.REDIS_URL);
   return c;
 }

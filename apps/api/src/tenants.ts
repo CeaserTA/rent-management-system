@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { PoolClient } from 'pg';
+import type { SqlClient } from './sql.js';
 import {requirePlanFeature,requirePlanWrite} from './plan-features.js';
 import type { z } from 'zod';
-import { Database } from './database.js';
+import type { DatabaseAdapter } from './database.js';
 import { Commands } from './commands.js';
 import { Policy } from './policy.js';
 import type { Context, AuthService } from './auth.js';
@@ -44,14 +44,14 @@ export class TenantsService {
     readonly accounts: AccountsService,
     readonly auth: AuthService,
   ) {}
-  get db(): Database {
+  get db(): DatabaseAdapter {
     if (!this.accounts.database) throw dependency('Tenant administration is not configured.');
     return this.accounts.database;
   }
   get commands() {
     return new Commands(this.db);
   }
-  async actor(tx: PoolClient, ctx: Context) {
+  async actor(tx: SqlClient, ctx: Context) {
     if (
       !(
         await tx.query(
@@ -62,7 +62,7 @@ export class TenantsService {
     )
       throw unauthorized();
   }
-  async scope(tx: PoolClient, ctx: Context, write = false) {
+  async scope(tx: SqlClient, ctx: Context, write = false) {
     if (!ctx.accountId) throw denied();
     const a = (
       await tx.query(
@@ -76,7 +76,7 @@ export class TenantsService {
     await this.policy.principal(tx, ctx);
     return a;
   }
-  async principal(tx: PoolClient, ctx: Context) {
+  async principal(tx: SqlClient, ctx: Context) {
     const a = (
       await tx.query('SELECT principal_user_id FROM landlord_accounts WHERE id=$1', [ctx.accountId])
     ).rows[0];
@@ -86,7 +86,7 @@ export class TenantsService {
       a?.principal_user_id === ctx.userId
     );
   }
-  async can(tx: PoolClient, ctx: Context, codes: string[], id?: string) {
+  async can(tx: SqlClient, ctx: Context, codes: string[], id?: string) {
     if (ctx.contextType !== 'membership' || ctx.role === 'coowner') return false;
     if (await this.principal(tx, ctx)) return true;
     return Boolean(
@@ -98,7 +98,7 @@ export class TenantsService {
       ).rowCount,
     );
   }
-  async allow(tx: PoolClient, ctx: Context, codes: string[], id?: string) {
+  async allow(tx: SqlClient, ctx: Context, codes: string[], id?: string) {
     if (!(await this.can(tx, ctx, codes, id))) throw denied();
   }
   version(actual: number, expected: number) {
@@ -109,7 +109,7 @@ export class TenantsService {
         'Reload the tenant record before making this change.',
       );
   }
-  async row(tx: PoolClient, ctx: Context, id: string, write = false) {
+  async row(tx: SqlClient, ctx: Context, id: string, write = false) {
     const r = (
       await tx.query(
         'SELECT ' +
@@ -142,7 +142,7 @@ export class TenantsService {
       throw e;
     }
   }
-  async summary(tx: PoolClient, ctx: Context, row: any) {
+  async summary(tx: SqlClient, ctx: Context, row: any) {
     const document = row.currentIdentityId
       ? (
           await tx.query(
@@ -172,7 +172,7 @@ export class TenantsService {
       activationReady: ready,
     };
   }
-  async flags(tx: PoolClient, ctx: Context, id: string) {
+  async flags(tx: SqlClient, ctx: Context, id: string) {
     return {
       manage: await this.can(tx, ctx, ['tenants.manage'], id),
       identity: await this.can(tx, ctx, ['tenants.identity'], id),
@@ -236,7 +236,7 @@ export class TenantsService {
     return { ...contacts, ...(nin === undefined ? {} : { ninDigest: identityDigest(nin, this.c, 'tenant-nin') }),
       ...(tin === undefined ? {} : { tinDigest: identityDigest(tin, this.c, 'tenant-tin') }) };
   }
-  private async saveIdentifiers(tx: PoolClient, ctx: Context, id: string, input: Input) {
+  private async saveIdentifiers(tx: SqlClient, ctx: Context, id: string, input: Input) {
     if (input.nin === undefined && input.tin === undefined) return;
     await this.allow(tx, ctx, ['tenants.identity'], id);
     const previous = await this.readIdentifiers(tx, ctx, id);
@@ -246,7 +246,7 @@ export class TenantsService {
       [revision, ctx.accountId, id, identitySeal(input.nin ?? previous.nin, this.c, aad + ':nin'),
        identitySeal(input.tin ?? previous.tin, this.c, aad + ':tin'), ctx.userId]);
   }
-  private async readIdentifiers(tx: PoolClient, ctx: Context, id: string) {
+  private async readIdentifiers(tx: SqlClient, ctx: Context, id: string) {
     const row = (await tx.query('SELECT id,nin_ciphertext,tin_ciphertext FROM tenant_identifier_revisions WHERE account_id=$1 AND tenant_id=$2 ORDER BY sequence DESC LIMIT 1', [ctx.accountId,id])).rows[0];
     if (row) {
       const aad = 'tenant-identifiers:' + ctx.accountId + ':' + id + ':' + row.id;
@@ -1139,7 +1139,7 @@ export class TenantsService {
       };
     }, account);
   }
-  async portalRow(tx: PoolClient, ctx: Context, write = false) {
+  async portalRow(tx: SqlClient, ctx: Context, write = false) {
     await this.scope(tx, ctx, write);
     if (ctx.contextType !== 'tenant') throw denied();
     const link = (

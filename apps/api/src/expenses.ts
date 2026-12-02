@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
-import type { Database } from './database.js';
+import type { SqlClient } from './sql.js';
+import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { Policy } from './policy.js';
 import { Commands } from './commands.js';
@@ -17,11 +17,11 @@ export class ExpensesService {
   readonly policy = new Policy();
   readonly commands: Commands;
 
-  constructor(readonly db: Database) {
+  constructor(readonly db: DatabaseAdapter) {
     this.commands = new Commands(db);
   }
 
-  private async isPrincipal(tx: PoolClient, ctx: Context): Promise<boolean> {
+  private async isPrincipal(tx: SqlClient, ctx: Context): Promise<boolean> {
     if (ctx.contextType !== 'membership' || ctx.role !== 'landlord') return false;
     const res = await tx.query(
       "SELECT 1 FROM landlord_accounts WHERE id=$1 AND state='active' AND principal_user_id=$2",
@@ -31,7 +31,7 @@ export class ExpensesService {
   }
 
   private async assertPermission(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     permission: string,
     propertyId?: string,
@@ -53,7 +53,7 @@ export class ExpensesService {
   }
 
   private async allowedPropertyIds(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     permission: string,
   ): Promise<string[] | null> {
@@ -72,7 +72,7 @@ export class ExpensesService {
   }
 
   private async audit(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     action: string,
     entityId: string,

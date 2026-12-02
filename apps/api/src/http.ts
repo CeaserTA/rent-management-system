@@ -29,7 +29,7 @@ import { randomUUID } from 'node:crypto';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import helmet from 'helmet';
 import type { Config } from './config.js';
-import { Database } from './database.js';
+import { Database, type DatabaseAdapter } from './database.js';
 import { AuthService, type Context } from './auth.js';
 import { csrf, verifyCsrf } from './crypto.js';
 import {
@@ -85,13 +85,13 @@ import {
   type Scanner,
 } from './storage.js';
 import { DevelopmentSpool, SmtpRecovery, type RecoveryDelivery } from './recovery.js';
-import { BullMqTransport, type JobTransport } from './jobs.js';
+import { BullMqTransport, DatabaseCronTransport, type JobTransport } from './jobs.js';
 import { Policy } from './policy.js';
 import { serviceDeadline } from './service-timeout.js';
 import { bad, missing, unauthorized, Problem } from './errors.js';
 export interface Services {
   c: Config;
-  db: Database;
+  db: DatabaseAdapter;
   auth: AuthService;
   files: FilesService;
   store: ObjectStore;
@@ -777,7 +777,7 @@ class AccountsController {
 @Module({})
 class FoundationModule {}
 export type Overrides = {
-  db?: Database;
+  db?: DatabaseAdapter;
   store?: ObjectStore;
   scanner?: Scanner;
   queue?: JobTransport;
@@ -794,7 +794,11 @@ export async function createApplication(
     recovery =
       overrides.recovery ??
       (c.RECOVERY_TRANSPORT === 'smtp' ? new SmtpRecovery(c) : new DevelopmentSpool(c)),
-    queue = overrides.queue ?? new BullMqTransport(c);
+    queue =
+      overrides.queue ??
+      (c.BACKGROUND_JOBS === 'database-cron'
+        ? new DatabaseCronTransport(db)
+        : new BullMqTransport(c));
   const auth = new AuthService(db, c, recovery),
     files = new FilesService(db, c, auth, store, overrides.scanner ?? new ClamScanner(c)),
     accounts = new AccountsService(c, auth),

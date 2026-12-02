@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
-import type { Database } from './database.js';
+import type { SqlClient } from './sql.js';
+import type { DatabaseAdapter } from './database.js';
 import type { Config } from './config.js';
 import {
   accessToken,
@@ -25,12 +25,81 @@ export type Context = {
   role?: string;
   grantVersion?: number;
 };
+type UserRecord = {
+  id: string;
+  normalizedLogin: string;
+  passwordHash: string;
+  displayName: string;
+  credentialState: string;
+  status: string;
+  authVersion: number;
+};
+type SessionFamilyRecord = {
+  id: string;
+  userId: string;
+  expiresAt: Date;
+  revokedAt: Date | null;
+};
 export class AuthService {
   constructor(
-    readonly db: Database,
+    readonly db: DatabaseAdapter,
     readonly c: Config,
     readonly delivery: RecoveryDelivery,
   ) {}
+  private async userByLogin(login: string): Promise<UserRecord | null> {
+    const row = (
+      await this.db.query(
+        'SELECT id,normalized_login,password_hash,display_name,credential_state,status,auth_version FROM users WHERE normalized_login=$1',
+        [login],
+      )
+    ).rows[0];
+    return row
+      ? {
+          id: row.id,
+          normalizedLogin: row.normalized_login,
+          passwordHash: row.password_hash,
+          displayName: row.display_name,
+          credentialState: row.credential_state,
+          status: row.status,
+          authVersion: Number(row.auth_version),
+        }
+      : null;
+  }
+  private async userById(id: string): Promise<UserRecord | null> {
+    const row = (
+      await this.db.query(
+        'SELECT id,normalized_login,password_hash,display_name,credential_state,status,auth_version FROM users WHERE id=$1',
+        [id],
+      )
+    ).rows[0];
+    return row
+      ? {
+          id: row.id,
+          normalizedLogin: row.normalized_login,
+          passwordHash: row.password_hash,
+          displayName: row.display_name,
+          credentialState: row.credential_state,
+          status: row.status,
+          authVersion: Number(row.auth_version),
+        }
+      : null;
+  }
+  private async sessionFamilyById(id: string): Promise<SessionFamilyRecord | null> {
+    const row = (
+      await this.db.query(
+        'SELECT id,user_id,expires_at,revoked_at FROM session_families WHERE id=$1',
+        [id],
+      )
+    ).rows[0];
+    return row
+      ? {
+          id: row.id,
+          userId: row.user_id,
+          expiresAt: row.expires_at,
+          revokedAt: row.revoked_at,
+        }
+      : null;
+  }
   async limit(kind: string, identity: string, ip: string, identityMax = 10) {
     await this.db
       .tx(async (tx) => {
@@ -54,12 +123,12 @@ export class AuthService {
         if (blocked) throw new Problem(429, 'RATE_LIMITED', 'Too many attempts. Try again later.');
       });
   }
-  async lock(tx: PoolClient, userId: string) {
+  async lock(tx: SqlClient, userId: string) {
     await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,92371))', [userId]);
   }
   async login(email: string, password: string, ip: string, requestId: string) {
     await this.limit('login', email, ip);
-    const user = await this.db.prisma.user.findUnique({ where: { normalizedLogin: email } });
+    const user = await this.userByLogin(email);
     const valid = await verifyPassword(password, user?.passwordHash);
     if (!valid || !user || user.status !== 'active' || user.credentialState !== 'ready')
       throw unauthorized();
@@ -111,8 +180,8 @@ export class AuthService {
   }
   async validateClaims(claims: Claims): Promise<Context> {
     const [user, family] = await Promise.all([
-      this.db.prisma.user.findUnique({ where: { id: claims.sub } }),
-      this.db.prisma.sessionFamily.findUnique({ where: { id: claims.sid } }),
+      this.userById(claims.sub),
+      this.sessionFamilyById(claims.sid),
     ]);
     if (
       !user ||
@@ -305,12 +374,12 @@ export class AuthService {
     });
   }
   async me(ctx: Context) {
-    const user = await this.db.prisma.user.findUnique({
-      where: { id: ctx.userId },
-      select: { id: true, displayName: true, normalizedLogin: true },
-    });
+    const user = await this.userById(ctx.userId);
+    const profile = user
+      ? { id: user.id, displayName: user.displayName, normalizedLogin: user.normalizedLogin }
+      : null;
     return {
-      user,
+      user: profile,
       contexts: await this.contexts(ctx.userId),
       platformPermissions: (
         await this.db.query(
@@ -352,7 +421,7 @@ export class AuthService {
   }
   async requestRecovery(email: string, ip: string, requestId: string) {
     await this.limit('recovery', email, ip, 5);
-    const user = await this.db.prisma.user.findUnique({ where: { normalizedLogin: email } });
+    const user = await this.userByLogin(email);
     if (user?.status === 'active' && user.credentialState === 'ready') {
       const raw = opaque(),
         expires = new Date(Date.now() + this.c.RECOVERY_TTL_MINUTES * 60000);

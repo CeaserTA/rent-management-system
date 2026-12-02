@@ -13,6 +13,7 @@ playwright-report/
 coverage/
 
 !**/.env.migration.example
+!**/.env.mariadb.migration.example
 !**/.env.worker.example
 
 __pycache__/

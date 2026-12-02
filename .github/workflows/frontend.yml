@@ -3,6 +3,36 @@ on:
   push:
   pull_request:
 jobs:
+  mariadb-adapter-smoke:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.6.28
+        env:
+          MARIADB_ROOT_PASSWORD: ci-only-password
+          MARIADB_DATABASE: rental_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:api
+      - run: npm run db:migrate:mariadb --workspace @rental/api
+        env:
+          MARIADB_MIGRATION_URL: mysql://root:ci-only-password@127.0.0.1:3306/rental_ci
+      - run: npm run test:mariadb:smoke --workspace @rental/api
+        env:
+          MARIADB_TEST_URL: mysql://root:ci-only-password@127.0.0.1:3306/rental_ci
+
   local-contracts:
     runs-on: ubuntu-latest
     steps:
@@ -20,8 +50,14 @@ jobs:
       - run: npm run check:all
       - run: npm run build:api
       - run: npm run build
+      - run: npm run landing:typecheck
+      - run: npm run landing:build
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
       - run: npm run test:e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/landing
+      - run: mkdir -p .cache/landing
+      - run: npm run landing:test
 # Real PostgreSQL/service integration and staging acceptance are separate G1 gates.
 # This workflow has been prepared locally; no remote CI run is asserted.

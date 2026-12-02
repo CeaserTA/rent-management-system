@@ -9,7 +9,8 @@ async function main() {
   const c = z
     .object({
       WORKER_DATABASE_URL: z.string().startsWith('postgresql://'),
-      REDIS_URL: z.string(),
+      BACKGROUND_JOBS: z.enum(['bullmq', 'database-cron']).default('bullmq'),
+      REDIS_URL: z.string().optional(),
       QUEUE_NAME: z
         .string()
         .regex(/^[A-Za-z0-9_-]{1,64}$/)
@@ -21,8 +22,12 @@ async function main() {
       QUEUE_READY_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(3000),
     })
     .parse(process.env);
+  if (c.BACKGROUND_JOBS === 'database-cron')
+    throw new Error('Persistent worker startup is disabled in database-cron mode.');
+  const redisUrl = c.REDIS_URL;
+  if (!redisUrl) throw new Error('REDIS_URL is required for the BullMQ worker.');
   const db = new Database({ ...c, DATABASE_URL: c.WORKER_DATABASE_URL }, true),
-    transport = new BullMqTransport(c),
+    transport = new BullMqTransport({ ...c, REDIS_URL: redisUrl }),
     billing = new BillingService(db),
     outbox = new Outbox(db, transport, (tx, account, lease, work) =>
       billing.queued(tx, account, lease, work),

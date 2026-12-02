@@ -1,24 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
-import type { Database } from './database.js';
+import type { SqlClient } from './sql.js';
+import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { bad, conflict } from './errors.js';
 import { canonical, digest } from './crypto.js';
 export class Commands {
-  constructor(readonly db: Database) {}
+  constructor(readonly db: DatabaseAdapter) {}
   async replay(
     ctx: Context,
     route: string,
     key: string,
     input: unknown,
-    authorize: (tx: PoolClient) => Promise<unknown>,
+    authorize: (tx: SqlClient) => Promise<unknown>,
   ) {
     return this.db.tx(async (tx) => {
       await authorize(tx);
       return this.cached(tx, ctx, route, key, input);
     }, ctx.accountId);
   }
-  async cached(tx: PoolClient, ctx: Context, route: string, key: string, input: unknown) {
+  async cached(tx: SqlClient, ctx: Context, route: string, key: string, input: unknown) {
     if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key))
       throw bad('Idempotency-Key of 8–128 safe characters is required.');
     const r = await tx.query(
@@ -36,8 +36,8 @@ export class Commands {
     route: string,
     key: string,
     input: unknown,
-    authorize: (tx: PoolClient) => Promise<unknown>,
-    mutation: (tx: PoolClient) => Promise<{
+    authorize: (tx: SqlClient) => Promise<unknown>,
+    mutation: (tx: SqlClient) => Promise<{
       data: T;
       action: string;
       targetId: string;

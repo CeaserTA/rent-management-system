@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { SqlClient } from './sql.js';
 import type { z } from 'zod';
-import type { Database } from './database.js';
+import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import type { LeasesService } from './leases.js';
 import { Commands } from './commands.js';
@@ -30,7 +30,7 @@ export class BillingService {
   readonly workerId = randomUUID();
   private polling = false;
   constructor(
-    readonly db: Database,
+    readonly db: DatabaseAdapter,
     readonly leases?: LeasesService,
   ) {
     this.commands = new Commands(db);
@@ -39,11 +39,11 @@ export class BillingService {
     if (!this.leases) throw denied();
     return this.leases;
   }
-  async scope(tx: PoolClient, ctx: Context, write = false) {
+  async scope(tx: SqlClient, ctx: Context, write = false) {
     return this.security.scope(tx, ctx, write);
   }
   async can(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     permissions: string[],
     row?: { id?: string; leaseId?: string; propertyId?: string },
@@ -67,7 +67,7 @@ export class BillingService {
     );
   }
   async allow(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     permission: string[],
     row?: { id?: string; leaseId?: string; propertyId?: string },
@@ -89,7 +89,7 @@ export class BillingService {
       throw e;
     }
   }
-  async row(tx: PoolClient, ctx: Context, id: string, write = false) {
+  async row(tx: SqlClient, ctx: Context, id: string, write = false) {
     const r = (
       await tx.query(
         'SELECT ' +
@@ -103,7 +103,7 @@ export class BillingService {
     if (!r) throw missing();
     return r;
   }
-  async readable(tx: PoolClient, ctx: Context, r: any) {
+  async readable(tx: SqlClient, ctx: Context, r: any) {
     if (ctx.contextType === 'tenant') {
       if (
         !(
@@ -589,7 +589,7 @@ export class BillingService {
       ).rows[0].snapshot;
     }, ctx.accountId);
   }
-  async sources(tx: PoolClient, account: string, leaseId: string) {
+  async sources(tx: SqlClient, account: string, leaseId: string) {
     const l = (
       await tx.query(
         `SELECT l.id,l.tenant_id AS "tenantId",l.unit_id AS "unitId",l.property_id AS "propertyId",l.currency,l.start_on::text AS "startOn",l.end_exclusive::text AS "endExclusive",l.base_terms_id AS "baseTermsId",l.state,p.timezone,c.minor_units AS precision,(clock_timestamp() AT TIME ZONE p.timezone)::date::text AS today FROM leases l JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id JOIN currencies c ON c.code=l.currency WHERE l.account_id=$1 AND l.id=$2 FOR UPDATE OF l`,
@@ -606,7 +606,7 @@ export class BillingService {
     return { lease: l, terms };
   }
   async audit(
-    tx: PoolClient,
+    tx: SqlClient,
     account: string,
     invoiceId: string,
     type: string,
@@ -639,7 +639,7 @@ export class BillingService {
       ],
     );
   }
-  async assess(tx: PoolClient, account: string, leaseId: string, actor: Actor) {
+  async assess(tx: SqlClient, account: string, leaseId: string, actor: Actor) {
     const invoices = (
       await tx.query(
         `SELECT i.*,b.terms_version_id,t.fee_type,t.fee_value::text,p.timezone,c.minor_units,v.unpaid_rent::text,
@@ -699,7 +699,7 @@ export class BillingService {
     return applied;
   }
   async generateTx(
-    tx: PoolClient,
+    tx: SqlClient,
     account: string,
     leaseId: string,
     actor: Actor = { process: 'billing-scheduler', requestId: randomUUID() },
@@ -845,7 +845,7 @@ export class BillingService {
       this.polling = false;
     }
   }
-  async queued(tx: PoolClient, account: string, leaseId: string, workId: string) {
+  async queued(tx: SqlClient, account: string, leaseId: string, workId: string) {
     if (
       !(
         await tx.query('SELECT 1 FROM billing_work WHERE account_id=$1 AND id=$2 AND lease_id=$3', [
@@ -992,7 +992,7 @@ export class BillingService {
     );
   }
   async applyRequest(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     request: any,
     invoice: any,

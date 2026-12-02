@@ -1,22 +1,28 @@
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
-import type { Database } from './database.js';
+import type { SqlClient } from './sql.js';
+import type { DatabaseAdapter } from './database.js';
 import { dependency, missing } from './errors.js';
 import type { JobEnvelope, JobTransport } from './queue.js';
-export { BullMqTransport, type JobEnvelope, type JobTransport } from './queue.js';
+export {
+  BullMqTransport,
+  DatabaseCronTransport,
+  type JobEnvelope,
+  type JobTransport,
+} from './queue.js';
 export class Outbox {
   readonly owner = randomUUID();
   constructor(
-    readonly db: Database,
-    readonly transport: JobTransport,
+    readonly db: DatabaseAdapter,
+    readonly transport: JobTransport | undefined,
     readonly billing?: (
-      tx: PoolClient,
+      tx: SqlClient,
       account: string,
       leaseId: string,
       workId: string,
     ) => Promise<unknown>,
   ) {}
   async dispatch() {
+    if (!this.transport) throw dependency('No queue transport is configured.');
     if (!(await this.transport.ready()))
       throw dependency('Queue transport is unavailable; durable outbox remains pending.');
     const claimed = (await this.db.query('SELECT * FROM claim_outbox($1,$2)', [25, this.owner]))
@@ -42,6 +48,40 @@ export class Outbox {
       }
     }
     return published;
+  }
+  /** Process one bounded database-backed batch; suitable for a scheduled short-run invocation. */
+  async runCronBatch(batchSize = 10) {
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 25)
+      throw new Error('Cron batch size must be an integer from 1 to 25.');
+    const claimed = (
+      await this.db.query('SELECT * FROM claim_outbox($1,$2)', [batchSize, this.owner])
+    ).rows;
+    let completed = 0;
+    let retried = 0;
+    for (const event of claimed) {
+      const job = { accountId: event.account_id, eventId: event.event_id };
+      try {
+        // consume() commits all domain effects and the idempotency record together.
+        // If the process exits before the acknowledgement below, a retry is safe.
+        await this.consume(job);
+        await this.db.tx(async (tx) => {
+          await tx.query(
+            'UPDATE outbox_events SET published_at=now(),leased_until=NULL WHERE account_id=$1 AND event_id=$2 AND lease_owner=$3',
+            [job.accountId, job.eventId, this.owner],
+          );
+        }, job.accountId);
+        completed++;
+      } catch {
+        await this.db.tx(async (tx) => {
+          await tx.query(
+            "UPDATE outbox_events SET leased_until=NULL,next_attempt_at=now()+interval '10 seconds' WHERE account_id=$1 AND event_id=$2 AND lease_owner=$3",
+            [job.accountId, job.eventId, this.owner],
+          );
+        }, job.accountId).catch(() => {});
+        retried++;
+      }
+    }
+    return { claimed: claimed.length, completed, retried };
   }
   async consume(job: JobEnvelope) {
     return this.db.tx(async (tx) => {

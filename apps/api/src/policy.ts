@@ -1,9 +1,9 @@
-import type { PoolClient } from 'pg';
+import type { SqlClient } from './sql.js';
 import type { Context } from './auth.js';
 import { denied, missing, unauthorized } from './errors.js';
 import {requirePlanFeature,type PlanFeature} from './plan-features.js';
 export class Policy {
-  async principal(tx: PoolClient, ctx: Context) {
+  async principal(tx: SqlClient, ctx: Context) {
     if (!ctx.accountId || !ctx.contextId) throw denied();
     const root = await tx.query(
       "SELECT id FROM landlord_accounts WHERE id=$1 AND state='active' FOR SHARE",
@@ -25,7 +25,7 @@ export class Policy {
     }
   }
   async resource(
-    tx: PoolClient,
+    tx: SqlClient,
     ctx: Context,
     parentId: string,
     permission: string,
@@ -138,7 +138,7 @@ export class Policy {
     }
     return parent;
   }
-  async audit(tx: PoolClient, ctx: Context) {
+  async audit(tx: SqlClient, ctx: Context) {
     await this.principal(tx, ctx);
     if (ctx.contextType !== 'membership') throw denied();
     const r = await tx.query(

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { SqlClient } from './sql.js';
 import type { z } from 'zod';
-import { Database } from './database.js';
+import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { Commands } from './commands.js';
 import { Policy } from './policy.js';
@@ -33,10 +33,10 @@ const readCodes = ['properties.read', 'properties.manage', 'ownership.activate']
 export class PropertiesService {
   readonly commands: Commands;
   readonly policy = new Policy();
-  constructor(readonly db: Database) {
+  constructor(readonly db: DatabaseAdapter) {
     this.commands = new Commands(db);
   }
-  async scope(tx: PoolClient, ctx: Context, write = false) {
+  async scope(tx: SqlClient, ctx: Context, write = false) {
     if (!ctx.accountId) throw denied();
     const root = (
       await tx.query(
@@ -55,7 +55,7 @@ export class PropertiesService {
     if (ctx.contextType !== 'membership') throw denied();
     return root;
   }
-  async can(tx: PoolClient, ctx: Context, codes: string[], id?: string) {
+  async can(tx: SqlClient, ctx: Context, codes: string[], id?: string) {
     const root = (
       await tx.query('SELECT principal_user_id FROM landlord_accounts WHERE id=$1', [ctx.accountId])
     ).rows[0];
@@ -69,10 +69,10 @@ export class PropertiesService {
       ).rowCount,
     );
   }
-  async allow(tx: PoolClient, ctx: Context, codes: string[], id?: string) {
+  async allow(tx: SqlClient, ctx: Context, codes: string[], id?: string) {
     if (!(await this.can(tx, ctx, codes, id))) throw denied();
   }
-  async property(tx: PoolClient, ctx: Context, id: string, write = false) {
+  async property(tx: SqlClient, ctx: Context, id: string, write = false) {
     const row = (
       await tx.query(
         'SELECT ' +
@@ -153,7 +153,7 @@ export class PropertiesService {
       };
     }, ctx.accountId);
   }
-  async flags(tx: PoolClient, ctx: Context, id: string) {
+  async flags(tx: SqlClient, ctx: Context, id: string) {
     return {
       manage: await this.can(tx, ctx, ['properties.manage'], id),
       manageOwnership: await this.can(tx, ctx, ['ownership.activate'], id),
@@ -360,7 +360,7 @@ export class PropertiesService {
       ),
     );
   }
-  async unitRows(tx: PoolClient, ctx: Context, propertyId: string, asOf?: string) {
+  async unitRows(tx: SqlClient, ctx: Context, propertyId: string, asOf?: string) {
     return (
       await tx.query(
         'SELECT ' +
@@ -380,7 +380,7 @@ export class PropertiesService {
       return this.unitRows(tx, ctx, propertyId, asOf);
     }, ctx.accountId);
   }
-  async checkMoney(tx: PoolClient, currency: string, input: UnitInput) {
+  async checkMoney(tx: SqlClient, currency: string, input: UnitInput) {
     const precision = (
       await tx.query('SELECT minor_units FROM currencies WHERE code=$1', [currency])
     ).rows[0]?.minor_units;
@@ -890,7 +890,7 @@ export class PropertiesService {
       ).rows;
     }, ctx.accountId);
   }
-  async expire(tx: PoolClient, ctx: Context, unitId: string, requestId: string) {
+  async expire(tx: SqlClient, ctx: Context, unitId: string, requestId: string) {
     const rows = (
       await tx.query(
         "UPDATE unit_reservations SET state='expired',version=version+1 WHERE account_id=$1 AND unit_id=$2 AND state='active' AND expires_at<=now() RETURNING id",

@@ -1,4 +1,5 @@
 import type { Config } from './config.js';
+import type { DatabaseAdapter } from './database.js';
 import { dependency } from './errors.js';
 import { redisConnection, serviceDeadline } from './service-timeout.js';
 export type JobEnvelope = { accountId: string; eventId: string };
@@ -6,6 +7,22 @@ export interface JobTransport {
   enqueue(job: JobEnvelope): Promise<void>;
   ready(): Promise<boolean>;
   close(): Promise<void>;
+}
+/** API-side health adapter for deployments where cPanel cron consumes the durable outbox. */
+export class DatabaseCronTransport implements JobTransport {
+  constructor(readonly db: Pick<DatabaseAdapter, 'query'>) {}
+  async enqueue(_job: JobEnvelope) {
+    throw dependency('Database cron mode does not publish directly; scheduled processing owns the outbox.');
+  }
+  async ready() {
+    try {
+      await this.db.query('SELECT 1');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  async close() {}
 }
 export interface BullQueue {
   add(name: string, data: JobEnvelope, options: Record<string, unknown>): Promise<unknown>;

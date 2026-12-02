@@ -3,9 +3,26 @@ const { test } = require('node:test'),
   net = require('node:net'),
   { EventEmitter } = require('node:events');
 const { BullMqTransport } = require('../src/queue.js'),
+  { DatabaseCronTransport } = require('../src/queue.js'),
   { redisConnection } = require('../src/service-timeout.js'),
   { ClamScanner } = require('../src/storage.js');
 const immediate = () => new Promise((resolve) => setImmediate(resolve));
+test('database-cron transport checks the database and refuses queue publication', async () => {
+  let queries = 0;
+  const transport = new DatabaseCronTransport({
+    async query(sql) {
+      queries++;
+      assert.equal(sql, 'SELECT 1');
+    },
+  });
+  assert.equal(await transport.ready(), true);
+  assert.equal(queries, 1);
+  await assert.rejects(
+    () => transport.enqueue({ accountId: 'account-a', eventId: 'event-1' }),
+    /scheduled processing owns the outbox/,
+  );
+  await transport.close();
+});
 class FakeQueue extends EventEmitter {
   static created = [];
   isReady = true;
