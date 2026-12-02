@@ -47,7 +47,6 @@ CREATE TABLE account_invitations (
   token_hash VARCHAR(128) NOT NULL,
   grants JSON NOT NULL,
   state VARCHAR(16) NOT NULL DEFAULT 'pending',
-  pending_recipient CHAR(36) CHARACTER SET ascii COLLATE ascii_bin AS (IF(state='pending',to_user_id,NULL)) PERSISTENT,
   expires_at DATETIME(6) NOT NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   accepted_at DATETIME(6) NULL,
@@ -55,7 +54,7 @@ CREATE TABLE account_invitations (
   invited_by CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   version INT NOT NULL DEFAULT 1,
   PRIMARY KEY (id), UNIQUE KEY account_invitations_token_hash (token_hash), UNIQUE KEY account_invitations_account_id (account_id,id),
-  UNIQUE KEY one_pending_invitation (account_id,pending_recipient),
+  KEY pending_invitation_lookup (account_id,state,to_user_id),
   KEY invitation_recipient (recipient_lookup,state,expires_at),
   CONSTRAINT account_invitations_account_fk FOREIGN KEY (account_id) REFERENCES landlord_accounts(id),
   CONSTRAINT account_invitations_membership_fk FOREIGN KEY (account_id,membership_id,to_user_id) REFERENCES memberships(account_id,id,user_id),
@@ -65,6 +64,38 @@ CREATE TABLE account_invitations (
   CONSTRAINT account_invitations_state_check CHECK (state IN ('pending','accepted','revoked')),
   CONSTRAINT account_invitations_version_check CHECK (version > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A unique generated pending-recipient key is not available on the target MariaDB release.
+-- Lock the target membership row before checking pending invitations to serialize same-recipient writes.
+CREATE TRIGGER pending_invitation_scope_insert BEFORE INSERT ON account_invitations FOR EACH ROW
+BEGIN
+  DECLARE locked_membership CHAR(36);
+  IF NEW.state='pending' THEN
+    SELECT id INTO locked_membership FROM memberships
+      WHERE account_id=NEW.account_id AND id=NEW.membership_id AND user_id=NEW.to_user_id FOR UPDATE;
+    IF EXISTS (
+      SELECT 1 FROM account_invitations
+      WHERE account_id=NEW.account_id AND to_user_id=NEW.to_user_id AND state='pending'
+    ) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='recipient already has a pending invitation';
+    END IF;
+  END IF;
+END;
+
+CREATE TRIGGER pending_invitation_scope_update BEFORE UPDATE ON account_invitations FOR EACH ROW
+BEGIN
+  DECLARE locked_membership CHAR(36);
+  IF NEW.state='pending' THEN
+    SELECT id INTO locked_membership FROM memberships
+      WHERE account_id=NEW.account_id AND id=NEW.membership_id AND user_id=NEW.to_user_id FOR UPDATE;
+    IF EXISTS (
+      SELECT 1 FROM account_invitations
+      WHERE account_id=NEW.account_id AND to_user_id=NEW.to_user_id AND state='pending' AND id<>OLD.id
+    ) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='recipient already has a pending invitation';
+    END IF;
+  END IF;
+END;
 
 CREATE TABLE invitation_deliveries (
   id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),

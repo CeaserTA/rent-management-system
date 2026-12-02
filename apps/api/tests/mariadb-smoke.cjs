@@ -72,8 +72,10 @@ test('MariaDB adapter commits and rolls back InnoDB transactions', async () => {
 
 test('MariaDB membership-grant triggers preserve NULLS NOT DISTINCT scope uniqueness', async () => {
   const userId = randomUUID();
+  const recipientId = randomUUID();
   const accountId = randomUUID();
   const membershipId = randomUUID();
+  const recipientMembershipId = randomUUID();
   const resourceA = randomUUID();
   const resourceB = randomUUID();
   try {
@@ -89,6 +91,14 @@ test('MariaDB membership-grant triggers preserve NULLS NOT DISTINCT scope unique
       await tx.query(
         'INSERT INTO memberships(id,account_id,user_id,role_code,state) VALUES($1,$2,$3,$4,$5)',
         [membershipId, accountId, userId, 'landlord', 'active'],
+      );
+      await tx.query(
+        'INSERT INTO users(id,normalized_login,password_hash,display_name) VALUES($1,$2,$3,$4)',
+        [recipientId, `${recipientId}@example.invalid`, 'test-hash', 'Invitation smoke'],
+      );
+      await tx.query(
+        'INSERT INTO memberships(id,account_id,user_id,role_code,state) VALUES($1,$2,$3,$4,$5)',
+        [recipientMembershipId, accountId, recipientId, 'assistant', 'invited'],
       );
       await tx.query(
         'INSERT INTO membership_grants(account_id,membership_id,permission_code) VALUES($1,$2,$3)',
@@ -123,13 +133,37 @@ test('MariaDB membership-grant triggers preserve NULLS NOT DISTINCT scope unique
         'INSERT INTO membership_grants(account_id,membership_id,permission_code,resource_id) VALUES($1,$2,$3,$4)',
         [accountId, membershipId, 'files.read', resourceB],
       );
+
+      const createInvitation = (id, tokenHash) => tx.query(
+        `INSERT INTO account_invitations(
+          id,account_id,membership_id,to_user_id,role_code,email_ciphertext,recipient_lookup,token_hash,grants,
+          expires_at,invited_by
+        ) VALUES($1,$2,$3,$4,'assistant','encrypted','${'a'.repeat(64)}',$5,'[]',DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 30 DAY),$6)`,
+        [id, accountId, recipientMembershipId, recipientId, tokenHash, userId],
+      );
+      await createInvitation(randomUUID(), randomUUID());
+      await assert.rejects(
+        createInvitation(randomUUID(), randomUUID()),
+        /recipient already has a pending invitation/i,
+      );
+      await tx.query(
+        "UPDATE account_invitations SET state='revoked',revoked_at=UTC_TIMESTAMP(6),version=version+1 WHERE account_id=$1 AND to_user_id=$2 AND state='pending'",
+        [accountId, recipientId],
+      );
+      await createInvitation(randomUUID(), randomUUID());
+      await assert.rejects(
+        createInvitation(randomUUID(), randomUUID()),
+        /recipient already has a pending invitation/i,
+      );
     });
   } finally {
     await database.tx(async (tx) => {
+      await tx.query('DELETE FROM account_invitations WHERE account_id=$1', [accountId]);
       await tx.query('DELETE FROM membership_grants WHERE account_id=$1', [accountId]);
       await tx.query('DELETE FROM protected_resources WHERE account_id=$1', [accountId]);
       await tx.query('DELETE FROM memberships WHERE account_id=$1', [accountId]);
       await tx.query('DELETE FROM landlord_accounts WHERE id=$1', [accountId]);
+      await tx.query('DELETE FROM users WHERE id=$1', [recipientId]);
       await tx.query('DELETE FROM users WHERE id=$1', [userId]);
     });
   }
