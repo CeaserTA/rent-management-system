@@ -89,7 +89,7 @@ CREATE TABLE membership_grants (
   membership_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   permission_code VARCHAR(40) NOT NULL,
   resource_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
-  resource_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin AS (COALESCE(resource_id,_ascii'00000000-0000-0000-0000-000000000000' COLLATE ascii_bin)) PERSISTENT,
+  resource_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN resource_id IS NULL THEN '00000000-0000-0000-0000-000000000000' ELSE resource_id END) PERSISTENT,
   PRIMARY KEY (id),
   UNIQUE KEY membership_grants_scope (account_id,membership_id,permission_code,resource_key),
   CONSTRAINT grants_membership_fk FOREIGN KEY (account_id,membership_id) REFERENCES memberships(account_id,id) ON DELETE RESTRICT,
