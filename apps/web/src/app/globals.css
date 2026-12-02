@@ -184,7 +184,7 @@ a:focus-visible {
 .button:disabled {
   background: #edf2f5 !important;
   border-color: #c8d5dc !important;
-  color: #435863 !important;
+  color: #2f444d !important;
   box-shadow: none !important;
 }
 .button.primary {
@@ -1282,6 +1282,13 @@ tbody tr:hover {
   padding: 15px;
   color: #4b7467;
   font-size: 14px;
+}
+.form-fields:disabled .muted {
+  color: #344b55;
+}
+.form-fields:disabled .summary-line,
+.form-fields:disabled .summary-line > * {
+  color: #294a40;
 }
 .list-item {
   display: flex;
