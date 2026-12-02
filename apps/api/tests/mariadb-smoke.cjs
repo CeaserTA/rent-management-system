@@ -87,7 +87,7 @@ smokeTest('MariaDB adapter commits and rolls back InnoDB transactions', async ()
   assert.equal(committed.rowCount, 1);
 });
 
-smokeTest('MariaDB 10.6 schema includes building capacity, tenant reservation binding and delivery transport', async () => {
+smokeTest('MariaDB 10.6 schema includes building capacity, tenant portal, delivery and lease lifecycle fields', async () => {
   for (const sql of [
     'SELECT total_floors,total_parking_slots FROM properties LIMIT 0',
     'SELECT tenant_id FROM unit_reservations LIMIT 0',
@@ -96,6 +96,13 @@ smokeTest('MariaDB 10.6 schema includes building capacity, tenant reservation bi
     'SELECT nin_ciphertext,tin_ciphertext FROM tenant_identifier_revisions LIMIT 0',
     'SELECT state FROM tenant_portal_invitations LIMIT 0',
     'SELECT state FROM tenant_portal_deliveries LIMIT 0',
+    'SELECT state,previous_lease_id,current_terms_id,base_terms_id FROM leases LIMIT 0',
+    'SELECT billing_cycle,original_anchor,effective_from FROM lease_terms_versions LIMIT 0',
+    'SELECT terms_version_id,snapshot FROM lease_events LIMIT 0',
+    'SELECT initial_expected_amount FROM deposit_accounts LIMIT 0',
+    'SELECT state,actual_vacating_on FROM move_outs LIMIT 0',
+    'SELECT check_code,source_version FROM move_out_checks LIMIT 0',
+    'SELECT reservation_id,lease_id,end_exclusive FROM occupancy_blocks LIMIT 0',
   ]) {
     const result = await database.query(sql);
     assert.equal(result.rowCount, 0);
