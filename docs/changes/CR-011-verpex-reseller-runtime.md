@@ -22,7 +22,7 @@
 4. Database-backed cron work is bounded, idempotent, restart-safe, and does not silently depend on a daemon.
 5. Private upload authorization and quarantine/release behavior pass with the confirmed scanner interface. No file is released solely because host-wide real-time scanning is enabled.
 6. SMTP, database backups/restores, cPanel resource limits, DNS/TLS, GitHub Actions deployment and rollback are verified before production use.
-7. A production data disposition is recorded: an authorized transfer or a confirmed fresh start. Synthetic/local data is never copied as production data.
+7. Production data disposition: the user confirmed on 2 December 2026 that the existing PostgreSQL database contains only sample data and the Verpex MariaDB deployment may start fresh. Do not migrate those sample records. Preserve the PostgreSQL schema/migration history in the repository; synthetic/local data is never copied as production data.
 
 This change records the hosting target and implementation constraints. It does not assert that the application is deployed or that any release gate has passed.
 
@@ -47,4 +47,13 @@ This change records the hosting target and implementation constraints. It does n
 
 A source scan found 10 advisory-lock calls, 8 PostgreSQL session account-context calls, 36 `ANY(...)` filters, 33 `RETURNING` clauses, 13 `ON CONFLICT` clauses, 32 `clock_timestamp()` calls, and one `SKIP LOCKED` clause across API source. These are textual occurrence counts, not unique query counts. The PostgreSQL migrations also install forced row-level-security policies (42 matching policy/RLS statements in the current migration history). This confirms that a placeholder adapter alone cannot make this API safe or operational on MariaDB. Each behavior needs an explicit MariaDB equivalent or reviewed application-level replacement, followed by tests against MariaDB 10.6.28.
 
-Outstanding: remaining MariaDB domain migrations and dialect-specific query port, application-level account-scope audit in place of RLS, MariaDB service/financial integration tests, live scanner/SMTP confirmation, cPanel SSH/deployment method, and production data disposition.
+The user confirmed on 2 December 2026 that the current PostgreSQL database contains only sample data and can be left behind; the Verpex deployment may start with an empty MariaDB database. No sample-data migration is required.
+
+Outstanding: remaining MariaDB domain migrations and dialect-specific query port, application-level account-scope audit in place of RLS, MariaDB service/financial integration tests, live scanner/SMTP confirmation, and cPanel SSH/deployment method.
+
+## Follow-up evidence (2 December 2026)
+
+- User confirmed the existing PostgreSQL database has only sample data and Verpex may start with an empty MariaDB database. No sample-data migration is required; this does not remove the need to preserve account isolation and financial constraints for new production records.
+- GitHub run `46904544150` passed MariaDB 10.6.28 migrations/smoke, service-setup checks, API/web builds, and landing checks. Its dashboard E2E job timed out on `/properties` with the dev server's "Opening your rental workspace" screen. Local reproduction passed 16/17 tests and identified this same timeout.
+- Playwright now starts the already-built production dashboard instead of Next.js development mode. After a fresh local web build, all 17 E2E tests passed. The change still needs a remote GitHub run.
+- The service setup test now creates its ignored `.cache` parent on fresh runners; the corresponding GitHub job passed.
