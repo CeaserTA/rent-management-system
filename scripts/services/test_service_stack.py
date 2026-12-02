@@ -6,7 +6,9 @@ SPEC=importlib.util.spec_from_file_location('service_stack',Path(__file__).with_
 stack=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(stack)
 class SetupSafety(unittest.TestCase):
  def fixture(self):
-  folder=tempfile.TemporaryDirectory(prefix='service-setup-test-',dir=stack.ROOT/'.cache')
+  cache=stack.ROOT/'.cache'
+  cache.mkdir(exist_ok=True)
+  folder=tempfile.TemporaryDirectory(prefix='service-setup-test-',dir=cache)
   self.addCleanup(folder.cleanup)
   path=Path(folder.name)
   assert path.resolve().is_relative_to(stack.ROOT/'.cache')
