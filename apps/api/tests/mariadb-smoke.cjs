@@ -1,6 +1,6 @@
 const { after, before, test } = require('node:test');
 const assert = require('node:assert/strict');
-const { randomBytes } = require('node:crypto');
+const { randomBytes, randomUUID } = require('node:crypto');
 const { MariaDbDatabase } = require('../dist/src/mariadb-database.js');
 
 const databaseUrl = process.env.MARIADB_TEST_URL;
@@ -68,4 +68,69 @@ test('MariaDB adapter commits and rolls back InnoDB transactions', async () => {
   });
   const committed = await database.query(`SELECT id FROM ${tableName} WHERE id = $1`, [3]);
   assert.equal(committed.rowCount, 1);
+});
+
+test('MariaDB membership-grant triggers preserve NULLS NOT DISTINCT scope uniqueness', async () => {
+  const userId = randomUUID();
+  const accountId = randomUUID();
+  const membershipId = randomUUID();
+  const resourceA = randomUUID();
+  const resourceB = randomUUID();
+  try {
+    await database.tx(async (tx) => {
+      await tx.query(
+        'INSERT INTO users(id,normalized_login,password_hash,display_name) VALUES($1,$2,$3,$4)',
+        [userId, `${userId}@example.invalid`, 'test-hash', 'MariaDB smoke'],
+      );
+      await tx.query(
+        'INSERT INTO landlord_accounts(id,principal_user_id,name,state,default_currency,timezone) VALUES($1,$2,$3,$4,$5,$6)',
+        [accountId, userId, 'MariaDB smoke account', 'draft', 'UGX', 'Africa/Kampala'],
+      );
+      await tx.query(
+        'INSERT INTO memberships(id,account_id,user_id,role_code,state) VALUES($1,$2,$3,$4,$5)',
+        [membershipId, accountId, userId, 'landlord', 'active'],
+      );
+      await tx.query(
+        'INSERT INTO membership_grants(account_id,membership_id,permission_code) VALUES($1,$2,$3)',
+        [accountId, membershipId, 'files.read'],
+      );
+      await assert.rejects(
+        tx.query(
+          'INSERT INTO membership_grants(account_id,membership_id,permission_code) VALUES($1,$2,$3)',
+          [accountId, membershipId, 'files.read'],
+        ),
+        /duplicate membership grant scope/i,
+      );
+
+      for (const [resourceId, displayName] of [[resourceA, 'Resource A'], [resourceB, 'Resource B']]) {
+        await tx.query(
+          'INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,$3,$4,$5)',
+          [accountId, resourceId, 'property', displayName, 'staff'],
+        );
+      }
+      await tx.query(
+        'INSERT INTO membership_grants(account_id,membership_id,permission_code,resource_id) VALUES($1,$2,$3,$4)',
+        [accountId, membershipId, 'files.read', resourceA],
+      );
+      await assert.rejects(
+        tx.query(
+          'INSERT INTO membership_grants(account_id,membership_id,permission_code,resource_id) VALUES($1,$2,$3,$4)',
+          [accountId, membershipId, 'files.read', resourceA],
+        ),
+        /duplicate membership grant scope/i,
+      );
+      await tx.query(
+        'INSERT INTO membership_grants(account_id,membership_id,permission_code,resource_id) VALUES($1,$2,$3,$4)',
+        [accountId, membershipId, 'files.read', resourceB],
+      );
+    });
+  } finally {
+    await database.tx(async (tx) => {
+      await tx.query('DELETE FROM membership_grants WHERE account_id=$1', [accountId]);
+      await tx.query('DELETE FROM protected_resources WHERE account_id=$1', [accountId]);
+      await tx.query('DELETE FROM memberships WHERE account_id=$1', [accountId]);
+      await tx.query('DELETE FROM landlord_accounts WHERE id=$1', [accountId]);
+      await tx.query('DELETE FROM users WHERE id=$1', [userId]);
+    });
+  }
 });

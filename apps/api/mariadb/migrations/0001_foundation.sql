@@ -89,13 +89,42 @@ CREATE TABLE membership_grants (
   membership_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   permission_code VARCHAR(40) NOT NULL,
   resource_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
-  resource_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN resource_id IS NULL THEN '00000000-0000-0000-0000-000000000000' ELSE resource_id END) PERSISTENT,
   PRIMARY KEY (id),
-  UNIQUE KEY membership_grants_scope (account_id,membership_id,permission_code,resource_key),
+  KEY membership_grants_scope (account_id,membership_id,permission_code,resource_id),
   CONSTRAINT grants_membership_fk FOREIGN KEY (account_id,membership_id) REFERENCES memberships(account_id,id) ON DELETE RESTRICT,
   CONSTRAINT grants_resource_fk FOREIGN KEY (account_id,resource_id) REFERENCES protected_resources(account_id,id) ON DELETE RESTRICT,
   CONSTRAINT grants_permission_check CHECK (permission_code IN ('files.read','files.upload','files.identity','audit.read','foundation.read'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- MariaDB permits multiple NULL values in a unique index. Serialize grant writes on the
+-- membership row and use NULL-safe equality to preserve PostgreSQL NULLS NOT DISTINCT.
+CREATE TRIGGER membership_grant_scope_insert BEFORE INSERT ON membership_grants FOR EACH ROW
+BEGIN
+  DECLARE locked_membership CHAR(36);
+  SELECT id INTO locked_membership FROM memberships
+    WHERE account_id=NEW.account_id AND id=NEW.membership_id FOR UPDATE;
+  IF EXISTS (
+    SELECT 1 FROM membership_grants
+    WHERE account_id=NEW.account_id AND membership_id=NEW.membership_id
+      AND permission_code=NEW.permission_code AND resource_id <=> NEW.resource_id
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='duplicate membership grant scope';
+  END IF;
+END;
+
+CREATE TRIGGER membership_grant_scope_update BEFORE UPDATE ON membership_grants FOR EACH ROW
+BEGIN
+  DECLARE locked_membership CHAR(36);
+  SELECT id INTO locked_membership FROM memberships
+    WHERE account_id=NEW.account_id AND id=NEW.membership_id FOR UPDATE;
+  IF EXISTS (
+    SELECT 1 FROM membership_grants
+    WHERE account_id=NEW.account_id AND membership_id=NEW.membership_id
+      AND permission_code=NEW.permission_code AND resource_id <=> NEW.resource_id AND id<>OLD.id
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='duplicate membership grant scope';
+  END IF;
+END;
 
 CREATE TABLE tenant_links (
   id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
