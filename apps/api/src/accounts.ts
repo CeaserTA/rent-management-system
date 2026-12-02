@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { SqlClient } from './sql.js';
+import { addSecondsSql, nowSql, parseJson, type SqlClient } from './sql.js';
 import type { z } from 'zod';
 import type { Config } from './config.js';
 import type {PublicSignup, PricingCatalog,planAssignment} from './public-access-contracts.js';
@@ -55,26 +55,45 @@ export class AccountsService {
     if(!row)throw dependency('Pricing is temporarily unavailable.');
     return {...row,plans:row.plans.filter((plan:{published:boolean})=>plan.published),trialSignup:true};
   }
+  private async lockPricingOperator(tx: SqlClient, ctx: Context): Promise<boolean> {
+    if (tx.dialect === 'mariadb') {
+      const r = await tx.query(
+        `SELECT u.id FROM users u
+         JOIN session_families f ON f.user_id=u.id
+         JOIN platform_operator_grants g ON g.user_id=u.id
+         WHERE u.id=$1 AND u.status='active' AND u.credential_state='ready' AND u.auth_version=$3
+           AND f.id=$2 AND f.revoked_at IS NULL AND f.expires_at>UTC_TIMESTAMP(6)
+           AND g.permission_code='accounts.provision' AND g.state='active'
+         LIMIT 1 LOCK IN SHARE MODE`,
+        [ctx.userId, ctx.familyId, ctx.authVersion],
+      );
+      return r.rowCount > 0;
+    }
+    return Boolean(
+      (await tx.query('SELECT lock_platform_pricing_operator($1,$2,$3) AS allowed', [ctx.userId, ctx.familyId, ctx.authVersion]))
+        .rows[0]?.allowed,
+    );
+  }
   async pricingCatalog(ctx:Context) {
-    return this.db.tx(async tx=>{await this.operator(tx,ctx);return {...(await tx.query('SELECT version,currency,plans,expiry_mode AS "expiryMode" FROM platform_pricing_catalog WHERE singleton')).rows[0],availableFeatures:planFeatures.map(feature=>({...feature,requires:featureDependencies[feature.key]??[]}))};});
+    return this.db.tx(async tx=>{await this.operator(tx,ctx);const row=(await tx.query('SELECT version,currency,plans,expiry_mode AS "expiryMode" FROM platform_pricing_catalog WHERE singleton')).rows[0];return {...row,plans:parseJson(row.plans),availableFeatures:planFeatures.map(feature=>({...feature,requires:featureDependencies[feature.key]??[]}))};});
   }
   async savePricing(ctx:Context,input:PricingCatalog,key:string,requestId:string) {
     if(!/^[A-Za-z0-9._:-]{8,128}$/.test(key))throw bad('A valid Idempotency-Key is required.');
     return this.db.tx(async tx=>{
       await this.operator(tx,ctx);
-      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended('platform-pricing',67415))");
+      await tx.lock(67415, 'platform-pricing');
       await this.operator(tx,ctx);
-      if(!(await tx.query('SELECT lock_platform_pricing_operator($1,$2,$3) AS allowed',[ctx.userId,ctx.familyId,ctx.authVersion])).rows[0].allowed)throw denied();
+      if(!(await this.lockPricingOperator(tx, ctx)))throw denied();
       const ledgerKey=digest('platform.pricing:'+key),hash=digest(canonical(input));
       const prior=(await tx.query('SELECT request_hash,protected_result FROM provisioning_requests WHERE actor_user_id=$1 AND client_key=$2',[ctx.userId,ledgerKey])).rows[0];
-      if(prior){if(prior.request_hash!==hash)throw conflict('This pricing request has different input.');return prior.protected_result;}
+      if(prior){if(prior.request_hash!==hash)throw conflict('This pricing request has different input.');return parseJson(prior.protected_result);}
       const current=(await tx.query('SELECT version FROM platform_pricing_catalog WHERE singleton FOR UPDATE')).rows[0];
       this.version(current.version,input.version);
       const currency=(await tx.query('SELECT minor_units FROM currencies WHERE code=$1',[input.currency])).rows[0];
       if(!currency)throw bad('Choose a configured currency.');
       for(const plan of input.plans)for(const amount of [plan.monthly,plan.annually])if(amount!==null&&Number(amount.toFixed(currency.minor_units))!==amount)throw bad('Prices must match the currency precision.');
       const data={...input,version:input.version+1};
-      await tx.query('UPDATE platform_pricing_catalog SET version=$1,currency=$2,plans=$3,updated_by=$4,expiry_mode=$5,updated_at=now() WHERE singleton',[data.version,input.currency,JSON.stringify(input.plans),ctx.userId,input.expiryMode]);
+      await tx.query(`UPDATE platform_pricing_catalog SET version=$1,currency=$2,plans=$3,updated_by=$4,expiry_mode=$5,updated_at=${nowSql(tx)} WHERE singleton`,[data.version,input.currency,JSON.stringify(input.plans),ctx.userId,input.expiryMode]);
       await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',[ctx.userId,'platform.pricing_updated',ctx.familyId,requestId]);
       await tx.query('INSERT INTO provisioning_requests(actor_user_id,client_key,request_hash,protected_result) VALUES($1,$2,$3,$4)',[ctx.userId,ledgerKey,hash,JSON.stringify(data)]);
       return data;
@@ -85,8 +104,8 @@ export class AccountsService {
     if(!/^[A-Za-z0-9._:-]{8,128}$/.test(key))throw bad('A valid Idempotency-Key is required.');
     const password=await passwordHash(input.password),keyHash=tokenHash('signup-key:'+key,this.c),requestHash=tokenHash('signup-input:'+canonical(input),this.c);
     return this.db.tx(async tx=>{
-      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,92371))',['signup-key:'+keyHash]);
-      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,92371))',['account-identity:'+input.email]);
+      await tx.lock(92371, 'signup-key:'+keyHash);
+      await tx.lock(92371, 'account-identity:'+input.email);
       const prior=(await tx.query('SELECT request_hash,user_id,account_id FROM public_signup_requests WHERE key_hash=$1',[keyHash])).rows[0];
       if(prior){if(prior.request_hash!==requestHash)throw conflict('This signup request has different input.');return {accountId:prior.account_id};}
       if((await tx.query('SELECT id FROM users WHERE normalized_login=$1',[input.email])).rowCount)throw conflict('Unable to create this account. Sign in, reset your password or use your invitation if you already have access.');
@@ -99,12 +118,19 @@ export class AccountsService {
       await tx.query("INSERT INTO memberships(id,account_id,user_id,role_code,state) VALUES($1,$2,$3,'landlord','active')",[member,account,user]);
       await tx.query("UPDATE landlord_accounts SET state='active' WHERE id=$1",[account]);
       for(const permission of ['foundation.read','files.read','files.upload','files.identity','audit.read','ownership.read','ownership.manage'])await tx.query('INSERT INTO membership_grants(account_id,membership_id,permission_code) VALUES($1,$2,$3)',[account,member,permission]);
-      for(const [policy,value] of [['R-02',{landlordOwnConfirmation:true,reasonRequired:true,staffSelfApproval:false}],['R-04',{staffApproval:'landlord',delegationEnabled:false}]] as const)await tx.query('INSERT INTO account_policy_versions(account_id,policy_key,value) VALUES($1,$2,$3)',[account,policy,JSON.stringify(value)]);
+      const policyValCol = tx.dialect === 'mariadb' ? 'value_json' : 'value';
+      for(const [policy,value] of [['R-02',{landlordOwnConfirmation:true,reasonRequired:true,staffSelfApproval:false}],['R-04',{staffApproval:'landlord',delegationEnabled:false}]] as const)await tx.query(`INSERT INTO account_policy_versions(account_id,policy_key,${policyValCol}) VALUES($1,$2,$3)`,[account,policy,JSON.stringify(value)]);
       await tx.query('INSERT INTO public_signup_requests(key_hash,request_hash,user_id,account_id) VALUES($1,$2,$3,$4)',[keyHash,requestHash,user,account]);
-      const starter=(await tx.query('SELECT plans FROM platform_pricing_catalog WHERE singleton FOR SHARE')).rows[0].plans.find((plan:{id:string})=>plan.id==='starter');
+      const catalogRow = (await tx.query(tx.dialect === 'mariadb' ? 'SELECT plans FROM platform_pricing_catalog WHERE singleton LOCK IN SHARE MODE' : 'SELECT plans FROM platform_pricing_catalog WHERE singleton FOR SHARE')).rows[0];
+      const starter=parseJson<Array<{id:string;published?:boolean;trialMonths?:number}>>(catalogRow.plans).find((plan)=>plan.id==='starter');
       if(!starter?.published||!starter.trialMonths)throw dependency('Starter trial registration is temporarily unavailable.');
-      await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at)
-        VALUES($1,'starter','trial',statement_timestamp(),((statement_timestamp() AT TIME ZONE 'UTC')+make_interval(months=>$2)) AT TIME ZONE 'UTC')`,[account,starter.trialMonths]);
+      if (tx.dialect === 'mariadb') {
+        await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at)
+          VALUES($1,'starter','trial',UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL $2 MONTH))`,[account,starter.trialMonths]);
+      } else {
+        await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at)
+          VALUES($1,'starter','trial',statement_timestamp(),((statement_timestamp() AT TIME ZONE 'UTC')+make_interval(months=>$2)) AT TIME ZONE 'UTC')`,[account,starter.trialMonths]);
+      }
       await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,request_id) VALUES($1,$2,$3)',[user,'account.self_registered',requestId]);
       await tx.query('INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,$3,$4,$5,$6,$7)',[account,user,'account.self_registered','account',account,requestId,JSON.stringify({plan:'starter',trialMonths:starter.trialMonths})]);
       return {accountId:account};
@@ -135,15 +161,21 @@ export class AccountsService {
     if(!/^[A-Za-z0-9._:-]{8,128}$/.test(key))throw bad('A valid Idempotency-Key is required.');
     return this.db.tx(async tx=>{
       await this.operator(tx,ctx);
-      if(!(await tx.query('SELECT lock_platform_pricing_operator($1,$2,$3) AS allowed',[ctx.userId,ctx.familyId,ctx.authVersion])).rows[0].allowed)throw denied();
+      if(!(await this.lockPricingOperator(tx, ctx)))throw denied();
       await tx.query('SELECT id FROM landlord_accounts WHERE id=$1 FOR UPDATE',[accountId]);
       const ledgerKey=digest('platform.plan:'+accountId+':'+key),hash=digest(canonical(input));
       const prior=(await tx.query('SELECT request_hash,protected_result FROM provisioning_requests WHERE actor_user_id=$1 AND client_key=$2',[ctx.userId,ledgerKey])).rows[0];
-      if(prior){if(prior.request_hash!==hash)throw conflict('This plan request has different input.');return prior.protected_result;}
+      if(prior){if(prior.request_hash!==hash)throw conflict('This plan request has different input.');return parseJson(prior.protected_result);}
       const current=await accountPlan(tx,accountId);this.version(current.version,input.version);
-      await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at,assigned_by)
-        VALUES($1,$2,'active',statement_timestamp(),((statement_timestamp() AT TIME ZONE 'UTC')+make_interval(months=>$3)) AT TIME ZONE 'UTC',$4)
-        ON CONFLICT(account_id) DO UPDATE SET plan_id=EXCLUDED.plan_id,access_kind='active',starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,assigned_by=EXCLUDED.assigned_by,version=account_subscriptions.version+1,updated_at=clock_timestamp()`,[accountId,input.planId,input.months,ctx.userId]);
+      if (tx.dialect === 'mariadb') {
+        await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at,assigned_by)
+          VALUES($1,$2,'active',UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL $3 MONTH),$4)
+          ON DUPLICATE KEY UPDATE plan_id=VALUES(plan_id),access_kind='active',starts_at=VALUES(starts_at),ends_at=VALUES(ends_at),assigned_by=VALUES(assigned_by),version=version+1,updated_at=UTC_TIMESTAMP(6)`,[accountId,input.planId,input.months,ctx.userId]);
+      } else {
+        await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at,assigned_by)
+          VALUES($1,$2,'active',statement_timestamp(),((statement_timestamp() AT TIME ZONE 'UTC')+make_interval(months=>$3)) AT TIME ZONE 'UTC',$4)
+          ON CONFLICT(account_id) DO UPDATE SET plan_id=EXCLUDED.plan_id,access_kind='active',starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,assigned_by=EXCLUDED.assigned_by,version=account_subscriptions.version+1,updated_at=clock_timestamp()`,[accountId,input.planId,input.months,ctx.userId]);
+      }
       const data=await accountPlan(tx,accountId);
       await tx.query(`INSERT INTO account_subscription_events(account_id,plan_id,access_kind,starts_at,ends_at,actor_user_id,reason,request_id) VALUES($1,$2,'active',$3,$4,$5,$6,$7)`,[accountId,input.planId,data.startsAt,data.endsAt,ctx.userId,input.reason,requestId]);
       await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',[ctx.userId,'account.plan_assigned',ctx.familyId,requestId]);
@@ -171,10 +203,26 @@ export class AccountsService {
   async supportInbox(ctx: Context, after: string | undefined, requestId: string) {
     return this.db.tx(async (tx) => {
       await this.operator(tx, ctx);
-      const rows = (await tx.query(
-        'SELECT id,account_id AS "accountId",account_name AS "accountName",sender_name AS "senderName",sender_email AS "senderEmail",message,created_at AS "createdAt",ticket_number AS "ticketNumber",subject,status,version,reply_count AS "replyCount" FROM platform_support_inbox($1,$2,$3,$4)',
-        [ctx.userId, ctx.familyId, ctx.authVersion, after ?? null],
-      )).rows;
+      const rows =
+        tx.dialect === 'mariadb'
+          ? (
+              await tx.query(
+                `SELECT m.id,m.account_id AS "accountId",a.name AS "accountName",m.sender_name AS "senderName",m.sender_email AS "senderEmail",
+                   m.message,m.created_at AS "createdAt",CAST(t.ticket_number AS CHAR) AS "ticketNumber",t.subject,t.status,t.version,t.reply_count AS "replyCount"
+                 FROM support_messages m
+                 JOIN landlord_accounts a ON a.id=m.account_id
+                 JOIN support_ticket_state t ON t.account_id=m.account_id AND t.message_id=m.id
+                 WHERE NOT t.deleted AND ($1 IS NULL OR (m.created_at,m.id) < (SELECT c.created_at,c.id FROM support_messages c WHERE c.id=$1))
+                 ORDER BY m.created_at DESC,m.id DESC LIMIT 100`,
+                [after ?? null],
+              )
+            ).rows
+          : (
+              await tx.query(
+                'SELECT id,account_id AS "accountId",account_name AS "accountName",sender_name AS "senderName",sender_email AS "senderEmail",message,created_at AS "createdAt",ticket_number AS "ticketNumber",subject,status,version,reply_count AS "replyCount" FROM platform_support_inbox($1,$2,$3,$4)',
+                [ctx.userId, ctx.familyId, ctx.authVersion, after ?? null],
+              )
+            ).rows;
       await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
         [ctx.userId, 'platform.support_viewed', ctx.familyId, requestId]);
       return { items: rows, nextAfter: rows.length === 100 ? rows.at(-1)!.id : null };
@@ -198,8 +246,11 @@ export class AccountsService {
   private async supportTarget(ctx: Context, messageId: string) {
     return this.db.tx(async (tx) => {
       await this.operator(tx, ctx);
-      const account = (await tx.query('SELECT platform_support_account($1,$2,$3,$4) AS id',
-        [ctx.userId, ctx.familyId, ctx.authVersion, messageId])).rows[0].id;
+      const account =
+        tx.dialect === 'mariadb'
+          ? (await tx.query('SELECT account_id AS id FROM support_messages WHERE id=$1', [messageId])).rows[0]?.id
+          : (await tx.query('SELECT platform_support_account($1,$2,$3,$4) AS id',
+              [ctx.userId, ctx.familyId, ctx.authVersion, messageId])).rows[0]?.id;
       if (!account) throw missing();
       return account as string;
     });
@@ -250,7 +301,7 @@ export class AccountsService {
       }, 201);
   }
   private async lockSupportTicket(tx: SqlClient, messageId: string) {
-    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,71823))', [messageId]);
+    await tx.lock(71823, messageId);
   }
   async changeSupportTicket(ctx: Context, messageId: string, expectedVersion: number,
     status: 'pending' | 'in_progress' | 'solved' | undefined, deleted: boolean, key: string, requestId: string) {
@@ -340,9 +391,7 @@ export class AccountsService {
       throw new Problem(412, 'STALE_VERSION', 'Reload the record before making this change.');
   }
   async identity(tx: SqlClient, email: string, name: string, hash: string) {
-    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,92371))', [
-      'account-identity:' + email,
-    ]);
+    await tx.lock(92371, 'account-identity:' + email);
     const old = (
       await tx.query('SELECT id,credential_state,status FROM users WHERE normalized_login=$1', [
         email,
@@ -560,9 +609,7 @@ export class AccountsService {
       raw = opaque();
     const result = await this.db.tx(async (tx) => {
       await this.operator(tx, ctx);
-      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,67415))', [
-        'provision:' + ctx.userId + ':' + key,
-      ]);
+      await tx.lock(67415, 'provision:' + ctx.userId + ':' + key);
       const ledgerKey = digest('platform.accounts.create:' + key);
       const prior = (
         await tx.query(
@@ -574,7 +621,7 @@ export class AccountsService {
       if (prior) {
         if (prior.request_hash !== hash)
           throw conflict('This provisioning key has different input.');
-        return prior.protected_result;
+        return parseJson(prior.protected_result);
       }
       if (
         !(await tx.query('SELECT code FROM currencies WHERE code=$1', [input.defaultCurrency]))
@@ -607,7 +654,7 @@ export class AccountsService {
         ['R-04', { staffApproval: 'landlord', delegationEnabled: false }],
       ] as const)
         await tx.query(
-          'INSERT INTO account_policy_versions(account_id,policy_key,value) VALUES($1,$2,$3)',
+          `INSERT INTO account_policy_versions(account_id,policy_key,${tx.dialect === 'mariadb' ? 'value_json' : 'value'}) VALUES($1,$2,$3)`,
           [account, policy, JSON.stringify(value)],
         );
       const grants = [
@@ -721,9 +768,7 @@ export class AccountsService {
     const raw = opaque();
     const data = await this.db.tx(async (tx) => {
       await this.operator(tx, ctx);
-      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,67415))', [
-        'platform-resend:' + ctx.userId + ':' + key,
-      ]);
+      await tx.lock(67415, 'platform-resend:' + ctx.userId + ':' + key);
       const clientKey = digest('platform.accounts.resend:' + key),
         hash = digest(canonical({ account, version }));
       const old = (
@@ -734,7 +779,7 @@ export class AccountsService {
       ).rows[0];
       if (old) {
         if (old.request_hash !== hash) throw conflict('This key has different input.');
-        return old.protected_result;
+        return parseJson(old.protected_result);
       }
       const root = (
         await tx.query("SELECT * FROM landlord_accounts WHERE id=$1 AND state='draft' FOR UPDATE", [
@@ -812,12 +857,19 @@ export class AccountsService {
             .rowCount
         )
           throw bad('Choose a configured currency.');
-        const row = (
-          await tx.query(
-            'UPDATE landlord_accounts SET name=$2,default_currency=$3,timezone=$4,locale=$5,version=version+1 WHERE id=$1 RETURNING id,name,version',
-            [ctx.accountId, input.name, input.defaultCurrency, input.timezone, input.locale],
-          )
-        ).rows[0];
+        const row =
+          tx.dialect === 'mariadb'
+            ? (await tx.query(
+                'UPDATE landlord_accounts SET name=$2,default_currency=$3,timezone=$4,locale=$5,version=version+1 WHERE id=$1',
+                [ctx.accountId, input.name, input.defaultCurrency, input.timezone, input.locale],
+              ),
+              (await tx.query('SELECT id,name,version FROM landlord_accounts WHERE id=$1', [ctx.accountId])).rows[0])
+            : (
+                await tx.query(
+                  'UPDATE landlord_accounts SET name=$2,default_currency=$3,timezone=$4,locale=$5,version=version+1 WHERE id=$1 RETURNING id,name,version',
+                  [ctx.accountId, input.name, input.defaultCurrency, input.timezone, input.locale],
+                )
+              ).rows[0];
         return {
           data: row,
           action: 'account.profile_updated',
@@ -976,12 +1028,19 @@ export class AccountsService {
           nextParty = partyId === undefined ? member.ownership_party_id : partyId;
         await this.validateGrants(tx, ctx.accountId!, nextRole, grants, nextParty);
         await this.installGrants(tx, ctx.accountId!, id, grants);
-        const data = (
-          await tx.query(
-            'UPDATE memberships SET role_code=$3,ownership_party_id=$4,grant_version=grant_version+1 WHERE account_id=$1 AND id=$2 RETURNING id,grant_version AS version',
-            [ctx.accountId, id, nextRole, nextParty],
-          )
-        ).rows[0];
+        const data =
+          tx.dialect === 'mariadb'
+            ? (await tx.query(
+                'UPDATE memberships SET role_code=$3,ownership_party_id=$4,grant_version=grant_version+1 WHERE account_id=$1 AND id=$2',
+                [ctx.accountId, id, nextRole, nextParty],
+              ),
+              (await tx.query('SELECT id,grant_version AS version FROM memberships WHERE account_id=$1 AND id=$2', [ctx.accountId, id])).rows[0])
+            : (
+                await tx.query(
+                  'UPDATE memberships SET role_code=$3,ownership_party_id=$4,grant_version=grant_version+1 WHERE account_id=$1 AND id=$2 RETURNING id,grant_version AS version',
+                  [ctx.accountId, id, nextRole, nextParty],
+                )
+              ).rows[0];
         return {
           data,
           action: 'membership.access_changed',
@@ -1024,12 +1083,19 @@ export class AccountsService {
         if (member.role_code === 'landlord') throw denied();
         this.version(member.grant_version, version);
         if (member.state === 'revoked') throw conflict('This membership is already revoked.');
-        const data = (
-          await tx.query(
-            "UPDATE memberships SET state='revoked',revoked_at=now(),grant_version=grant_version+1 WHERE account_id=$1 AND id=$2 RETURNING id,grant_version AS version",
-            [ctx.accountId, id],
-          )
-        ).rows[0];
+        const data =
+          tx.dialect === 'mariadb'
+            ? (await tx.query(
+                "UPDATE memberships SET state='revoked',revoked_at=UTC_TIMESTAMP(6),grant_version=grant_version+1 WHERE account_id=$1 AND id=$2",
+                [ctx.accountId, id],
+              ),
+              (await tx.query('SELECT id,grant_version AS version FROM memberships WHERE account_id=$1 AND id=$2', [ctx.accountId, id])).rows[0])
+            : (
+                await tx.query(
+                  "UPDATE memberships SET state='revoked',revoked_at=now(),grant_version=grant_version+1 WHERE account_id=$1 AND id=$2 RETURNING id,grant_version AS version",
+                  [ctx.accountId, id],
+                )
+              ).rows[0];
         await tx.query(
           "UPDATE account_invitations SET state='revoked',revoked_at=now(),version=version+1 WHERE account_id=$1 AND membership_id=$2 AND state='pending'",
           [ctx.accountId, id],
@@ -1088,9 +1154,14 @@ export class AccountsService {
     return result;
   }
   private async scopedInvitation(raw: string) {
-    const r = await this.db.query('SELECT invitation_scope($1) AS account', [
-      tokenHash('invitation:' + raw, this.c),
-    ]);
+    const hash = tokenHash('invitation:' + raw, this.c);
+    const r =
+      this.db.dialect === 'mariadb'
+        ? await this.db.query(
+            "SELECT account_id AS account FROM account_invitations WHERE token_hash=$1 AND state='pending' AND expires_at>UTC_TIMESTAMP(6) LIMIT 1",
+            [hash],
+          )
+        : await this.db.query('SELECT invitation_scope($1) AS account', [hash]);
     if (!r.rows[0]?.account)
       throw new Problem(422, 'INVALID_INVITATION', 'Invitation is invalid or expired.');
     return r.rows[0].account as string;
@@ -1315,21 +1386,37 @@ export class AccountsService {
             [ctx.accountId, id],
           );
         }
-        const row = (
-          await tx.query(
-            'UPDATE ownership_parties SET party_type=$3,legal_name=$4,email=$5,phone=$6,address=$7,state=$8,version=version+1,updated_at=now() WHERE account_id=$1 AND id=$2 RETURNING id,version',
-            [
-              ctx.accountId,
-              id,
-              input.partyType,
-              input.legalName,
-              input.email || null,
-              input.phone || null,
-              input.address || null,
-              input.state,
-            ],
-          )
-        ).rows[0];
+        const row =
+          tx.dialect === 'mariadb'
+            ? (await tx.query(
+                'UPDATE ownership_parties SET party_type=$3,legal_name=$4,email=$5,phone=$6,address=$7,state=$8,version=version+1,updated_at=UTC_TIMESTAMP(6) WHERE account_id=$1 AND id=$2',
+                [
+                  ctx.accountId,
+                  id,
+                  input.partyType,
+                  input.legalName,
+                  input.email || null,
+                  input.phone || null,
+                  input.address || null,
+                  input.state,
+                ],
+              ),
+              (await tx.query('SELECT id,version FROM ownership_parties WHERE account_id=$1 AND id=$2', [ctx.accountId, id])).rows[0])
+            : (
+                await tx.query(
+                  'UPDATE ownership_parties SET party_type=$3,legal_name=$4,email=$5,phone=$6,address=$7,state=$8,version=version+1,updated_at=now() WHERE account_id=$1 AND id=$2 RETURNING id,version',
+                  [
+                    ctx.accountId,
+                    id,
+                    input.partyType,
+                    input.legalName,
+                    input.email || null,
+                    input.phone || null,
+                    input.address || null,
+                    input.state,
+                  ],
+                )
+              ).rows[0];
         return {
           data: row,
           action: 'ownership.party_updated',
@@ -1342,12 +1429,36 @@ export class AccountsService {
   }
   async deliverInvitations() {
     if (!this.database) return;
-    const deliveries = (
-      await this.db.query('SELECT * FROM claim_invitation_deliveries($1,$2)', [
-        10,
-        this.c.INVITATION_TRANSPORT,
-      ])
-    ).rows;
+    const deliveries =
+      this.db.dialect === 'mariadb'
+        ? await this.db.tx(async (tx) => {
+            const picked = (
+              await tx.query(
+                `SELECT * FROM invitation_deliveries
+                 WHERE state='queued' AND transport_code=$1
+                   AND (leased_until IS NULL OR leased_until <= UTC_TIMESTAMP(6))
+                 ORDER BY created_at ASC, id ASC
+                 LIMIT 10
+                 FOR UPDATE SKIP LOCKED`,
+                [this.c.INVITATION_TRANSPORT],
+              )
+            ).rows;
+            for (const row of picked) {
+              await tx.query(
+                `UPDATE invitation_deliveries
+                 SET attempts=attempts+1, leased_until=DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 60 SECOND)
+                 WHERE account_id=$1 AND id=$2`,
+                [row.account_id, row.id],
+              );
+            }
+            return picked;
+          })
+        : (
+            await this.db.query('SELECT * FROM claim_invitation_deliveries($1,$2)', [
+              10,
+              this.c.INVITATION_TRANSPORT,
+            ])
+          ).rows;
     for (const item of deliveries) {
       try {
         if (this.c.NODE_ENV === 'production' && this.c.INVITATION_TRANSPORT !== 'smtp')
@@ -1397,7 +1508,7 @@ export class AccountsService {
         await this.db.tx(
           (tx) =>
             tx.query(
-              "UPDATE invitation_deliveries SET leased_until=now()+interval '30 seconds',last_error_code='DELIVERY_UNAVAILABLE' WHERE account_id=$1 AND id=$2",
+              `UPDATE invitation_deliveries SET leased_until=${addSecondsSql(tx, 30)},last_error_code='DELIVERY_UNAVAILABLE' WHERE account_id=$1 AND id=$2`,
               [item.account_id, item.id],
             ),
           item.account_id,

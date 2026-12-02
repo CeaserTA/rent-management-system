@@ -107,15 +107,31 @@ export class AuthService {
           [ip, 60],
           [identity, identityMax],
         ] as const) {
-          const key = tokenHash(kind + ':' + part, this.c),
-            r = await tx.query(
+          const key = tokenHash(kind + ':' + part, this.c);
+          let hits: number;
+          if (tx.dialect === 'mariadb') {
+            await tx.query(
+              `INSERT INTO auth_rate_limits(key_hash,window_start,hits) VALUES($1,UTC_TIMESTAMP(6),1)
+               ON DUPLICATE KEY UPDATE
+                 hits=CASE WHEN window_start < DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 5 MINUTE) THEN 1 ELSE hits+1 END,
+                 window_start=CASE WHEN window_start < DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 5 MINUTE) THEN UTC_TIMESTAMP(6) ELSE window_start END`,
+              [key],
+            );
+            hits = Number(
+              (await tx.query('SELECT hits FROM auth_rate_limits WHERE key_hash=$1', [key])).rows[0]
+                ?.hits ?? 0,
+            );
+          } else {
+            const r = await tx.query(
               `INSERT INTO auth_rate_limits(key_hash,window_start,hits) VALUES($1,now(),1)
    ON CONFLICT(key_hash) DO UPDATE SET window_start=CASE WHEN auth_rate_limits.window_start<now()-interval '5 minutes' THEN now() ELSE auth_rate_limits.window_start END,
    hits=CASE WHEN auth_rate_limits.window_start<now()-interval '5 minutes' THEN 1 ELSE auth_rate_limits.hits+1 END RETURNING hits`,
               [key],
             );
+            hits = r.rows[0].hits;
+          }
           // Commit the counter, then reject outside the transaction.
-          if (r.rows[0].hits > max) return true;
+          if (hits > max) return true;
         }
         return false;
       })
@@ -124,7 +140,7 @@ export class AuthService {
       });
   }
   async lock(tx: SqlClient, userId: string) {
-    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,92371))', [userId]);
+    await tx.lock(92371, userId);
   }
   async login(email: string, password: string, ip: string, requestId: string) {
     await this.limit('login', email, ip);
@@ -409,7 +425,9 @@ export class AuthService {
     await this.db.tx(async (tx) => {
       await this.lock(tx, ctx.userId);
       const r = await tx.query(
-        "UPDATE session_families SET revoked_at=COALESCE(revoked_at,now()),revoke_reason='user_revoked' WHERE id=$1 AND user_id=$2 RETURNING id",
+        tx.dialect === 'mariadb'
+          ? "UPDATE session_families SET revoked_at=COALESCE(revoked_at,UTC_TIMESTAMP(6)),revoke_reason='user_revoked' WHERE id=$1 AND user_id=$2"
+          : "UPDATE session_families SET revoked_at=COALESCE(revoked_at,now()),revoke_reason='user_revoked' WHERE id=$1 AND user_id=$2 RETURNING id",
         [id, ctx.userId],
       );
       if (!r.rowCount) throw missing();
@@ -449,14 +467,34 @@ export class AuthService {
     return { message: 'If an active account matches, recovery instructions will be delivered.' };
   }
   async deliverRecovery() {
-    const rows = await this.db.tx(
-      async (tx) =>
-        (
+    const rows = await this.db.tx(async (tx) => {
+      if (tx.dialect === 'mariadb') {
+        const picked = (
           await tx.query(
-            `UPDATE recovery_deliveries d SET attempts=d.attempts+1,leased_until=now()+interval '60 seconds' FROM (SELECT id FROM recovery_deliveries WHERE state='queued' AND (leased_until IS NULL OR leased_until<now()) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 10) picked WHERE d.id=picked.id RETURNING d.*`,
+            `SELECT * FROM recovery_deliveries
+             WHERE state='queued' AND (leased_until IS NULL OR leased_until < UTC_TIMESTAMP(6))
+             ORDER BY created_at ASC
+             LIMIT 10
+             FOR UPDATE SKIP LOCKED`,
           )
-        ).rows,
-    );
+        ).rows;
+        for (const row of picked) {
+          await tx.query(
+            `UPDATE recovery_deliveries
+             SET attempts=attempts+1, leased_until=DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 60 SECOND)
+             WHERE id=$1`,
+            [row.id],
+          );
+          row.attempts = Number(row.attempts) + 1;
+        }
+        return picked;
+      }
+      return (
+        await tx.query(
+          `UPDATE recovery_deliveries d SET attempts=d.attempts+1,leased_until=now()+interval '60 seconds' FROM (SELECT id FROM recovery_deliveries WHERE state='queued' AND (leased_until IS NULL OR leased_until<now()) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 10) picked WHERE d.id=picked.id RETURNING d.*`,
+        )
+      ).rows;
+    });
     for (const row of rows) {
       const t = await this.db.query(
         'SELECT t.expires_at,t.consumed_at,u.normalized_login FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.id=$1',

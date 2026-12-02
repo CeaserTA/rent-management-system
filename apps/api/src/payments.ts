@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { SqlClient } from './sql.js';
+import { localDate, nowSql, type SqlClient } from './sql.js';
 import type { z } from 'zod';
 import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
@@ -99,13 +99,23 @@ export class PaymentsService {
   }
 
   async nextReceiptNumber(tx: SqlClient, accountId: string): Promise<string> {
-    const res = await tx.query(
-      `INSERT INTO payment_counters(account_id, next_number) VALUES($1, 1)
-       ON CONFLICT(account_id) DO UPDATE SET next_number = payment_counters.next_number + 1
-       RETURNING next_number`,
-      [accountId],
-    );
-    const num = res.rows[0].next_number;
+    let num: string | number;
+    if (tx.dialect === 'mariadb') {
+      await tx.query(
+        `INSERT INTO payment_counters(account_id, next_number) VALUES($1, 1)
+         ON DUPLICATE KEY UPDATE next_number = next_number + 1`,
+        [accountId],
+      );
+      num = (await tx.query('SELECT next_number FROM payment_counters WHERE account_id=$1', [accountId])).rows[0].next_number;
+    } else {
+      const res = await tx.query(
+        `INSERT INTO payment_counters(account_id, next_number) VALUES($1, 1)
+         ON CONFLICT(account_id) DO UPDATE SET next_number = payment_counters.next_number + 1
+         RETURNING next_number`,
+        [accountId],
+      );
+      num = res.rows[0].next_number;
+    }
     const prefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     return `REC-${prefix}-${String(num).padStart(5, '0')}`;
   }
@@ -430,7 +440,7 @@ export class PaymentsService {
   async applyCreditCarryforward(ctx: Context, leaseId: string) {
     return this.db.tx(async (client) => {
       await this.scope(client, ctx, true);
-      await client.query('SELECT pg_advisory_xact_lock(684000001)');
+      await client.lock(684000001, 'credit-carryforward:' + ctx.accountId);
 
       const leaseRes = await client.query(
         `SELECT l.id, l.tenant_id, l.property_id, l.currency
@@ -452,7 +462,7 @@ export class PaymentsService {
            WHERE pf.account_id=$1 AND pf.tenant_id=$2 AND pf.property_id=$3 AND pf.currency=$4
              AND pf.purpose='ordinary' AND p.state='posted'
            ORDER BY pf.created_at ASC
-           FOR UPDATE OF pf`,
+           ${client.dialect === 'mariadb' ? 'FOR UPDATE' : 'FOR UPDATE OF pf'}`,
           [ctx.accountId, lease.tenant_id, lease.property_id, lease.currency],
         )
       ).rows;
@@ -490,7 +500,7 @@ export class PaymentsService {
                FROM invoice_lines il
                WHERE il.account_id=$1 AND il.invoice_id=$2
                ORDER BY CASE il.component WHEN 'rent' THEN 1 WHEN 'additional_charge' THEN 2 WHEN 'late_fee' THEN 3 ELSE 4 END ASC, il.line_number ASC
-               FOR UPDATE OF il`,
+               ${client.dialect === 'mariadb' ? 'FOR UPDATE' : 'FOR UPDATE OF il'}`,
               [ctx.accountId, inv.id],
             )
           ).rows;
@@ -510,8 +520,8 @@ export class PaymentsService {
             await client.query(
               `INSERT INTO payment_allocations(
                 id, account_id, fund_id, invoice_id, invoice_line_id, amount, direction, recognition_date, override_reason
-               ) VALUES($1, $2, $3, $4, $5, $6, 1, (clock_timestamp() AT TIME ZONE 'UTC')::date, 'Credit carryforward')`,
-              [allocId, ctx.accountId, fund.id, inv.id, line.id, decimal(toAlloc, precision)],
+               ) VALUES($1, $2, $3, $4, $5, $6, 1, $7, 'Credit carryforward')`,
+              [allocId, ctx.accountId, fund.id, inv.id, line.id, decimal(toAlloc, precision), localDate('UTC')],
             );
             availUnits -= toAlloc;
             appliedAllocations.push({
@@ -1000,21 +1010,39 @@ export class PaymentsService {
       if (!m) throw missing();
       if (m.state === 'completed') throw conflict('Move-out is already completed.');
 
-      await client.query(
-        `INSERT INTO move_out_checks(account_id, move_out_id, check_code, state, source_version, notes, reviewed_by, reviewed_at)
-         VALUES($1, $2, $3, $4, $5, $6, $7, clock_timestamp())
-         ON CONFLICT(account_id, move_out_id, check_code) DO UPDATE
-         SET state=excluded.state, notes=excluded.notes, reviewed_by=excluded.reviewed_by, reviewed_at=clock_timestamp()`,
-        [
-          ctx.accountId,
-          m.id,
-          input.checkCode,
-          input.state,
-          m.version,
-          input.notes,
-          ctx.userId,
-        ],
-      );
+      if (client.dialect === 'mariadb') {
+        await client.query(
+          `INSERT INTO move_out_checks(account_id, move_out_id, check_code, state, source_version, notes, reviewed_by, reviewed_at)
+           VALUES($1, $2, $3, $4, $5, $6, $7, UTC_TIMESTAMP(6))
+           ON DUPLICATE KEY UPDATE
+           state=VALUES(state), notes=VALUES(notes), reviewed_by=VALUES(reviewed_by), reviewed_at=UTC_TIMESTAMP(6)`,
+          [
+            ctx.accountId,
+            m.id,
+            input.checkCode,
+            input.state,
+            m.version,
+            input.notes,
+            ctx.userId,
+          ],
+        );
+      } else {
+        await client.query(
+          `INSERT INTO move_out_checks(account_id, move_out_id, check_code, state, source_version, notes, reviewed_by, reviewed_at)
+           VALUES($1, $2, $3, $4, $5, $6, $7, clock_timestamp())
+           ON CONFLICT(account_id, move_out_id, check_code) DO UPDATE
+           SET state=excluded.state, notes=excluded.notes, reviewed_by=excluded.reviewed_by, reviewed_at=clock_timestamp()`,
+          [
+            ctx.accountId,
+            m.id,
+            input.checkCode,
+            input.state,
+            m.version,
+            input.notes,
+            ctx.userId,
+          ],
+        );
+      }
 
       return { status: 'reviewed', checkCode: input.checkCode, state: input.state };
     }, ctx.accountId);
@@ -1036,7 +1064,7 @@ export class PaymentsService {
          FROM move_outs m
          JOIN leases l ON l.account_id=m.account_id AND l.id=m.lease_id
          WHERE m.account_id=$1 AND m.lease_id=$2
-         FOR UPDATE OF m, l`,
+         ${client.dialect === 'mariadb' ? 'FOR UPDATE' : 'FOR UPDATE OF m, l'}`,
         [ctx.accountId, leaseId],
       );
       const m = mRes.rows[0];
@@ -1088,7 +1116,7 @@ export class PaymentsService {
       // Mark move_out completed
       await client.query(
         `UPDATE move_outs
-         SET state='completed', outcome=$1, completed_by=$2, completed_at=clock_timestamp(),
+         SET state='completed', outcome=$1, completed_by=$2, completed_at=${nowSql(client)},
              notes=COALESCE(NULLIF(notes, ''), $3)
          WHERE account_id=$4 AND id=$5`,
         [input.outcome, ctx.userId, input.notes ?? input.outcome, ctx.accountId, m.id],
@@ -1096,7 +1124,7 @@ export class PaymentsService {
 
       // Close lease (transition to terminated with closed_at set)
       await client.query(
-        `UPDATE leases SET state='terminated', closed_at=clock_timestamp() WHERE account_id=$1 AND id=$2`,
+        `UPDATE leases SET state='terminated', closed_at=${nowSql(client)} WHERE account_id=$1 AND id=$2`,
         [ctx.accountId, leaseId],
       );
 
@@ -1158,7 +1186,7 @@ export class PaymentsService {
         `INSERT INTO provider_events(
           id, account_id, provider_config_id, event_reference, transaction_reference,
           verification_state, payload_hash, amount, currency, received_at
-         ) VALUES($1, $2, $3, $4, $5, 'verified', $6, $7, $8, clock_timestamp())`,
+         ) VALUES($1, $2, $3, $4, $5, 'verified', $6, $7, $8, ${nowSql(client)})`,
         [
           eventId,
           ctx.accountId,
@@ -1241,7 +1269,11 @@ export class PaymentsService {
         params.push(filter.from);
       }
       if (filter.to) {
-        conditions.push(`p.received_at < ($${pIdx++}::date + interval '1 day')`);
+        conditions.push(
+          client.dialect === 'mariadb'
+            ? `p.received_at < DATE_ADD($${pIdx++}, INTERVAL 1 DAY)`
+            : `p.received_at < ($${pIdx++}::date + interval '1 day')`,
+        );
         params.push(filter.to);
       }
       if (filter.after) {
@@ -1251,7 +1283,37 @@ export class PaymentsService {
 
       const rows = (
         await client.query(
-          `SELECT p.id, p.receipt_number AS "receiptNumber", p.lease_id AS "leaseId",
+          client.dialect === 'mariadb'
+            ? `SELECT p.id, p.receipt_number AS "receiptNumber", p.lease_id AS "leaseId",
+                      p.tenant_id AS "tenantId", p.property_id AS "propertyId",
+                      CAST(p.amount_received AS CHAR) AS "amountReceived", p.currency,
+                      p.received_at AS "receivedAt", p.method, p.reference, p.notes, p.state,
+                      t.full_name AS "tenantName", pr.name AS "propertyName", u.name AS "unitName",
+                      COALESCE(pf.purpose, 'ordinary') AS purpose,
+                      CAST(COALESCE(alloc.net_allocated, 0) AS CHAR) AS "netAllocated",
+                      COALESCE(alloc.summary, '') AS "allocationsSummary"
+               FROM payments p
+               JOIN tenants t ON t.account_id=p.account_id AND t.id=p.tenant_id
+               JOIN properties pr ON pr.account_id=p.account_id AND pr.id=p.property_id
+               JOIN leases l ON l.account_id=p.account_id AND l.id=p.lease_id
+               JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id
+               LEFT JOIN payment_funds pf ON pf.account_id=p.account_id AND pf.payment_id=p.id
+               LEFT JOIN (
+                 SELECT pa.account_id, pa.fund_id,
+                        COALESCE(SUM(pa.direction * pa.amount), 0) AS net_allocated,
+                        GROUP_CONCAT(
+                          CONCAT(i.invoice_number, ' (', il.component, ': ', CASE WHEN pa.direction = -1 THEN '-' ELSE '' END, CAST(pa.amount AS CHAR), ')')
+                          ORDER BY pa.allocated_at ASC, pa.id ASC SEPARATOR '; '
+                        ) AS summary
+                 FROM payment_allocations pa
+                 JOIN invoice_lines il ON il.account_id=pa.account_id AND il.id=pa.invoice_line_id
+                 JOIN rent_invoices i ON i.account_id=pa.account_id AND i.id=pa.invoice_id
+                 GROUP BY pa.account_id, pa.fund_id
+               ) alloc ON alloc.account_id=p.account_id AND alloc.fund_id=pf.id
+               WHERE ${conditions.join(' AND ')}
+               ORDER BY p.received_at DESC, p.id DESC
+               LIMIT 50`
+            : `SELECT p.id, p.receipt_number AS "receiptNumber", p.lease_id AS "leaseId",
                   p.tenant_id AS "tenantId", p.property_id AS "propertyId",
                   p.amount_received::text AS "amountReceived", p.currency,
                   p.received_at::text AS "receivedAt", p.method, p.reference, p.notes, p.state,
@@ -1633,13 +1695,55 @@ export class PaymentsService {
         params.push(filter.from);
       }
       if (filter.to) {
-        conditions.push(`p.received_at < ($${pIdx++}::date + interval '1 day')`);
+        conditions.push(
+          client.dialect === 'mariadb'
+            ? `p.received_at < DATE_ADD($${pIdx++}, INTERVAL 1 DAY)`
+            : `p.received_at < ($${pIdx++}::date + interval '1 day')`,
+        );
         params.push(filter.to);
       }
 
       const rows = (
         await client.query(
-          `SELECT p.id, p.receipt_number AS "receiptNumber", p.lease_id AS "leaseId",
+          client.dialect === 'mariadb'
+            ? `SELECT p.id, p.receipt_number AS "receiptNumber", p.lease_id AS "leaseId",
+                      p.property_id AS "propertyId", p.tenant_id AS "tenantId",
+                      CAST(p.amount_received AS CHAR) AS "amountReceived", p.currency,
+                      p.received_at AS "receivedAt", p.method, p.reference, p.state,
+                      t.full_name AS "tenantName", pr.name AS "propertyName", u.name AS "unitName",
+                      COALESCE(pf.purpose, 'ordinary') AS purpose,
+                      CAST(COALESCE(alloc.net_allocated, 0) AS CHAR) AS "netAllocated",
+                      CAST(COALESCE(ref.net_refunded, 0) AS CHAR) AS "netRefunded",
+                      CAST(GREATEST(0, CASE WHEN p.state='posted' THEN COALESCE(pf.original_amount, p.amount_received) - COALESCE(alloc.net_allocated, 0) - COALESCE(ref.net_refunded, 0) ELSE 0 END) AS CHAR) AS "unallocatedAmount",
+                      COALESCE(alloc.summary, '') AS "allocationsSummary"
+               FROM payments p
+               JOIN tenants t ON t.account_id=p.account_id AND t.id=p.tenant_id
+               JOIN properties pr ON pr.account_id=p.account_id AND pr.id=p.property_id
+               JOIN leases l ON l.account_id=p.account_id AND l.id=p.lease_id
+               JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id
+               LEFT JOIN payment_funds pf ON pf.account_id=p.account_id AND pf.payment_id=p.id
+               LEFT JOIN (
+                 SELECT pa.account_id, pa.fund_id,
+                        COALESCE(SUM(pa.direction * pa.amount), 0) AS net_allocated,
+                        GROUP_CONCAT(
+                          CONCAT(i.invoice_number, ' (', il.component, ': ', CASE WHEN pa.direction = -1 THEN '-' ELSE '' END, CAST(pa.amount AS CHAR), ')')
+                          ORDER BY pa.allocated_at ASC, pa.id ASC SEPARATOR '; '
+                        ) AS summary
+                 FROM payment_allocations pa
+                 JOIN invoice_lines il ON il.account_id=pa.account_id AND il.id=pa.invoice_line_id
+                 JOIN rent_invoices i ON i.account_id=pa.account_id AND i.id=pa.invoice_id
+                 GROUP BY pa.account_id, pa.fund_id
+               ) alloc ON alloc.account_id=p.account_id AND alloc.fund_id=pf.id
+               LEFT JOIN (
+                 SELECT prf.account_id, prf.fund_id, COALESCE(SUM(prf.amount), 0) AS net_refunded
+                 FROM payment_refunds prf
+                 WHERE prf.state='posted'
+                 GROUP BY prf.account_id, prf.fund_id
+               ) ref ON ref.account_id=p.account_id AND ref.fund_id=pf.id
+               WHERE ${conditions.join(' AND ')}
+               ORDER BY p.received_at DESC, p.id DESC
+               LIMIT 5000`
+            : `SELECT p.id, p.receipt_number AS "receiptNumber", p.lease_id AS "leaseId",
                   p.property_id AS "propertyId", p.tenant_id AS "tenantId",
                   p.amount_received::text AS "amountReceived", p.currency,
                   p.received_at::text AS "receivedAt", p.method, p.reference, p.state,

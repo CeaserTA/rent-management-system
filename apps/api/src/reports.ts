@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { SqlClient } from './sql.js';
+import { localDate, type SqlClient } from './sql.js';
 import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { Policy } from './policy.js';
@@ -172,14 +172,14 @@ export class ReportsService {
 
       const portfolioRes = await tx.query(
         `SELECT
-           COUNT(DISTINCT p.id)::int AS properties_count,
-           COUNT(DISTINCT u.id) FILTER (WHERE u.state = 'active')::int AS total_units,
-           COUNT(DISTINCT l.unit_id) FILTER (WHERE l.state = 'active')::int AS occupied_units,
-           COUNT(DISTINCT r.unit_id) FILTER (WHERE r.state = 'active' AND r.expires_at > now())::int AS reserved_units
+           COUNT(DISTINCT p.id) AS properties_count,
+           COUNT(DISTINCT CASE WHEN u.state = 'active' THEN u.id ELSE NULL END) AS total_units,
+           COUNT(DISTINCT CASE WHEN l.state = 'active' THEN l.unit_id ELSE NULL END) AS occupied_units,
+           COUNT(DISTINCT CASE WHEN r.state = 'active' AND r.expires_at > ${tx.dialect === 'mariadb' ? 'UTC_TIMESTAMP(6)' : 'now()'} THEN r.unit_id ELSE NULL END) AS reserved_units
          FROM properties p
          LEFT JOIN units u ON u.account_id=p.account_id AND u.property_id=p.id
          LEFT JOIN leases l ON l.account_id=u.account_id AND l.unit_id=u.id AND l.state='active'
-         LEFT JOIN unit_reservations r ON r.account_id=u.account_id AND r.unit_id=u.id AND r.state='active' AND r.expires_at > now()
+         LEFT JOIN unit_reservations r ON r.account_id=u.account_id AND r.unit_id=u.id AND r.state='active' AND r.expires_at > ${tx.dialect === 'mariadb' ? 'UTC_TIMESTAMP(6)' : 'now()'}
          WHERE p.account_id=$1 AND p.state <> 'archived' ${propFilterSql} ${singlePropSql}`,
         propParams,
       );
@@ -200,7 +200,10 @@ export class ReportsService {
 
       // Upcoming lease expiries within next 90 days (REP-006)
       const expParams: unknown[] = [ctx.accountId];
-      let expWhere = "l.account_id=$1 AND l.state='active' AND l.end_exclusive IS NOT NULL AND l.end_exclusive <= (current_date + interval '90 days')";
+      let expWhere =
+        tx.dialect === 'mariadb'
+          ? "l.account_id=$1 AND l.state='active' AND l.end_exclusive IS NOT NULL AND l.end_exclusive <= DATE_ADD(UTC_DATE(), INTERVAL 90 DAY)"
+          : "l.account_id=$1 AND l.state='active' AND l.end_exclusive IS NOT NULL AND l.end_exclusive <= (current_date + interval '90 days')";
       if (allowed) {
         expParams.push(allowed);
         expWhere += ` AND l.property_id = ANY($${expParams.length}::uuid[])`;
@@ -342,18 +345,45 @@ export class ReportsService {
     // 3. Cash received in period (property-local date of received_at)
     const payParams: unknown[] = [accountId, query.periodStart, query.periodEnd];
     const payScope = buildPropScope('pay', payParams);
-    const payRes = await tx.query(
-      `SELECT pay.property_id, p.name AS property_name, pay.currency,
-              COALESCE(SUM(pay.amount_received), 0) AS cash_received
-       FROM payments pay
-       JOIN properties p ON p.account_id=pay.account_id AND p.id=pay.property_id
-       WHERE pay.account_id=$1 AND pay.state='posted'
-         AND (pay.received_at AT TIME ZONE p.timezone)::date >= $2::date
-         AND (pay.received_at AT TIME ZONE p.timezone)::date <= $3::date
-         ${payScope}
-       GROUP BY pay.property_id, p.name, pay.currency`,
-      payParams,
-    );
+    const payRes =
+      tx.dialect === 'mariadb'
+        ? await tx
+            .query(
+              `SELECT pay.property_id, p.name AS property_name, p.timezone, pay.currency, pay.amount_received, pay.received_at
+               FROM payments pay
+               JOIN properties p ON p.account_id=pay.account_id AND p.id=pay.property_id
+               WHERE pay.account_id=$1 AND pay.state='posted'
+                 AND pay.received_at >= DATE_SUB($2, INTERVAL 1 DAY)
+                 AND pay.received_at < DATE_ADD($3, INTERVAL 2 DAY)
+                 ${payScope}`,
+              payParams,
+            )
+            .then((raw) => {
+              const agg = new Map<string, { property_id: string; property_name: string; currency: string; cash_received: number }>();
+              for (const r of raw.rows) {
+                const dt = r.received_at instanceof Date ? r.received_at : new Date(String(r.received_at).replace(' ', 'T') + 'Z');
+                const day = localDate(r.timezone, dt);
+                if (day < query.periodStart || day > query.periodEnd) continue;
+                const k = `${r.property_id}:${r.currency}`;
+                const cur = agg.get(k) ?? { property_id: r.property_id, property_name: r.property_name, currency: r.currency, cash_received: 0 };
+                cur.cash_received += Number(r.amount_received);
+                agg.set(k, cur);
+              }
+              const rows = [...agg.values()];
+              return { rows, rowCount: rows.length };
+            })
+        : await tx.query(
+            `SELECT pay.property_id, p.name AS property_name, pay.currency,
+                    COALESCE(SUM(pay.amount_received), 0) AS cash_received
+             FROM payments pay
+             JOIN properties p ON p.account_id=pay.account_id AND p.id=pay.property_id
+             WHERE pay.account_id=$1 AND pay.state='posted'
+               AND (pay.received_at AT TIME ZONE p.timezone)::date >= $2::date
+               AND (pay.received_at AT TIME ZONE p.timezone)::date <= $3::date
+               ${payScope}
+             GROUP BY pay.property_id, p.name, pay.currency`,
+            payParams,
+          );
 
     // 4. Net allocations recognized in period (R-06 recognition_date)
     const allocParams: unknown[] = [accountId, query.periodStart, query.periodEnd];
@@ -424,9 +454,9 @@ export class ReportsService {
     const expScope = buildPropScope('e', expParams);
     const expRes = await tx.query(
       `SELECT e.property_id, p.name AS property_name, e.currency,
-              COALESCE(SUM(e.amount) FILTER (WHERE e.status IN ('pending_approval','authorized')), 0) AS recorded_expenses,
-              COALESCE(SUM(e.amount) FILTER (WHERE e.status = 'authorized'), 0) AS authorized_expenses,
-              COALESCE(SUM(e.amount) FILTER (WHERE e.status = 'pending_approval'), 0) AS pending_expenses
+              COALESCE(SUM(CASE WHEN e.status IN ('pending_approval','authorized') THEN e.amount ELSE 0 END), 0) AS recorded_expenses,
+              COALESCE(SUM(CASE WHEN e.status = 'authorized' THEN e.amount ELSE 0 END), 0) AS authorized_expenses,
+              COALESCE(SUM(CASE WHEN e.status = 'pending_approval' THEN e.amount ELSE 0 END), 0) AS pending_expenses
        FROM property_expenses e
        JOIN properties p ON p.account_id=e.account_id AND p.id=e.property_id
        WHERE e.account_id=$1
@@ -976,13 +1006,13 @@ export class ReportsService {
 
     const occRes = await tx.query(
       `SELECT p.id AS property_id, p.name AS property_name, p.currency,
-              COUNT(DISTINCT u.id) FILTER (WHERE u.state='active')::int AS total_units,
-              COUNT(DISTINCT l.unit_id) FILTER (WHERE l.state='active')::int AS occupied_units,
-              COUNT(DISTINCT r.unit_id) FILTER (WHERE r.state='active' AND r.expires_at > now())::int AS reserved_units
+              COUNT(DISTINCT CASE WHEN u.state='active' THEN u.id ELSE NULL END) AS total_units,
+              COUNT(DISTINCT CASE WHEN l.state='active' THEN l.unit_id ELSE NULL END) AS occupied_units,
+              COUNT(DISTINCT CASE WHEN r.state='active' AND r.expires_at > ${tx.dialect === 'mariadb' ? 'UTC_TIMESTAMP(6)' : 'now()'} THEN r.unit_id ELSE NULL END) AS reserved_units
        FROM properties p
        LEFT JOIN units u ON u.account_id=p.account_id AND u.property_id=p.id
        LEFT JOIN leases l ON l.account_id=u.account_id AND l.unit_id=u.id AND l.state='active'
-       LEFT JOIN unit_reservations r ON r.account_id=u.account_id AND r.unit_id=u.id AND r.state='active' AND r.expires_at > now()
+       LEFT JOIN unit_reservations r ON r.account_id=u.account_id AND r.unit_id=u.id AND r.state='active' AND r.expires_at > ${tx.dialect === 'mariadb' ? 'UTC_TIMESTAMP(6)' : 'now()'}
        WHERE p.account_id=$1 AND p.state <> 'archived' ${filter}
        GROUP BY p.id, p.name, p.currency
        ORDER BY p.name ASC`,
@@ -1061,24 +1091,55 @@ export class ReportsService {
       filter += ` AND i.property_id = $${params.length}`;
     }
 
-    const res = await tx.query(
-      `SELECT i.id AS invoice_id, i.invoice_number, i.property_id, p.name AS property_name,
-              i.unit_id, u.name AS unit_name, i.tenant_id, t.full_name AS tenant_name,
-              i.currency, i.issue_on, i.due_on, i.grace_end_on,
-              b.net_charges, b.net_allocated, b.balance,
-              GREATEST(0, ((now() AT TIME ZONE p.timezone)::date - i.due_on))::int AS days_past_due
-       FROM rent_invoices i
-       JOIN properties p ON p.account_id=i.account_id AND p.id=i.property_id
-       JOIN units u ON u.account_id=i.account_id AND u.id=i.unit_id
-       JOIN tenants t ON t.account_id=i.account_id AND t.id=i.tenant_id
-       JOIN invoice_balance_projection b ON b.account_id=i.account_id AND b.invoice_id=i.id
-       WHERE i.account_id=$1 AND i.document_state='issued'
-         AND b.balance > 0
-         AND i.due_on < (now() AT TIME ZONE p.timezone)::date
-         ${filter}
-       ORDER BY i.due_on ASC, i.invoice_number ASC`,
-      params,
-    );
+    const res =
+      tx.dialect === 'mariadb'
+        ? await tx
+            .query(
+              `SELECT i.id AS invoice_id, i.invoice_number, i.property_id, p.name AS property_name, p.timezone,
+                      i.unit_id, u.name AS unit_name, i.tenant_id, t.full_name AS tenant_name,
+                      i.currency, i.issue_on, i.due_on, i.grace_end_on,
+                      b.net_charges, b.net_allocated, b.balance
+               FROM rent_invoices i
+               JOIN properties p ON p.account_id=i.account_id AND p.id=i.property_id
+               JOIN units u ON u.account_id=i.account_id AND u.id=i.unit_id
+               JOIN tenants t ON t.account_id=i.account_id AND t.id=i.tenant_id
+               JOIN invoice_balance_projection b ON b.account_id=i.account_id AND b.invoice_id=i.id
+               WHERE i.account_id=$1 AND i.document_state='issued'
+                 AND b.balance > 0
+                 ${filter}
+               ORDER BY i.due_on ASC, i.invoice_number ASC`,
+              params,
+            )
+            .then((raw) => {
+              const filtered = raw.rows
+                .map((r) => {
+                  const today = localDate(r.timezone);
+                  const dueStr = String(r.due_on).slice(0, 10);
+                  const diffMs = Date.parse(today + 'T00:00:00Z') - Date.parse(dueStr + 'T00:00:00Z');
+                  const daysPastDue = Math.max(0, Math.floor(diffMs / 86400000));
+                  return { ...r, days_past_due: daysPastDue, _today: today, _due: dueStr };
+                })
+                .filter((r) => r._due < r._today);
+              return { rows: filtered, rowCount: filtered.length };
+            })
+        : await tx.query(
+            `SELECT i.id AS invoice_id, i.invoice_number, i.property_id, p.name AS property_name,
+                    i.unit_id, u.name AS unit_name, i.tenant_id, t.full_name AS tenant_name,
+                    i.currency, i.issue_on, i.due_on, i.grace_end_on,
+                    b.net_charges, b.net_allocated, b.balance,
+                    GREATEST(0, ((now() AT TIME ZONE p.timezone)::date - i.due_on))::int AS days_past_due
+             FROM rent_invoices i
+             JOIN properties p ON p.account_id=i.account_id AND p.id=i.property_id
+             JOIN units u ON u.account_id=i.account_id AND u.id=i.unit_id
+             JOIN tenants t ON t.account_id=i.account_id AND t.id=i.tenant_id
+             JOIN invoice_balance_projection b ON b.account_id=i.account_id AND b.invoice_id=i.id
+             WHERE i.account_id=$1 AND i.document_state='issued'
+               AND b.balance > 0
+               AND i.due_on < (now() AT TIME ZONE p.timezone)::date
+               ${filter}
+             ORDER BY i.due_on ASC, i.invoice_number ASC`,
+            params,
+          );
 
     const totalsByCurrency: Record<string, number> = {};
     const items = res.rows.map((r) => {
@@ -1555,7 +1616,7 @@ export class ReportsService {
            FROM audit_events
            WHERE account_id=$1
              AND occurred_at >= $2::date
-             AND occurred_at < ($3::date + interval '1 day')
+             AND occurred_at < ${tx.dialect === 'mariadb' ? 'DATE_ADD($3, INTERVAL 1 DAY)' : "($3::date + interval '1 day')"}
            ORDER BY occurred_at DESC
            LIMIT 1000`,
           [ctx.accountId, periodStart, periodEnd],

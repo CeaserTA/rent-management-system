@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { SqlClient } from './sql.js';
+import { addSecondsSql, localDate, nowSql, type SqlClient } from './sql.js';
 import type { z } from 'zod';
 import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
@@ -22,6 +22,24 @@ const header = `i.id,i.lease_id AS "leaseId",i.tenant_id AS "tenantId",i.unit_id
  v.net_charges::text AS "netCharges",v.net_allocated::text AS "amountPaid",v.balance::text AS "balanceDue",v.unpaid_rent::text AS "rentDue",v.other_charges::text AS "additionalCharges",v.late_fees::text AS "lateFees",
  CASE WHEN v.net_charges=0 THEN 'settled' WHEN v.net_allocated=0 THEN 'unpaid' WHEN v.balance=0 THEN 'paid' ELSE 'part_paid' END AS "paymentState",
  CASE WHEN i.document_state<>'issued' OR v.balance=0 THEN 'none' WHEN (clock_timestamp() AT TIME ZONE p.timezone)::date<i.due_on THEN 'upcoming' WHEN (clock_timestamp() AT TIME ZONE p.timezone)::date=i.due_on THEN 'due_today' WHEN(clock_timestamp() AT TIME ZONE p.timezone)::date<=i.grace_end_on THEN 'within_grace' ELSE 'overdue' END AS delinquency`;
+const mariaHeader = `i.id,i.lease_id AS "leaseId",i.tenant_id AS "tenantId",i.unit_id AS "unitId",i.property_id AS "propertyId",i.invoice_number AS "invoiceNumber",i.currency,i.issue_on AS "issueOn",i.due_on AS "dueOn",i.grace_end_on AS "graceEndOn",i.document_state AS "documentState",i.version,b.period_start AS "periodStart",b.end_exclusive AS "endExclusive",b.scheduled_issue_on AS "scheduledIssueOn",t.full_name AS "tenantName",u.name AS "unitName",p.name AS "propertyName",p.timezone,
+ CAST(v.net_charges AS CHAR) AS "netCharges",CAST(v.net_allocated AS CHAR) AS "amountPaid",CAST(v.balance AS CHAR) AS "balanceDue",CAST(v.unpaid_rent AS CHAR) AS "rentDue",CAST(v.other_charges AS CHAR) AS "additionalCharges",CAST(v.late_fees AS CHAR) AS "lateFees",
+ CASE WHEN v.net_charges=0 THEN 'settled' WHEN v.net_allocated=0 THEN 'unpaid' WHEN v.balance=0 THEN 'paid' ELSE 'part_paid' END AS "paymentState"`;
+function invoiceHeader(tx: Pick<SqlClient, 'dialect'>) {
+  return tx.dialect === 'mariadb' ? mariaHeader : header;
+}
+function hydrateInvoiceRow(row: any, dialect: SqlClient['dialect']) {
+  if (!row || dialect !== 'mariadb') return row;
+  const today = localDate(row.timezone);
+  let delinquency = 'none';
+  if (row.documentState === 'issued' && Number(row.balanceDue) > 0) {
+    if (today < String(row.dueOn)) delinquency = 'upcoming';
+    else if (today === String(row.dueOn)) delinquency = 'due_today';
+    else if (today <= String(row.graceEndOn)) delinquency = 'within_grace';
+    else delinquency = 'overdue';
+  }
+  return { ...row, delinquency };
+}
 const joins = ` FROM rent_invoices i JOIN billing_periods b ON b.account_id=i.account_id AND b.id=i.billing_period_id JOIN invoice_balance_projection v ON v.account_id=i.account_id AND v.invoice_id=i.id
  JOIN properties p ON p.account_id=i.account_id AND p.id=i.property_id JOIN tenants t ON t.account_id=i.account_id AND t.id=i.tenant_id JOIN units u ON u.account_id=i.account_id AND u.id=i.unit_id `;
 type Actor = { userId?: string; process?: string; requestId: string };
@@ -93,15 +111,15 @@ export class BillingService {
     const r = (
       await tx.query(
         'SELECT ' +
-          header +
+          invoiceHeader(tx) +
           joins +
           ' WHERE i.account_id=$1 AND i.id=$2 ' +
-          (write ? 'FOR UPDATE OF i' : ''),
+          (write ? (tx.dialect === 'mariadb' ? 'FOR UPDATE' : 'FOR UPDATE OF i') : ''),
         [ctx.accountId, id],
       )
     ).rows[0];
     if (!r) throw missing();
-    return r;
+    return hydrateInvoiceRow(r, tx.dialect);
   }
   async readable(tx: SqlClient, ctx: Context, r: any) {
     if (ctx.contextType === 'tenant') {
@@ -323,32 +341,63 @@ export class BillingService {
           });
         }
       }
-      const rows = (
-        await tx.query(
-          'SELECT * FROM (SELECT ' +
-            header +
-            joins +
-            `WHERE i.account_id=$1 AND ($2::uuid IS NULL OR i.lease_id=$2) AND ($3::uuid IS NULL OR i.tenant_id=$3) AND ($4::uuid IS NULL OR i.property_id=$4)
+      const rows =
+        tx.dialect === 'mariadb'
+          ? (
+              await tx.query(
+                'SELECT ' +
+                  invoiceHeader(tx) +
+                  joins +
+                  `WHERE i.account_id=$1 AND ($2 IS NULL OR i.lease_id=$2) AND ($3 IS NULL OR i.tenant_id=$3) AND ($4 IS NULL OR i.property_id=$4)
+          AND ($5 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=i.account_id AND g.membership_id=$6 AND g.permission_code=ANY($7::text[]) AND(g.resource_id IS NULL OR g.resource_id=i.id OR g.resource_id=i.lease_id OR g.resource_id=i.property_id)))
+          AND ($8 IS NULL OR b.period_start>=$8) AND ($9 IS NULL OR b.period_start<=$9)
+          ORDER BY b.period_start DESC, i.invoice_number ASC LIMIT 5000`,
+                [
+                  ctx.accountId,
+                  f.leaseId ?? null,
+                  f.tenantId ?? null,
+                  f.propertyId ?? null,
+                  principal,
+                  ctx.contextId,
+                  exportCodes,
+                  f.from ?? null,
+                  f.to ?? null,
+                ],
+              )
+            ).rows
+              .map((r) => hydrateInvoiceRow(r, 'mariadb'))
+              .filter(
+                (r) =>
+                  (!f.documentState || r.documentState === f.documentState) &&
+                  (!f.paymentState || r.paymentState === f.paymentState) &&
+                  (!f.delinquency || r.delinquency === f.delinquency),
+              )
+          : (
+              await tx.query(
+                'SELECT * FROM (SELECT ' +
+                  header +
+                  joins +
+                  `WHERE i.account_id=$1 AND ($2::uuid IS NULL OR i.lease_id=$2) AND ($3::uuid IS NULL OR i.tenant_id=$3) AND ($4::uuid IS NULL OR i.property_id=$4)
     AND ($5::boolean OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=i.account_id AND g.membership_id=$6 AND g.permission_code=ANY($7::text[]) AND(g.resource_id IS NULL OR g.resource_id=i.id OR g.resource_id=i.lease_id OR g.resource_id=i.property_id)))
     AND ($8::date IS NULL OR b.period_start>=$8) AND ($9::date IS NULL OR b.period_start<=$9)) q
     WHERE ($10::text IS NULL OR "documentState"=$10) AND ($11::text IS NULL OR "paymentState"=$11) AND ($12::text IS NULL OR delinquency=$12)
     ORDER BY "periodStart" DESC, "invoiceNumber" ASC LIMIT 5000`,
-          [
-            ctx.accountId,
-            f.leaseId ?? null,
-            f.tenantId ?? null,
-            f.propertyId ?? null,
-            principal,
-            ctx.contextId,
-            exportCodes,
-            f.from ?? null,
-            f.to ?? null,
-            f.documentState ?? null,
-            f.paymentState ?? null,
-            f.delinquency ?? null,
-          ],
-        )
-      ).rows;
+                [
+                  ctx.accountId,
+                  f.leaseId ?? null,
+                  f.tenantId ?? null,
+                  f.propertyId ?? null,
+                  principal,
+                  ctx.contextId,
+                  exportCodes,
+                  f.from ?? null,
+                  f.to ?? null,
+                  f.documentState ?? null,
+                  f.paymentState ?? null,
+                  f.delinquency ?? null,
+                ],
+              )
+            ).rows;
 
       const headers = [
         'Invoice #',
@@ -477,35 +526,70 @@ export class BillingService {
       const principal =
           ctx.contextType === 'membership' && (await this.security.tenants.principal(tx, ctx)),
         own = ctx.contextType === 'tenant';
-      const rows = (
-        await tx.query(
-          'SELECT * FROM (SELECT ' +
-            header +
-            joins +
-            `WHERE i.account_id=$1 AND ($2::uuid IS NULL OR i.id>$2) AND ($3::uuid IS NULL OR i.lease_id=$3) AND ($4::uuid IS NULL OR i.tenant_id=$4) AND ($5::uuid IS NULL OR i.property_id=$5)
+      const rows =
+        tx.dialect === 'mariadb'
+          ? (
+              await tx.query(
+                'SELECT ' +
+                  invoiceHeader(tx) +
+                  joins +
+                  `WHERE i.account_id=$1 AND ($2 IS NULL OR i.id>$2) AND ($3 IS NULL OR i.lease_id=$3) AND ($4 IS NULL OR i.tenant_id=$4) AND ($5 IS NULL OR i.property_id=$5)
+          AND (($6 AND EXISTS(SELECT 1 FROM tenant_links x WHERE x.account_id=i.account_id AND x.id=$7 AND x.user_id=$8 AND x.tenant_id=i.tenant_id AND x.state='active' AND x.grant_version=$9)) OR(NOT $6 AND($10 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=i.account_id AND g.membership_id=$7 AND g.permission_code=ANY($11::text[]) AND(g.resource_id IS NULL OR g.resource_id=i.id OR g.resource_id=i.lease_id OR g.resource_id=i.property_id)))))
+          AND($12 IS NULL OR b.period_start>=$12) AND($13 IS NULL OR b.period_start<=$13)
+          ORDER BY i.id LIMIT 100`,
+                [
+                  ctx.accountId,
+                  f.after ?? null,
+                  f.leaseId ?? null,
+                  f.tenantId ?? null,
+                  f.propertyId ?? null,
+                  own,
+                  ctx.contextId,
+                  ctx.userId,
+                  ctx.grantVersion,
+                  principal,
+                  codes,
+                  f.from ?? null,
+                  f.to ?? null,
+                ],
+              )
+            ).rows
+              .map((r) => hydrateInvoiceRow(r, 'mariadb'))
+              .filter(
+                (r) =>
+                  (!f.documentState || r.documentState === f.documentState) &&
+                  (!f.paymentState || r.paymentState === f.paymentState) &&
+                  (!f.delinquency || r.delinquency === f.delinquency),
+              )
+          : (
+              await tx.query(
+                'SELECT * FROM (SELECT ' +
+                  header +
+                  joins +
+                  `WHERE i.account_id=$1 AND ($2::uuid IS NULL OR i.id>$2) AND ($3::uuid IS NULL OR i.lease_id=$3) AND ($4::uuid IS NULL OR i.tenant_id=$4) AND ($5::uuid IS NULL OR i.property_id=$5)
     AND (($6::boolean AND EXISTS(SELECT 1 FROM tenant_links x WHERE x.account_id=i.account_id AND x.id=$7 AND x.user_id=$8 AND x.tenant_id=i.tenant_id AND x.state='active' AND x.grant_version=$9)) OR(NOT $6::boolean AND($10::boolean OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=i.account_id AND g.membership_id=$7 AND g.permission_code=ANY($11::text[]) AND(g.resource_id IS NULL OR g.resource_id=i.id OR g.resource_id=i.lease_id OR g.resource_id=i.property_id)))))
     AND($12::date IS NULL OR b.period_start>=$12) AND($13::date IS NULL OR b.period_start<=$13)) q
     WHERE($14::text IS NULL OR "documentState"=$14) AND($15::text IS NULL OR "paymentState"=$15) AND($16::text IS NULL OR delinquency=$16) ORDER BY id LIMIT 100`,
-          [
-            ctx.accountId,
-            f.after ?? null,
-            f.leaseId ?? null,
-            f.tenantId ?? null,
-            f.propertyId ?? null,
-            own,
-            ctx.contextId,
-            ctx.userId,
-            ctx.grantVersion,
-            principal,
-            codes,
-            f.from ?? null,
-            f.to ?? null,
-            f.documentState ?? null,
-            f.paymentState ?? null,
-            f.delinquency ?? null,
-          ],
-        )
-      ).rows;
+                [
+                  ctx.accountId,
+                  f.after ?? null,
+                  f.leaseId ?? null,
+                  f.tenantId ?? null,
+                  f.propertyId ?? null,
+                  own,
+                  ctx.contextId,
+                  ctx.userId,
+                  ctx.grantVersion,
+                  principal,
+                  codes,
+                  f.from ?? null,
+                  f.to ?? null,
+                  f.documentState ?? null,
+                  f.paymentState ?? null,
+                  f.delinquency ?? null,
+                ],
+              )
+            ).rows;
       return {
         items: rows,
         nextAfter: rows.length === 100 ? rows.at(-1)!.id : null,
@@ -590,13 +674,22 @@ export class BillingService {
     }, ctx.accountId);
   }
   async sources(tx: SqlClient, account: string, leaseId: string) {
-    const l = (
-      await tx.query(
-        `SELECT l.id,l.tenant_id AS "tenantId",l.unit_id AS "unitId",l.property_id AS "propertyId",l.currency,l.start_on::text AS "startOn",l.end_exclusive::text AS "endExclusive",l.base_terms_id AS "baseTermsId",l.state,p.timezone,c.minor_units AS precision,(clock_timestamp() AT TIME ZONE p.timezone)::date::text AS today FROM leases l JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id JOIN currencies c ON c.code=l.currency WHERE l.account_id=$1 AND l.id=$2 FOR UPDATE OF l`,
-        [account, leaseId],
-      )
-    ).rows[0];
+    const l =
+      tx.dialect === 'mariadb'
+        ? (
+            await tx.query(
+              `SELECT l.id,l.tenant_id AS "tenantId",l.unit_id AS "unitId",l.property_id AS "propertyId",l.currency,l.start_on AS "startOn",l.end_exclusive AS "endExclusive",l.base_terms_id AS "baseTermsId",l.state,p.timezone,c.minor_units AS precision FROM leases l JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id JOIN currencies c ON c.code=l.currency WHERE l.account_id=$1 AND l.id=$2 FOR UPDATE`,
+              [account, leaseId],
+            )
+          ).rows[0]
+        : (
+            await tx.query(
+              `SELECT l.id,l.tenant_id AS "tenantId",l.unit_id AS "unitId",l.property_id AS "propertyId",l.currency,l.start_on::text AS "startOn",l.end_exclusive::text AS "endExclusive",l.base_terms_id AS "baseTermsId",l.state,p.timezone,c.minor_units AS precision,(clock_timestamp() AT TIME ZONE p.timezone)::date::text AS today FROM leases l JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id JOIN currencies c ON c.code=l.currency WHERE l.account_id=$1 AND l.id=$2 FOR UPDATE OF l`,
+              [account, leaseId],
+            )
+          ).rows[0];
     if (!l || l.state !== 'active') throw missing();
+    if (tx.dialect === 'mariadb') l.today = localDate(l.timezone);
     const terms = (
       await tx.query(
         `SELECT id,effective_from::text AS "effectiveFrom",original_anchor::text AS "originalAnchor",billing_cycle AS "billingCycle",rent::text,deposit::text,currency,due_day AS "dueDay",due_offset AS "dueOffset",grace_days AS "graceDays",fee_enabled AS "feeEnabled",fee_type AS "feeType",fee_value::text AS "feeValue",proration_rule AS "prorationRule",advance_periods AS "advancePeriods" FROM lease_terms_versions WHERE account_id=$1 AND lease_id=$2 AND(id=$3 OR source_kind='amendment') ORDER BY effective_from,version_number`,
@@ -640,17 +733,33 @@ export class BillingService {
     );
   }
   async assess(tx: SqlClient, account: string, leaseId: string, actor: Actor) {
-    const invoices = (
-      await tx.query(
-        `SELECT i.*,b.terms_version_id,t.fee_type,t.fee_value::text,p.timezone,c.minor_units,v.unpaid_rent::text,
+    const invoices =
+      tx.dialect === 'mariadb'
+        ? (
+            await tx.query(
+              `SELECT i.*,b.terms_version_id,t.fee_type,CAST(t.fee_value AS CHAR) AS fee_value,p.timezone,c.minor_units,CAST(v.unpaid_rent AS CHAR) AS unpaid_rent
+               FROM rent_invoices i JOIN billing_periods b ON b.account_id=i.account_id AND b.id=i.billing_period_id
+               JOIN lease_terms_versions t ON t.account_id=b.account_id AND t.id=b.terms_version_id JOIN properties p ON p.account_id=i.account_id AND p.id=i.property_id
+               JOIN currencies c ON c.code=i.currency JOIN invoice_balance_projection v ON v.account_id=i.account_id AND v.invoice_id=i.id
+               WHERE i.account_id=$1 AND i.lease_id=$2 AND i.document_state='issued' AND t.fee_enabled AND v.unpaid_rent>0
+                 AND NOT EXISTS(SELECT 1 FROM late_fee_assessments f WHERE f.account_id=i.account_id AND f.invoice_id=i.id)
+               ORDER BY i.id FOR UPDATE`,
+              [account, leaseId],
+            )
+          ).rows
+            .map((r) => ({ ...r, today: localDate(r.timezone) }))
+            .filter((r) => r.today > String(r.grace_end_on))
+        : (
+            await tx.query(
+              `SELECT i.*,b.terms_version_id,t.fee_type,t.fee_value::text,p.timezone,c.minor_units,v.unpaid_rent::text,
    (clock_timestamp() AT TIME ZONE p.timezone)::date::text AS today FROM rent_invoices i JOIN billing_periods b ON b.account_id=i.account_id AND b.id=i.billing_period_id
    JOIN lease_terms_versions t ON t.account_id=b.account_id AND t.id=b.terms_version_id JOIN properties p ON p.account_id=i.account_id AND p.id=i.property_id
    JOIN currencies c ON c.code=i.currency JOIN invoice_balance_projection v ON v.account_id=i.account_id AND v.invoice_id=i.id
    WHERE i.account_id=$1 AND i.lease_id=$2 AND i.document_state='issued' AND t.fee_enabled AND v.unpaid_rent>0 AND (clock_timestamp() AT TIME ZONE p.timezone)::date>i.grace_end_on
    AND NOT EXISTS(SELECT 1 FROM late_fee_assessments f WHERE f.account_id=i.account_id AND f.invoice_id=i.id) ORDER BY i.id FOR UPDATE OF i`,
-        [account, leaseId],
-      )
-    ).rows;
+              [account, leaseId],
+            )
+          ).rows;
     let applied = 0;
     for (const i of invoices) {
       const amount = feeAmount(i.unpaid_rent, i.fee_type, i.fee_value, i.minor_units),
@@ -744,12 +853,19 @@ export class BillingService {
           period.rentAmount,
         ],
       );
-      const counter = (
-        await tx.query(
-          'INSERT INTO invoice_counters(account_id,next_number) VALUES($1,1) ON CONFLICT(account_id) DO UPDATE SET next_number=invoice_counters.next_number+1 RETURNING next_number::text',
-          [account],
-        )
-      ).rows[0].next_number;
+      const counter =
+        tx.dialect === 'mariadb'
+          ? (await tx.query(
+              'INSERT INTO invoice_counters(account_id,next_number) VALUES($1,1) ON DUPLICATE KEY UPDATE next_number=next_number+1',
+              [account],
+            ),
+            String((await tx.query('SELECT next_number FROM invoice_counters WHERE account_id=$1', [account])).rows[0].next_number))
+          : (
+              await tx.query(
+                'INSERT INTO invoice_counters(account_id,next_number) VALUES($1,1) ON CONFLICT(account_id) DO UPDATE SET next_number=invoice_counters.next_number+1 RETURNING next_number::text',
+                [account],
+              )
+            ).rows[0].next_number;
       await tx.query(
         'INSERT INTO rent_invoices(id,account_id,billing_period_id,lease_id,tenant_id,unit_id,property_id,currency,invoice_number,issue_on,due_on,grace_end_on,calculation_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',
         [
@@ -793,11 +909,21 @@ export class BillingService {
       pending = Boolean(next && next.scheduledIssueOn <= l.today);
     }
     const fees = await this.assess(tx, account, leaseId, actor);
-    await tx.query(
-      `INSERT INTO billing_work(account_id,lease_id,state,next_run_at,last_completed_at) VALUES($1,$2,$3,CASE WHEN $4::boolean THEN clock_timestamp() ELSE (((clock_timestamp() AT TIME ZONE $5)::date+1)::timestamp AT TIME ZONE $5) END,clock_timestamp())
+    if (tx.dialect === 'mariadb') {
+      const nextRunSql = pending ? 'UTC_TIMESTAMP(6)' : 'DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 DAY)';
+      await tx.query(
+        `INSERT INTO billing_work(account_id,lease_id,state,next_run_at,last_completed_at)
+         VALUES($1,$2,$3,${nextRunSql},UTC_TIMESTAMP(6))
+         ON DUPLICATE KEY UPDATE state=VALUES(state),next_run_at=VALUES(next_run_at),last_completed_at=UTC_TIMESTAMP(6),last_error_code=NULL,lease_owner=NULL,leased_until=NULL`,
+        [account, leaseId, pending ? 'pending' : 'idle'],
+      );
+    } else {
+      await tx.query(
+        `INSERT INTO billing_work(account_id,lease_id,state,next_run_at,last_completed_at) VALUES($1,$2,$3,CASE WHEN $4::boolean THEN clock_timestamp() ELSE (((clock_timestamp() AT TIME ZONE $5)::date+1)::timestamp AT TIME ZONE $5) END,clock_timestamp())
    ON CONFLICT(account_id,lease_id) DO UPDATE SET state=excluded.state,next_run_at=excluded.next_run_at,last_completed_at=clock_timestamp(),last_error_code=NULL,lease_owner=NULL,leased_until=NULL`,
-      [account, leaseId, pending ? 'pending' : 'idle', pending, l.timezone],
-    );
+        [account, leaseId, pending ? 'pending' : 'idle', pending, l.timezone],
+      );
+    }
     return { leaseId, created, fees, pending };
   }
   async poll() {
@@ -805,9 +931,31 @@ export class BillingService {
     this.polling = true;
     let processed = 0;
     try {
-      const claimed = (
-        await this.db.query('SELECT * FROM claim_billing_work(20,$1)', [this.workerId])
-      ).rows;
+      const claimed =
+        this.db.dialect === 'mariadb'
+          ? await this.db.tx(async (tx) => {
+              const picked = (
+                await tx.query(
+                  `SELECT * FROM billing_work
+                   WHERE state IN ('pending','idle','failed')
+                     AND next_run_at <= UTC_TIMESTAMP(6)
+                     AND (leased_until IS NULL OR leased_until <= UTC_TIMESTAMP(6))
+                   ORDER BY next_run_at ASC, id ASC
+                   LIMIT 20
+                   FOR UPDATE SKIP LOCKED`,
+                )
+              ).rows;
+              for (const row of picked) {
+                await tx.query(
+                  `UPDATE billing_work
+                   SET state='working', lease_owner=$1, leased_until=DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 60 SECOND), attempts=attempts+1
+                   WHERE account_id=$2 AND id=$3`,
+                  [this.workerId, row.account_id, row.id],
+                );
+              }
+              return picked;
+            })
+          : (await this.db.query('SELECT * FROM claim_billing_work(20,$1)', [this.workerId])).rows;
       for (const w of claimed) {
         try {
           await this.db.tx(async (tx) => {
@@ -834,7 +982,7 @@ export class BillingService {
         } catch {
           await this.db.tx(async (tx) => {
             await tx.query(
-              "UPDATE billing_work SET state='failed',last_error_code='BILLING_UNAVAILABLE',next_run_at=clock_timestamp()+interval '60 seconds',lease_owner=NULL,leased_until=NULL WHERE account_id=$1 AND id=$2 AND lease_owner=$3",
+              `UPDATE billing_work SET state='failed',last_error_code='BILLING_UNAVAILABLE',next_run_at=${addSecondsSql(tx, 60)},lease_owner=NULL,leased_until=NULL WHERE account_id=$1 AND id=$2 AND lease_owner=$3`,
               [w.account_id, w.id, this.workerId],
             );
           }, w.account_id);
@@ -1007,7 +1155,7 @@ export class BillingService {
     if (invoice.documentState !== 'issued' && decision === 'apply')
       throw conflict('The invoice is already void or waived.');
     await tx.query(
-      'UPDATE invoice_correction_requests SET state=$3,approved_by=$4,approved_at=clock_timestamp() WHERE account_id=$1 AND id=$2',
+      `UPDATE invoice_correction_requests SET state=$3,approved_by=$4,approved_at=${nowSql(tx)} WHERE account_id=$1 AND id=$2`,
       [ctx.accountId, request.id, decision === 'apply' ? 'applied' : 'rejected', ctx.userId],
     );
     if (decision === 'reject') {
@@ -1036,11 +1184,14 @@ export class BillingService {
           ? lines.filter((l) => l.component === 'late_fee')
           : lines;
     if (!targets.length) throw conflict('No matching collectible line exists.');
-    const today = (
-      await tx.query('SELECT(clock_timestamp() AT TIME ZONE $1)::date::text AS today', [
-        invoice.timezone,
-      ])
-    ).rows[0].today;
+    const today =
+      tx.dialect === 'mariadb'
+        ? localDate(invoice.timezone)
+        : (
+            await tx.query('SELECT(clock_timestamp() AT TIME ZONE $1)::date::text AS today', [
+              invoice.timezone,
+            ])
+          ).rows[0].today;
     let changed = false;
     for (const line of targets) {
       const net = moneyUnits(line.net, precision);

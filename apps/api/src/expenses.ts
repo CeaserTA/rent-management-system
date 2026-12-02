@@ -339,16 +339,31 @@ export class ExpensesService {
         }
 
         const nextStatus = input.decision === 'authorize' ? 'authorized' : 'rejected';
-        const updated = await tx.query(
-          `UPDATE property_expenses
-           SET status=$1, authorized_by=$2, authorized_at=clock_timestamp(), decision_reason=$3, version=version+1
-           WHERE account_id=$4 AND id=$5
-           RETURNING *`,
-          [nextStatus, ctx.userId, input.reason, ctx.accountId, expenseId],
-        );
+        let updatedRow;
+        if (tx.dialect === 'mariadb') {
+          await tx.query(
+            `UPDATE property_expenses
+             SET status=$1, authorized_by=$2, authorized_at=UTC_TIMESTAMP(6), decision_reason=$3, version=version+1
+             WHERE account_id=$4 AND id=$5`,
+            [nextStatus, ctx.userId, input.reason, ctx.accountId, expenseId],
+          );
+          updatedRow = (
+            await tx.query('SELECT * FROM property_expenses WHERE account_id=$1 AND id=$2', [ctx.accountId, expenseId])
+          ).rows[0];
+        } else {
+          updatedRow = (
+            await tx.query(
+              `UPDATE property_expenses
+               SET status=$1, authorized_by=$2, authorized_at=clock_timestamp(), decision_reason=$3, version=version+1
+               WHERE account_id=$4 AND id=$5
+               RETURNING *`,
+              [nextStatus, ctx.userId, input.reason, ctx.accountId, expenseId],
+            )
+          ).rows[0];
+        }
 
         return {
-          data: this.view({ ...updated.rows[0], property_name: row.property_name }),
+          data: this.view({ ...updatedRow, property_name: row.property_name }),
           action: `expense.${nextStatus}`,
           targetId: expenseId,
           targetType: 'property_expense',
@@ -406,16 +421,31 @@ export class ExpensesService {
           throw conflict('Stale expense version; refresh before reversing.');
         }
 
-        const updated = await tx.query(
-          `UPDATE property_expenses
-           SET status='reversed', decision_reason=$1, version=version+1
-           WHERE account_id=$2 AND id=$3
-           RETURNING *`,
-          [input.reason, ctx.accountId, expenseId],
-        );
+        let updatedRow;
+        if (tx.dialect === 'mariadb') {
+          await tx.query(
+            `UPDATE property_expenses
+             SET status='reversed', decision_reason=$1, version=version+1
+             WHERE account_id=$2 AND id=$3`,
+            [input.reason, ctx.accountId, expenseId],
+          );
+          updatedRow = (
+            await tx.query('SELECT * FROM property_expenses WHERE account_id=$1 AND id=$2', [ctx.accountId, expenseId])
+          ).rows[0];
+        } else {
+          updatedRow = (
+            await tx.query(
+              `UPDATE property_expenses
+               SET status='reversed', decision_reason=$1, version=version+1
+               WHERE account_id=$2 AND id=$3
+               RETURNING *`,
+              [input.reason, ctx.accountId, expenseId],
+            )
+          ).rows[0];
+        }
 
         return {
-          data: this.view({ ...updated.rows[0], property_name: row.property_name }),
+          data: this.view({ ...updatedRow, property_name: row.property_name }),
           action: 'expense.reversed',
           targetId: expenseId,
           targetType: 'property_expense',
@@ -462,12 +492,12 @@ export class ExpensesService {
 
       const res = await tx.query(
         `SELECT e.property_id, p.name AS property_name, e.currency, e.category,
-                COALESCE(SUM(e.amount) FILTER (WHERE e.status IN ('pending_approval','authorized')), 0) AS recorded_total,
-                COALESCE(SUM(e.amount) FILTER (WHERE e.status = 'authorized'), 0) AS authorized_total,
-                COALESCE(SUM(e.amount) FILTER (WHERE e.status = 'pending_approval'), 0) AS pending_total,
-                COALESCE(SUM(e.amount) FILTER (WHERE e.status = 'authorized' AND e.tax_deductible = true), 0) AS authorized_deductible_total,
-                COUNT(*) FILTER (WHERE e.status = 'authorized')::int AS authorized_count,
-                COUNT(*) FILTER (WHERE e.status = 'pending_approval')::int AS pending_count
+                COALESCE(SUM(CASE WHEN e.status IN ('pending_approval','authorized') THEN e.amount ELSE 0 END), 0) AS recorded_total,
+                COALESCE(SUM(CASE WHEN e.status = 'authorized' THEN e.amount ELSE 0 END), 0) AS authorized_total,
+                COALESCE(SUM(CASE WHEN e.status = 'pending_approval' THEN e.amount ELSE 0 END), 0) AS pending_total,
+                COALESCE(SUM(CASE WHEN e.status = 'authorized' AND e.tax_deductible = true THEN e.amount ELSE 0 END), 0) AS authorized_deductible_total,
+                SUM(CASE WHEN e.status = 'authorized' THEN 1 ELSE 0 END) AS authorized_count,
+                SUM(CASE WHEN e.status = 'pending_approval' THEN 1 ELSE 0 END) AS pending_count
          FROM property_expenses e
          JOIN properties p ON p.account_id=e.account_id AND p.id=e.property_id
          WHERE ${where.join(' AND ')}

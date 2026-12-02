@@ -1,4 +1,4 @@
-import type { SqlClient } from './sql.js';
+import { isoString, nowSql, parseJson, type SqlClient } from './sql.js';
 import {Problem,dependency,missing} from './errors.js';
 
 // Supported operations are code-defined; plan membership and labels are stored in the catalog.
@@ -32,15 +32,17 @@ export type PlanAccess={version:number;planId:string|null;planName:string;state:
 export async function accountPlan(tx:SqlClient,accountId:string):Promise<PlanAccess>{
   await tx.query("SELECT set_config('app.account_id',$1,true)",[accountId]);
   const row=(await tx.query(`SELECT a.id,s.version,s.plan_id,s.access_kind,s.starts_at,s.ends_at,
-    s.ends_at<=clock_timestamp() AS expired,c.plans,c.expiry_mode
+    s.ends_at<=${nowSql(tx)} AS expired,c.plans,c.expiry_mode
     FROM landlord_accounts a CROSS JOIN platform_pricing_catalog c LEFT JOIN account_subscriptions s ON s.account_id=a.id
     WHERE a.id=$1 AND c.singleton`,[accountId])).rows[0];
   if(!row)throw missing();
   if(!row.plan_id)return {version:0,planId:null,planName:'Administrator-managed access',state:'legacy',startsAt:null,endsAt:null,features:planFeatures.map(feature=>feature.key),readOnly:false,blocked:false};
-  const plan=row.plans.find((plan:{id:string})=>plan.id===row.plan_id);
+  const plans=parseJson<Array<{id:string;name:string;capabilities?:Array<{key:PlanFeature}>}>>(row.plans);
+  const plan=plans.find((plan)=>plan.id===row.plan_id);
   if(!plan||!Array.isArray(plan.capabilities))throw dependency('Plan settings are unavailable.');
-  return {version:row.version,planId:row.plan_id,planName:plan.name,state:row.expired?'expired':row.access_kind,
-    startsAt:row.starts_at.toISOString(),endsAt:row.ends_at.toISOString(),features:plan.capabilities.map((feature:{key:PlanFeature})=>feature.key),readOnly:row.expired&&row.expiry_mode==='read_only',blocked:row.expired&&row.expiry_mode==='blocked'};
+  const expired=Boolean(row.expired);
+  return {version:row.version,planId:row.plan_id,planName:plan.name,state:expired?'expired':row.access_kind,
+    startsAt:isoString(row.starts_at),endsAt:isoString(row.ends_at),features:plan.capabilities.map((feature)=>feature.key),readOnly:expired&&row.expiry_mode==='read_only',blocked:expired&&row.expiry_mode==='blocked'};
 }
 export async function requirePlanFeature(tx:SqlClient,accountId:string,key:PlanFeature){
   const plan=await accountPlan(tx,accountId);

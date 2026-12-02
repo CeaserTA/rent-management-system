@@ -32,7 +32,7 @@ export class Outbox {
              WHERE published_at IS NULL
                AND next_attempt_at <= UTC_TIMESTAMP(6)
                AND (leased_until IS NULL OR leased_until <= UTC_TIMESTAMP(6))
-             ORDER BY created_at ASC, event_id ASC
+             ORDER BY occurred_at ASC, event_id ASC
              LIMIT $1
              FOR UPDATE SKIP LOCKED`,
             [batchSize],
@@ -41,7 +41,7 @@ export class Outbox {
         for (const row of rows) {
           await tx.query(
             `UPDATE outbox_events
-             SET lease_owner=$1, leased_until=DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 SECOND), attempts=attempts+1
+             SET lease_owner=$1, leased_until=DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 SECOND), attempt_count=attempt_count+1
              WHERE account_id=$2 AND event_id=$3`,
             [this.owner, row.account_id, row.event_id],
           );

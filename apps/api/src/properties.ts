@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { SqlClient } from './sql.js';
+import { localDate, type SqlClient } from './sql.js';
 import type { z } from 'zod';
 import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
@@ -73,16 +73,28 @@ export class PropertiesService {
     if (!(await this.can(tx, ctx, codes, id))) throw denied();
   }
   async property(tx: SqlClient, ctx: Context, id: string, write = false) {
-    const row = (
-      await tx.query(
-        'SELECT ' +
-          propertyColumns +
-          ', (now() AT TIME ZONE p.timezone)::date::text AS today FROM properties p WHERE p.account_id=$1 AND p.id=$2 ' +
-          (write ? 'FOR UPDATE OF p' : ''),
-        [ctx.accountId, id],
-      )
-    ).rows[0];
+    const row =
+      tx.dialect === 'mariadb'
+        ? (
+            await tx.query(
+              'SELECT ' +
+                propertyColumns +
+                ' FROM properties p WHERE p.account_id=$1 AND p.id=$2 ' +
+                (write ? 'FOR UPDATE' : ''),
+              [ctx.accountId, id],
+            )
+          ).rows[0]
+        : (
+            await tx.query(
+              'SELECT ' +
+                propertyColumns +
+                ', (now() AT TIME ZONE p.timezone)::date::text AS today FROM properties p WHERE p.account_id=$1 AND p.id=$2 ' +
+                (write ? 'FOR UPDATE OF p' : ''),
+              [ctx.accountId, id],
+            )
+          ).rows[0];
     if (!row) throw missing();
+    if (tx.dialect === 'mariadb') row.today = localDate(row.timezone);
     return row;
   }
   version(actual: number, expected: number) {
@@ -163,6 +175,89 @@ export class PropertiesService {
     return this.db.tx(async (tx) => {
       const root = await this.scope(tx, ctx);
       const principal = ctx.role === 'landlord' && root.principal_user_id === ctx.userId;
+      const canReadAll = await this.can(tx, ctx, readCodes);
+      if (tx.dialect === 'mariadb') {
+        const baseRows = (
+          await tx.query(
+            'SELECT ' +
+              propertyColumns +
+              `,
+      ($7 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$5 AND g.permission_code='properties.manage' AND (g.resource_id IS NULL OR g.resource_id=p.id))) AS manage,
+      ($7 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$5 AND g.permission_code='ownership.activate' AND (g.resource_id IS NULL OR g.resource_id=p.id))) AS "manageOwnership"
+      FROM properties p
+      WHERE p.account_id=$1 AND ($2 IS NULL OR p.id>$2)
+      AND ($3 OR p.state<>'archived')
+      AND ($4 IS NULL OR LOCATE(LOWER($4), LOWER(CONCAT(p.address_line1,' ',p.city,' ',p.district)))>0)
+      AND ($8 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$5 AND g.permission_code=ANY($6::text[]) AND (g.resource_id IS NULL OR g.resource_id=p.id)))
+      ORDER BY p.id LIMIT 100`,
+            [
+              ctx.accountId,
+              f.after ?? null,
+              f.includeArchived === 'true',
+              f.location ?? null,
+              ctx.contextId,
+              readCodes,
+              principal,
+              canReadAll,
+            ],
+          )
+        ).rows;
+        const result: any[] = [];
+        for (const p of baseRows) {
+          const day = f.asOf ?? localDate(p.timezone);
+          if (f.ownerId) {
+            const owned = await tx.query(
+              `SELECT 1 FROM ownership_arrangements a JOIN ownership_shares s ON s.account_id=a.account_id AND s.arrangement_id=a.id
+               WHERE a.account_id=$1 AND a.property_id=$2 AND a.state IN('active','retired') AND s.party_id=$3
+                 AND a.effective_from<=$4 AND (a.effective_to IS NULL OR a.effective_to>$4) LIMIT 1`,
+              [ctx.accountId, p.id, f.ownerId, day],
+            );
+            if (!owned.rowCount) continue;
+          }
+          const ownershipReady =
+            (
+              await tx.query(
+                `SELECT 1 FROM ownership_arrangements a
+                 WHERE a.account_id=$1 AND a.property_id=$2 AND a.state IN('active','retired')
+                   AND a.effective_from<=$3 AND (a.effective_to IS NULL OR a.effective_to>$3) LIMIT 1`,
+                [ctx.accountId, p.id, day],
+              )
+            ).rowCount > 0;
+          const unitList = await this.unitRows(tx, ctx, p.id, day);
+          const activeUnits = unitList.filter((u: any) => u.state === 'active');
+          const units = activeUnits.length;
+          const reserved = activeUnits.filter((u: any) => u.occupancy === 'reserved').length;
+          const occupied = activeUnits.filter((u: any) => u.occupancy === 'occupied').length;
+          const vacant = units - reserved - occupied;
+          if (
+            f.occupancy &&
+            !(
+              (f.occupancy === 'vacant' && vacant > 0) ||
+              (f.occupancy === 'reserved' && reserved > 0) ||
+              (f.occupancy === 'occupied' && occupied > 0)
+            )
+          )
+            continue;
+          result.push({
+            ...p,
+            manage: Boolean(p.manage),
+            manageOwnership: Boolean(p.manageOwnership),
+            ownershipReady,
+            units,
+            vacant,
+            reserved,
+            occupied,
+          });
+        }
+        return {
+          items: result,
+          nextAfter: result.length === 100 ? result.at(-1)!.id : null,
+          canCreate: principal || (await this.can(tx, ctx, ['properties.manage'])),
+          currencies: (
+            await tx.query('SELECT code,minor_units AS "minorUnits" FROM currencies ORDER BY code')
+          ).rows,
+        };
+      }
       const rows = (
         await tx.query(
           'SELECT ' +
@@ -189,7 +284,7 @@ export class PropertiesService {
             f.includeArchived === 'true',
             f.location ?? null,
             f.ownerId ?? null,
-            await this.can(tx, ctx, readCodes),
+            canReadAll,
             f.asOf ?? null,
             ctx.contextId,
             readCodes,
@@ -361,6 +456,29 @@ export class PropertiesService {
     );
   }
   async unitRows(tx: SqlClient, ctx: Context, propertyId: string, asOf?: string) {
+    if (tx.dialect === 'mariadb') {
+      const prop = (
+        await tx.query('SELECT timezone FROM properties WHERE account_id=$1 AND id=$2', [
+          ctx.accountId,
+          propertyId,
+        ])
+      ).rows[0];
+      const day = asOf ?? (prop ? localDate(prop.timezone) : localDate('UTC'));
+      return (
+        await tx.query(
+          'SELECT ' +
+            unitColumns +
+            `,
+     CASE
+       WHEN EXISTS(SELECT 1 FROM occupancy_blocks b WHERE b.account_id=u.account_id AND b.unit_id=u.id AND b.block_state='active' AND b.block_kind='lease' AND b.start_on<=$3 AND (b.end_exclusive IS NULL OR b.end_exclusive>$3)) THEN 'occupied'
+       WHEN EXISTS(SELECT 1 FROM occupancy_blocks b JOIN unit_reservations r ON r.account_id=b.account_id AND r.id=b.reservation_id WHERE b.account_id=u.account_id AND b.unit_id=u.id AND b.block_state='active' AND b.block_kind='reservation' AND r.state='active' AND r.expires_at>UTC_TIMESTAMP(6) AND b.start_on<=$3 AND (b.end_exclusive IS NULL OR b.end_exclusive>$3)) THEN 'reserved'
+       ELSE 'vacant'
+     END AS occupancy
+     FROM units u WHERE u.account_id=$1 AND u.property_id=$2 ORDER BY LOWER(u.name),u.id`,
+          [ctx.accountId, propertyId, day],
+        )
+      ).rows;
+    }
     return (
       await tx.query(
         'SELECT ' +
@@ -891,12 +1009,28 @@ export class PropertiesService {
     }, ctx.accountId);
   }
   async expire(tx: SqlClient, ctx: Context, unitId: string, requestId: string) {
-    const rows = (
-      await tx.query(
-        "UPDATE unit_reservations SET state='expired',version=version+1 WHERE account_id=$1 AND unit_id=$2 AND state='active' AND expires_at<=now() RETURNING id",
-        [ctx.accountId, unitId],
-      )
-    ).rows;
+    let rows: Array<{ id: string }>;
+    if (tx.dialect === 'mariadb') {
+      rows = (
+        await tx.query(
+          "SELECT id FROM unit_reservations WHERE account_id=$1 AND unit_id=$2 AND state='active' AND expires_at<=UTC_TIMESTAMP(6) FOR UPDATE",
+          [ctx.accountId, unitId],
+        )
+      ).rows;
+      if (rows.length) {
+        await tx.query(
+          "UPDATE unit_reservations SET state='expired',version=version+1 WHERE account_id=$1 AND unit_id=$2 AND state='active' AND expires_at<=UTC_TIMESTAMP(6)",
+          [ctx.accountId, unitId],
+        );
+      }
+    } else {
+      rows = (
+        await tx.query(
+          "UPDATE unit_reservations SET state='expired',version=version+1 WHERE account_id=$1 AND unit_id=$2 AND state='active' AND expires_at<=now() RETURNING id",
+          [ctx.accountId, unitId],
+        )
+      ).rows;
+    }
     for (const row of rows) {
       await tx.query(
         "UPDATE occupancy_blocks SET block_state='cancelled' WHERE account_id=$1 AND reservation_id=$2",

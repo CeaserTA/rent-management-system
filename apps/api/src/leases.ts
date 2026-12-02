@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { SqlClient } from './sql.js';
+import { localDate, nowSql, type SqlClient } from './sql.js';
 import type { z } from 'zod';
 import type { DatabaseAdapter } from './database.js';
 import { Commands } from './commands.js';
@@ -30,6 +30,21 @@ const readCodes = [
 const columns = `l.id,l.tenant_id AS "tenantId",l.unit_id AS "unitId",l.property_id AS "propertyId",l.currency,l.start_on::text AS "startOn",l.end_exclusive::text AS "endExclusive",l.state AS "storedState",
  CASE WHEN l.state='active' THEN CASE WHEN l.start_on>(clock_timestamp() AT TIME ZONE p.timezone)::date THEN 'scheduled' WHEN l.end_exclusive IS NOT NULL AND l.end_exclusive<=(clock_timestamp() AT TIME ZONE p.timezone)::date THEN 'expired' ELSE 'active' END ELSE l.state END AS state,
  l.previous_lease_id AS "previousLeaseId",l.current_terms_id AS "currentTermsId",l.base_terms_id AS "baseTermsId",l.version,l.activated_at AS "activatedAt",p.name AS "propertyName",p.timezone,u.name AS "unitName",t.full_name AS "tenantName",(clock_timestamp() AT TIME ZONE p.timezone)::date::text AS today`;
+const mariaColumns = `l.id,l.tenant_id AS "tenantId",l.unit_id AS "unitId",l.property_id AS "propertyId",l.currency,l.start_on AS "startOn",l.end_exclusive AS "endExclusive",l.state AS "storedState",
+ l.state AS state,l.previous_lease_id AS "previousLeaseId",l.current_terms_id AS "currentTermsId",l.base_terms_id AS "baseTermsId",l.version,l.activated_at AS "activatedAt",p.name AS "propertyName",p.timezone,u.name AS "unitName",t.full_name AS "tenantName"`;
+function leaseColumns(tx: Pick<SqlClient, 'dialect'>) {
+  return tx.dialect === 'mariadb' ? mariaColumns : columns;
+}
+function hydrateLeaseRow(row: any, dialect: SqlClient['dialect']) {
+  if (!row || dialect !== 'mariadb') return row;
+  const today = localDate(row.timezone);
+  let state = row.storedState;
+  if (state === 'active') {
+    if (String(row.startOn) > today) state = 'scheduled';
+    else if (row.endExclusive && String(row.endExclusive) <= today) state = 'expired';
+  }
+  return { ...row, state, today };
+}
 const joins =
   ' FROM leases l JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id JOIN tenants t ON t.account_id=l.account_id AND t.id=l.tenant_id ';
 const termsColumns = `id,version_number AS "versionNumber",source_kind AS "sourceKind",effective_from::text AS "effectiveFrom",original_anchor::text AS "originalAnchor",billing_cycle AS "billingCycle",rent::text,deposit::text,currency,due_day AS "dueDay",due_offset AS "dueOffset",grace_days AS "graceDays",fee_enabled AS "feeEnabled",fee_type AS "feeType",fee_value::text AS "feeValue",proration_rule AS "prorationRule",advance_periods AS "advancePeriods",reason,created_by AS "createdBy",created_at AS "createdAt"`;
@@ -75,15 +90,15 @@ export class LeasesService {
     const row = (
       await tx.query(
         'SELECT ' +
-          columns +
+          leaseColumns(tx) +
           joins +
           ' WHERE l.account_id=$1 AND l.id=$2 ' +
-          (write ? 'FOR UPDATE OF l' : ''),
+          (write ? (tx.dialect === 'mariadb' ? 'FOR UPDATE' : 'FOR UPDATE OF l') : ''),
         [ctx.accountId, id],
       )
     ).rows[0];
     if (!row) throw missing();
-    return row;
+    return hydrateLeaseRow(row, tx.dialect);
   }
   async readable(tx: SqlClient, ctx: Context, row: any) {
     if (ctx.contextType === 'tenant') {
@@ -210,6 +225,36 @@ export class LeasesService {
       if (ctx.role === 'coowner') throw denied();
       const principal = await this.tenants.principal(tx, ctx),
         tenant = ctx.contextType === 'tenant';
+      if (tx.dialect === 'mariadb') {
+        const rawRows = (
+          await tx.query(
+            'SELECT ' +
+              leaseColumns(tx) +
+              joins +
+              `WHERE l.account_id=$1 AND ($2 IS NULL OR l.id>$2) AND ($3 IS NULL OR l.tenant_id=$3) AND ($4 IS NULL OR l.property_id=$4) AND ($5 IS NULL OR l.unit_id=$5)
+      AND (($6 AND l.state='active' AND EXISTS(SELECT 1 FROM tenant_links x WHERE x.account_id=l.account_id AND x.id=$7 AND x.user_id=$8 AND x.tenant_id=l.tenant_id AND x.state='active' AND x.grant_version=$9)) OR (NOT $6 AND ($10 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=l.account_id AND g.membership_id=$7 AND g.permission_code=ANY($11::text[]) AND (g.resource_id IS NULL OR g.resource_id=l.id OR g.resource_id=l.property_id)))))
+      AND ($12 IS NULL OR (l.end_exclusive IS NOT NULL AND l.end_exclusive<=$12 AND l.state='active'))
+      ORDER BY l.id LIMIT 100`,
+            [
+              ctx.accountId,
+              f.after ?? null,
+              f.tenantId ?? null,
+              f.propertyId ?? null,
+              f.unitId ?? null,
+              tenant,
+              ctx.contextId,
+              ctx.userId,
+              ctx.grantVersion,
+              principal,
+              readCodes,
+              f.expiryOnOrBefore ?? null,
+            ],
+          )
+        ).rows
+          .map((r) => hydrateLeaseRow(r, 'mariadb'))
+          .filter((r) => !f.state || r.state === f.state);
+        return { items: rawRows, nextAfter: rawRows.length === 100 ? rawRows.at(-1)!.id : null };
+      }
       const rows = (
         await tx.query(
           'SELECT * FROM (SELECT ' +
@@ -278,7 +323,7 @@ export class LeasesService {
         permissions.activate && l.storedState === 'draft'
           ? (
               await tx.query(
-                'SELECT id,version,start_on::text AS "startOn",end_exclusive::text AS "endExclusive" FROM unit_reservations WHERE account_id=$1 AND unit_id=$2 AND tenant_id=$3 AND state=\'active\' AND expires_at>clock_timestamp() ORDER BY start_on,id',
+                `SELECT id,version,start_on::text AS "startOn",end_exclusive::text AS "endExclusive" FROM unit_reservations WHERE account_id=$1 AND unit_id=$2 AND tenant_id=$3 AND state='active' AND expires_at>${nowSql(tx)} ORDER BY start_on,id`,
                 [ctx.accountId, l.unitId, l.tenantId],
               )
             ).rows
@@ -638,7 +683,7 @@ export class LeasesService {
           [ctx.accountId, id, l.currency, terms.deposit],
         );
         await tx.query(
-          "UPDATE leases SET state='active',activated_by=$3,activated_at=clock_timestamp(),base_terms_id=current_terms_id WHERE account_id=$1 AND id=$2",
+          `UPDATE leases SET state='active',activated_by=$3,activated_at=${nowSql(tx)},base_terms_id=current_terms_id WHERE account_id=$1 AND id=$2`,
           [ctx.accountId, id, ctx.userId],
         );
         await tx.query(
@@ -810,22 +855,41 @@ export class LeasesService {
       async (tx, l) => {
         if (l.storedState !== 'active')
           throw conflict('Only a committed lease can start move-out review.');
-        const m = (
-          await tx.query(
-            `INSERT INTO move_outs(account_id,lease_id,notice_on,intended_vacating_on,actual_vacating_on,inspection_state,keys_returned,notes)
+        const m =
+          tx.dialect === 'mariadb'
+            ? (await tx.query(
+                `INSERT INTO move_outs(id,account_id,lease_id,notice_on,intended_vacating_on,actual_vacating_on,inspection_state,keys_returned,notes)
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+                 ON DUPLICATE KEY UPDATE notice_on=VALUES(notice_on),intended_vacating_on=VALUES(intended_vacating_on),actual_vacating_on=VALUES(actual_vacating_on),inspection_state=VALUES(inspection_state),keys_returned=VALUES(keys_returned),notes=VALUES(notes),version=version+1`,
+                [
+                  randomUUID(),
+                  ctx.accountId,
+                  id,
+                  input.noticeOn,
+                  input.intendedVacatingOn,
+                  input.actualVacatingOn,
+                  input.inspectionState,
+                  input.keysReturned,
+                  input.notes,
+                ],
+              ),
+              (await tx.query('SELECT id FROM move_outs WHERE account_id=$1 AND lease_id=$2', [ctx.accountId, id])).rows[0])
+            : (
+                await tx.query(
+                  `INSERT INTO move_outs(account_id,lease_id,notice_on,intended_vacating_on,actual_vacating_on,inspection_state,keys_returned,notes)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(account_id,lease_id) DO UPDATE SET notice_on=excluded.notice_on,intended_vacating_on=excluded.intended_vacating_on,actual_vacating_on=excluded.actual_vacating_on,inspection_state=excluded.inspection_state,keys_returned=excluded.keys_returned,notes=excluded.notes,version=move_outs.version+1 RETURNING id`,
-            [
-              ctx.accountId,
-              id,
-              input.noticeOn,
-              input.intendedVacatingOn,
-              input.actualVacatingOn,
-              input.inspectionState,
-              input.keysReturned,
-              input.notes,
-            ],
-          )
-        ).rows[0];
+                  [
+                    ctx.accountId,
+                    id,
+                    input.noticeOn,
+                    input.intendedVacatingOn,
+                    input.actualVacatingOn,
+                    input.inspectionState,
+                    input.keysReturned,
+                    input.notes,
+                  ],
+                )
+              ).rows[0];
         for (const code of [
           'final_rent',
           'credit',
@@ -840,22 +904,41 @@ export class LeasesService {
             input.actualVacatingOn &&
             input.inspectionState === 'ready' &&
             input.keysReturned;
-          await tx.query(
-            `INSERT INTO move_out_checks(account_id,move_out_id,check_code,state,source_version,notes,reviewed_by,reviewed_at)
+          if (tx.dialect === 'mariadb') {
+            await tx.query(
+              `INSERT INTO move_out_checks(account_id,move_out_id,check_code,state,source_version,notes,reviewed_by,reviewed_at)
+               VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $7 IS NULL THEN NULL ELSE UTC_TIMESTAMP(6) END)
+               ON DUPLICATE KEY UPDATE state=VALUES(state),source_version=VALUES(source_version),notes=VALUES(notes),reviewed_by=VALUES(reviewed_by),reviewed_at=VALUES(reviewed_at)`,
+              [
+                ctx.accountId,
+                m.id,
+                code,
+                code === 'availability' ? (ready ? 'reviewed' : 'pending') : 'blocked',
+                v + 1,
+                code === 'availability'
+                  ? 'Operational review only; financial completion still required.'
+                  : 'Requires the actual billing/funds/deposit and financial-closure modules in later phases.',
+                ready ? ctx.userId : null,
+              ],
+            );
+          } else {
+            await tx.query(
+              `INSERT INTO move_out_checks(account_id,move_out_id,check_code,state,source_version,notes,reviewed_by,reviewed_at)
      VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $7::uuid IS NULL THEN NULL ELSE clock_timestamp() END)
      ON CONFLICT(account_id,move_out_id,check_code) DO UPDATE SET state=excluded.state,source_version=excluded.source_version,notes=excluded.notes,reviewed_by=excluded.reviewed_by,reviewed_at=excluded.reviewed_at`,
-            [
-              ctx.accountId,
-              m.id,
-              code,
-              code === 'availability' ? (ready ? 'reviewed' : 'pending') : 'blocked',
-              v + 1,
-              code === 'availability'
-                ? 'Operational review only; financial completion still required.'
-                : 'Requires the actual billing/funds/deposit and financial-closure modules in later phases.',
-              ready ? ctx.userId : null,
-            ],
-          );
+              [
+                ctx.accountId,
+                m.id,
+                code,
+                code === 'availability' ? (ready ? 'reviewed' : 'pending') : 'blocked',
+                v + 1,
+                code === 'availability'
+                  ? 'Operational review only; financial completion still required.'
+                  : 'Requires the actual billing/funds/deposit and financial-closure modules in later phases.',
+                ready ? ctx.userId : null,
+              ],
+            );
+          }
         }
         return {
           data: { id: m.id, leaseId: id, version: v + 1, state: 'awaiting_financial_modules' },

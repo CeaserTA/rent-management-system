@@ -27,6 +27,52 @@ export function parseJson<T = any>(value: unknown): T {
   return value as T;
 }
 
+export function isoString(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  const s = String(value);
+  if (/^\d{4}-\d{2}-\d{2} /.test(s)) return new Date(s.replace(' ', 'T') + 'Z').toISOString();
+  return new Date(s).toISOString();
+}
+
+export function nowSql(tx: Pick<SqlClient, 'dialect'>): string {
+  return tx.dialect === 'mariadb' ? 'UTC_TIMESTAMP(6)' : 'clock_timestamp()';
+}
+
+export function localDate(timezone: string, at: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(at);
+  const year = parts.find((p) => p.type === 'year')?.value;
+  const month = parts.find((p) => p.type === 'month')?.value;
+  const day = parts.find((p) => p.type === 'day')?.value;
+  if (!year || !month || !day) throw new Error(`Unable to resolve local date for timezone: ${timezone}`);
+  return `${year}-${month}-${day}`;
+}
+
+export function addSecondsSql(tx: Pick<SqlClient, 'dialect'>, seconds: number): string {
+  if (!Number.isInteger(seconds)) throw new Error('Interval seconds must be an integer.');
+  return tx.dialect === 'mariadb'
+    ? `DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ${seconds} SECOND)`
+    : `now() + interval '${seconds} seconds'`;
+}
+
+export function addMinutesSql(tx: Pick<SqlClient, 'dialect'>, minutes: number): string {
+  if (!Number.isInteger(minutes)) throw new Error('Interval minutes must be an integer.');
+  return tx.dialect === 'mariadb'
+    ? `DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ${minutes} MINUTE)`
+    : `now() + interval '${minutes} minutes'`;
+}
+
+export function addDaysSql(tx: Pick<SqlClient, 'dialect'>, days: number): string {
+  if (!Number.isInteger(days)) throw new Error('Interval days must be an integer.');
+  return tx.dialect === 'mariadb'
+    ? `DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ${days} DAY)`
+    : `now() + interval '${days} days'`;
+}
+
 /**
  * Translates the small, mechanical part of this codebase's PostgreSQL query
  * notation for mysql2's text-query protocol. It is not a general SQL port:

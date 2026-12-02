@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
-import type { SqlClient } from './sql.js';
+import { localDate, parseJson, type SqlClient } from './sql.js';
 import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { bad, denied, missing } from './errors.js';
@@ -119,29 +119,57 @@ export class NotificationsService {
     return this.db.tx(async (tx) => {
       const apiKeyHash = input.apiKey ? createHash('sha256').update(input.apiKey).digest('hex') : null;
 
-      const res = await tx.query(
-        `INSERT INTO sms_configs(account_id, provider_driver, sender_id, api_endpoint, api_key_hash, test_allowlist, is_active, updated_at)
-         VALUES($1, $2, $3, $4, $5, $6, $7, now())
-         ON CONFLICT (account_id) DO UPDATE
-         SET provider_driver = EXCLUDED.provider_driver,
-             sender_id = EXCLUDED.sender_id,
-             api_endpoint = EXCLUDED.api_endpoint,
-             api_key_hash = COALESCE(EXCLUDED.api_key_hash, sms_configs.api_key_hash),
-             test_allowlist = EXCLUDED.test_allowlist,
-             is_active = EXCLUDED.is_active,
-             version = sms_configs.version + 1,
-             updated_at = now()
-         RETURNING *`,
-        [
-          ctx.accountId,
-          input.providerDriver,
-          input.senderId || null,
-          input.apiEndpoint || null,
-          apiKeyHash,
-          input.testAllowlist || [],
-          input.isActive,
-        ],
-      );
+      let res;
+      if (tx.dialect === 'mariadb') {
+        await tx.query(
+          `INSERT INTO sms_configs(account_id, provider_driver, sender_id, api_endpoint, api_key_hash, test_allowlist, is_active, updated_at)
+           VALUES($1, $2, $3, $4, $5, $6, $7, UTC_TIMESTAMP(6))
+           ON DUPLICATE KEY UPDATE
+             provider_driver = VALUES(provider_driver),
+             sender_id = VALUES(sender_id),
+             api_endpoint = COALESCE(VALUES(api_endpoint), api_endpoint),
+             api_key_hash = COALESCE(VALUES(api_key_hash), api_key_hash),
+             test_allowlist = VALUES(test_allowlist),
+             is_active = VALUES(is_active),
+             version = version + 1,
+             updated_at = UTC_TIMESTAMP(6)`,
+          [
+            ctx.accountId,
+            input.providerDriver,
+            input.senderId || null,
+            input.apiEndpoint || null,
+            apiKeyHash,
+            JSON.stringify(input.testAllowlist || []),
+            input.isActive,
+          ],
+        );
+        res = await tx.query('SELECT * FROM sms_configs WHERE account_id=$1', [ctx.accountId]);
+        if (res.rows[0]) res.rows[0].test_allowlist = parseJson(res.rows[0].test_allowlist);
+      } else {
+        res = await tx.query(
+          `INSERT INTO sms_configs(account_id, provider_driver, sender_id, api_endpoint, api_key_hash, test_allowlist, is_active, updated_at)
+           VALUES($1, $2, $3, $4, $5, $6, $7, now())
+           ON CONFLICT (account_id) DO UPDATE
+           SET provider_driver = EXCLUDED.provider_driver,
+               sender_id = EXCLUDED.sender_id,
+               api_endpoint = EXCLUDED.api_endpoint,
+               api_key_hash = COALESCE(EXCLUDED.api_key_hash, sms_configs.api_key_hash),
+               test_allowlist = EXCLUDED.test_allowlist,
+               is_active = EXCLUDED.is_active,
+               version = sms_configs.version + 1,
+               updated_at = now()
+           RETURNING *`,
+          [
+            ctx.accountId,
+            input.providerDriver,
+            input.senderId || null,
+            input.apiEndpoint || null,
+            apiKeyHash,
+            input.testAllowlist || [],
+            input.isActive,
+          ],
+        );
+      }
 
       const saved = res.rows[0];
       await this.audit(tx, ctx.accountId!, ctx.userId, 'sms_config.updated', 'sms_config', saved.id, requestId, {
@@ -377,53 +405,87 @@ export class NotificationsService {
     return this.db.tx(async (tx) => {
       const asOf = asOfDateStr || null;
       await requirePlanFeature(tx,ctx.accountId!,'reminders');await requirePlanWrite(tx,ctx.accountId!);
-      const invoices = (
-        await tx.query(
-          `SELECT i.id, i.invoice_number, i.lease_id, i.tenant_id, i.due_on, i.grace_end_on, i.currency,
-                  l.unit_id, u.name AS unit_name,
-                  t.full_name AS tenant_name, t.phone AS tenant_phone, t.state AS tenant_state, t.archived_at AS tenant_archived_at,
-                  p.timezone,
-                  bp.balance, bp.unpaid_rent,
-                  CASE
-                    WHEN COALESCE($2::date, (clock_timestamp() AT TIME ZONE p.timezone)::date) < i.due_on THEN 'upcoming'
-                    WHEN COALESCE($2::date, (clock_timestamp() AT TIME ZONE p.timezone)::date) = i.due_on THEN 'due_today'
-                    WHEN COALESCE($2::date, (clock_timestamp() AT TIME ZONE p.timezone)::date) <= i.grace_end_on THEN 'within_grace'
-                    ELSE 'overdue'
-                  END AS current_delinquency,
-                  COALESCE($2::date, (clock_timestamp() AT TIME ZONE p.timezone)::date) AS local_today,
-                  i.grace_end_on AS grace_end
-           FROM rent_invoices i
-           JOIN leases l ON l.account_id = i.account_id AND l.id = i.lease_id
-           JOIN units u ON u.account_id = l.account_id AND u.id = l.unit_id
-           JOIN properties p ON p.account_id = l.account_id AND p.id = l.property_id
-           JOIN tenants t ON t.account_id = i.account_id AND t.id = i.tenant_id
-           JOIN invoice_balance_projection bp ON bp.account_id = i.account_id AND bp.invoice_id = i.id
-           WHERE i.account_id = $1 AND i.document_state = 'issued' AND bp.balance > 0 AND l.state = 'active'`,
-          [ctx.accountId, asOf],
-        )
-      ).rows;
+      const invoices =
+        tx.dialect === 'mariadb'
+          ? (
+              await tx.query(
+                `SELECT i.id, i.invoice_number, i.lease_id, i.tenant_id, i.due_on, i.grace_end_on, i.currency,
+                        l.unit_id, u.name AS unit_name,
+                        t.full_name AS tenant_name, t.phone AS tenant_phone, t.state AS tenant_state, t.archived_at AS tenant_archived_at,
+                        p.timezone,
+                        bp.balance, bp.unpaid_rent,
+                        i.grace_end_on AS grace_end
+                 FROM rent_invoices i
+                 JOIN leases l ON l.account_id = i.account_id AND l.id = i.lease_id
+                 JOIN units u ON u.account_id = l.account_id AND u.id = l.unit_id
+                 JOIN properties p ON p.account_id = l.account_id AND p.id = l.property_id
+                 JOIN tenants t ON t.account_id = i.account_id AND t.id = i.tenant_id
+                 JOIN invoice_balance_projection bp ON bp.account_id = i.account_id AND bp.invoice_id = i.id
+                 WHERE i.account_id = $1 AND i.document_state = 'issued' AND bp.balance > 0 AND l.state = 'active'`,
+                [ctx.accountId],
+              )
+            ).rows.map((r) => {
+              const today = asOf ?? localDate(r.timezone);
+              const dueStr = String(r.due_on).slice(0, 10);
+              const graceStr = String(r.grace_end_on).slice(0, 10);
+              const current_delinquency =
+                today < dueStr
+                  ? 'upcoming'
+                  : today === dueStr
+                    ? 'due_today'
+                    : today <= graceStr
+                      ? 'within_grace'
+                      : 'overdue';
+              return { ...r, local_today: today, current_delinquency };
+            })
+          : (
+              await tx.query(
+                `SELECT i.id, i.invoice_number, i.lease_id, i.tenant_id, i.due_on, i.grace_end_on, i.currency,
+                        l.unit_id, u.name AS unit_name,
+                        t.full_name AS tenant_name, t.phone AS tenant_phone, t.state AS tenant_state, t.archived_at AS tenant_archived_at,
+                        p.timezone,
+                        bp.balance, bp.unpaid_rent,
+                        CASE
+                          WHEN COALESCE($2::date, (clock_timestamp() AT TIME ZONE p.timezone)::date) < i.due_on THEN 'upcoming'
+                          WHEN COALESCE($2::date, (clock_timestamp() AT TIME ZONE p.timezone)::date) = i.due_on THEN 'due_today'
+                          WHEN COALESCE($2::date, (clock_timestamp() AT TIME ZONE p.timezone)::date) <= i.grace_end_on THEN 'within_grace'
+                          ELSE 'overdue'
+                        END AS current_delinquency,
+                        COALESCE($2::date, (clock_timestamp() AT TIME ZONE p.timezone)::date) AS local_today,
+                        i.grace_end_on AS grace_end
+                 FROM rent_invoices i
+                 JOIN leases l ON l.account_id = i.account_id AND l.id = i.lease_id
+                 JOIN units u ON u.account_id = l.account_id AND u.id = l.unit_id
+                 JOIN properties p ON p.account_id = l.account_id AND p.id = l.property_id
+                 JOIN tenants t ON t.account_id = i.account_id AND t.id = i.tenant_id
+                 JOIN invoice_balance_projection bp ON bp.account_id = i.account_id AND bp.invoice_id = i.id
+                 WHERE i.account_id = $1 AND i.document_state = 'issued' AND bp.balance > 0 AND l.state = 'active'`,
+                [ctx.accountId, asOf],
+              )
+            ).rows;
 
       let generated = 0;
       let suppressed = 0;
+      const dateStr = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
 
       for (const inv of invoices) {
         if (!inv.tenant_phone || inv.tenant_archived_at || inv.tenant_state === 'blacklisted') {
           continue;
         }
 
-        const todayStr = asOfDateStr || inv.local_today.toISOString().slice(0, 10);
+        const todayStr = asOfDateStr || dateStr(inv.local_today);
         let eventType: string | null = null;
         let text = '';
 
         if (inv.current_delinquency === 'upcoming') {
           eventType = 'upcoming_rent_reminder';
-          text = `Rent reminder: ${inv.currency} ${inv.balance} for unit ${inv.unit_name} is due on ${inv.due_on.toISOString().slice(0, 10)}.`;
+          text = `Rent reminder: ${inv.currency} ${inv.balance} for unit ${inv.unit_name} is due on ${dateStr(inv.due_on)}.`;
         } else if (inv.current_delinquency === 'due_today') {
           eventType = 'due_date_reminder';
           text = `Rent notice: ${inv.currency} ${inv.balance} for unit ${inv.unit_name} is due today.`;
         } else if (inv.current_delinquency === 'within_grace') {
           eventType = 'grace_period_notice';
-          const graceStr = inv.grace_end.toISOString().slice(0, 10);
+          const graceStr = dateStr(inv.grace_end);
           text = `Reminder: Rent of ${inv.currency} ${inv.balance} for unit ${inv.unit_name} is in grace period ending ${graceStr}.`;
         } else if (inv.current_delinquency === 'overdue') {
           eventType = 'overdue_notice';
@@ -434,26 +496,38 @@ export class NotificationsService {
 
         const scheduleKey = `inv:${inv.id}:${eventType}:${todayStr}`;
 
-        const inserted = await tx.query(
-          `INSERT INTO notifications(account_id, tenant_id, lease_id, invoice_id, channel, event_type, recipient_phone, message_body, schedule_key, status)
-           VALUES($1, $2, $3, $4, 'sms', $5, $6, $7, $8, 'queued')
-           ON CONFLICT (account_id, schedule_key) DO NOTHING
-           RETURNING id`,
-          [
-            ctx.accountId,
-            inv.tenant_id,
-            inv.lease_id,
-            inv.id,
-            eventType,
-            inv.tenant_phone,
-            text,
-            scheduleKey,
-          ],
-        );
+        let insertedId: string | null = null;
+        if (tx.dialect === 'mariadb') {
+          const nid = randomUUID();
+          const ins = await tx.query(
+            `INSERT IGNORE INTO notifications(id, account_id, tenant_id, lease_id, invoice_id, channel, event_type, recipient_phone, message_body, schedule_key, status)
+             VALUES($1, $2, $3, $4, $5, 'sms', $6, $7, $8, $9, 'queued')`,
+            [nid, ctx.accountId, inv.tenant_id, inv.lease_id, inv.id, eventType, inv.tenant_phone, text, scheduleKey],
+          );
+          if (ins.rowCount) insertedId = nid;
+        } else {
+          const inserted = await tx.query(
+            `INSERT INTO notifications(account_id, tenant_id, lease_id, invoice_id, channel, event_type, recipient_phone, message_body, schedule_key, status)
+             VALUES($1, $2, $3, $4, 'sms', $5, $6, $7, $8, 'queued')
+             ON CONFLICT (account_id, schedule_key) DO NOTHING
+             RETURNING id`,
+            [
+              ctx.accountId,
+              inv.tenant_id,
+              inv.lease_id,
+              inv.id,
+              eventType,
+              inv.tenant_phone,
+              text,
+              scheduleKey,
+            ],
+          );
+          if (inserted.rowCount) insertedId = inserted.rows[0].id;
+        }
 
-        if (inserted.rowCount) {
+        if (insertedId) {
           generated++;
-          await this.dispatchNotificationTx(tx, ctx.accountId!, inserted.rows[0].id, requestId);
+          await this.dispatchNotificationTx(tx, ctx.accountId!, insertedId, requestId);
         }
       }
 
@@ -642,16 +716,28 @@ export class NotificationsService {
     const scheduleKey = `pay:${paymentId}:receipt`;
     const text = `Payment confirmed: ${currency} ${amount} received. Receipt #${receiptNumber}. Thank you.`;
 
-    const inserted = await tx.query(
-      `INSERT INTO notifications(account_id, tenant_id, lease_id, payment_id, channel, event_type, recipient_phone, message_body, schedule_key, status)
-       VALUES($1, $2, $3, $4, 'sms', 'payment_receipt', $5, $6, $7, 'queued')
-       ON CONFLICT (account_id, schedule_key) DO NOTHING
-       RETURNING id`,
-      [accountId, tenantId, leaseId, paymentId, tenant.phone, text, scheduleKey],
-    );
+    let insertedId: string | null = null;
+    if (tx.dialect === 'mariadb') {
+      const nid = randomUUID();
+      const ins = await tx.query(
+        `INSERT IGNORE INTO notifications(id, account_id, tenant_id, lease_id, payment_id, channel, event_type, recipient_phone, message_body, schedule_key, status)
+         VALUES($1, $2, $3, $4, $5, 'sms', 'payment_receipt', $6, $7, $8, 'queued')`,
+        [nid, accountId, tenantId, leaseId, paymentId, tenant.phone, text, scheduleKey],
+      );
+      if (ins.rowCount) insertedId = nid;
+    } else {
+      const inserted = await tx.query(
+        `INSERT INTO notifications(account_id, tenant_id, lease_id, payment_id, channel, event_type, recipient_phone, message_body, schedule_key, status)
+         VALUES($1, $2, $3, $4, 'sms', 'payment_receipt', $5, $6, $7, 'queued')
+         ON CONFLICT (account_id, schedule_key) DO NOTHING
+         RETURNING id`,
+        [accountId, tenantId, leaseId, paymentId, tenant.phone, text, scheduleKey],
+      );
+      if (inserted.rowCount) insertedId = inserted.rows[0].id;
+    }
 
-    if (inserted.rowCount) {
-      await this.dispatchNotificationTx(tx, accountId, inserted.rows[0].id, requestId);
+    if (insertedId) {
+      await this.dispatchNotificationTx(tx, accountId, insertedId, requestId);
     }
   }
 }

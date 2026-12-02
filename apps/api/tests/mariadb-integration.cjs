@@ -5,6 +5,7 @@ const { MariaDbDatabase } = require('../dist/src/mariadb-database.js');
 const { Commands } = require('../dist/src/commands.js');
 const { Outbox } = require('../dist/src/jobs.js');
 const { parseJson } = require('../dist/src/sql.js');
+const { accountPlan } = require('../dist/src/plan-features.js');
 
 const databaseUrl = process.env.MARIADB_TEST_URL;
 if (!databaseUrl) throw new Error('MARIADB_TEST_URL is required for MariaDB integration tests.');
@@ -123,7 +124,7 @@ mariaTest('Account isolation, immutable financial history, and deposit/expense g
       );
       await tx.query(
         `INSERT INTO properties(id,account_id,name,property_type,address_line1,city,country_code,currency,timezone,state)
-         VALUES($1,$2,'Building A','apartment_building','Plot 1','Kampala','UG','UGX','Africa/Kampala','active')`,
+         VALUES($1,$2,'Building A','apartment_building','Plot 1','Kampala','UG','UGX','Africa/Kampala','draft')`,
         [propertyA, a.accountId],
       );
 
@@ -505,4 +506,217 @@ mariaTest('Bounded Outbox.runCronBatch processes MariaDB events idempotently wit
     [fixture.accountId],
   );
   assert.equal(Number(processed.rows[0].cnt), 3);
+});
+
+mariaTest('Guarded lease lifecycle, invoice/payment projections, move-out closure, and CR-010 accountPlan work on MariaDB 10.6', async () => {
+  await assert.rejects(
+    database.tx(async (tx) => {
+      const a = await createAccountFixture(tx, 'lifecycle');
+      const partyId = randomUUID();
+      const propertyId = randomUUID();
+      const arrangementId = randomUUID();
+      const unitId = randomUUID();
+      const tenantId = randomUUID();
+      const leaseId = randomUUID();
+      const terms1 = randomUUID();
+      const terms2 = randomUUID();
+
+      // Verify CR-010 accountPlan() on MariaDB 10.6 with a Starter 1-month trial
+      await tx.query(
+        `INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at)
+         VALUES($1,'starter','trial',UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 MONTH))`,
+        [a.accountId],
+      );
+      const plan = await accountPlan(tx, a.accountId);
+      assert.equal(plan.planId, 'starter');
+      assert.equal(plan.state, 'trial');
+      assert.equal(plan.readOnly, false);
+      assert.equal(plan.blocked, false);
+      assert.ok(plan.features.includes('leases'));
+      assert.ok(plan.startsAt && plan.endsAt);
+
+      // Build active property with 100% sole ownership coverage
+      await tx.query(
+        "INSERT INTO ownership_parties(id,account_id,party_type,legal_name) VALUES($1,$2,'person','Owner A')",
+        [partyId, a.accountId],
+      );
+      await tx.query(
+        "INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,'property','Tower 1','staff')",
+        [a.accountId, propertyId],
+      );
+      await tx.query(
+        `INSERT INTO properties(id,account_id,name,property_type,address_line1,city,country_code,currency,timezone,state)
+         VALUES($1,$2,'Tower 1','apartment_building','Plot 10','Kampala','UG','UGX','Africa/Kampala','draft')`,
+        [propertyId, a.accountId],
+      );
+      await tx.query(
+        "INSERT INTO ownership_arrangements(id,account_id,property_id,effective_from,state) VALUES($1,$2,$3,'2026-01-01','draft')",
+        [arrangementId, a.accountId, propertyId],
+      );
+      await tx.query(
+        'INSERT INTO ownership_shares(account_id,arrangement_id,party_id,percentage) VALUES($1,$2,$3,100)',
+        [a.accountId, arrangementId, partyId],
+      );
+      await tx.query(
+        "UPDATE ownership_arrangements SET state='active',activated_by=$3,activated_at=UTC_TIMESTAMP(6),version=version+1 WHERE account_id=$1 AND id=$2",
+        [a.accountId, arrangementId, a.userId],
+      );
+      await tx.query(
+        "UPDATE properties SET state='active',version=version+1 WHERE account_id=$1 AND id=$2",
+        [a.accountId, propertyId],
+      );
+      await tx.query(
+        `INSERT INTO units(id,account_id,property_id,name,base_rent,default_deposit,currency,state)
+         VALUES($1,$2,$3,'Unit 101',800000,800000,'UGX','active')`,
+        [unitId, a.accountId, propertyId],
+      );
+      await tx.query(
+        "INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,'tenant','Tenant One','staff')",
+        [a.accountId, tenantId],
+      );
+      await tx.query(
+        "INSERT INTO tenants(id,account_id,resource_id,full_name,email,preferred_channel,language,state) VALUES($1,$2,$1,'Tenant One','t1@example.invalid','email','en-UG','active')",
+        [tenantId, a.accountId],
+      );
+      await tx.query(
+        "INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,'lease','Lease 101','staff')",
+        [a.accountId, leaseId],
+      );
+      await tx.query(
+        `INSERT INTO leases(id,account_id,tenant_id,unit_id,property_id,currency,start_on,state)
+         VALUES($1,$2,$3,$4,$5,'UGX','2026-12-01','draft')`,
+        [leaseId, a.accountId, tenantId, unitId, propertyId],
+      );
+      await tx.query(
+        `INSERT INTO lease_terms_versions(id,account_id,lease_id,version_number,source_kind,effective_from,original_anchor,billing_cycle,rent,deposit,currency,due_day,grace_days,fee_enabled,proration_rule,reason,created_by)
+         VALUES($1,$2,$3,1,'draft','2026-12-01','2026-12-01','monthly',800000,800000,'UGX',1,5,FALSE,'none','Initial lease terms',$4)`,
+        [terms1, a.accountId, leaseId, a.userId],
+      );
+      await tx.query(
+        'UPDATE leases SET current_terms_id=$3,version=version+1 WHERE account_id=$1 AND id=$2',
+        [a.accountId, leaseId, terms1],
+      );
+
+      // Activate lease via 0013 guarded trigger (no verification required per CR-004)
+      await tx.query(
+        "UPDATE leases SET state='active',activated_by=$3,activated_at=UTC_TIMESTAMP(6),base_terms_id=current_terms_id,version=version+1 WHERE account_id=$1 AND id=$2",
+        [a.accountId, leaseId, a.userId],
+      );
+
+      // Prospective amendment on active lease succeeds
+      await tx.query(
+        `INSERT INTO lease_terms_versions(id,account_id,lease_id,version_number,source_kind,effective_from,original_anchor,billing_cycle,rent,deposit,currency,due_day,grace_days,fee_enabled,proration_rule,reason,created_by)
+         VALUES($1,$2,$3,2,'amendment','2027-01-01','2026-12-01','monthly',850000,800000,'UGX',1,5,FALSE,'none','Annual rent adjustment',$4)`,
+        [terms2, a.accountId, leaseId, a.userId],
+      );
+      await tx.query(
+        'UPDATE leases SET current_terms_id=$3,version=version+1 WHERE account_id=$1 AND id=$2',
+        [a.accountId, leaseId, terms2],
+      );
+
+      // Direct termination without completed move-out must fail
+      await assert.rejects(
+        tx.query(
+          "UPDATE leases SET state='terminated',closed_at=UTC_TIMESTAMP(6),version=version+1 WHERE account_id=$1 AND id=$2",
+          [a.accountId, leaseId],
+        ),
+        /authorized move-out completion required/i,
+      );
+
+      // Issue an invoice + record a cash payment + allocate + verify invoice_balance_projection
+      const periodId = randomUUID();
+      const invoiceId = randomUUID();
+      const lineId = randomUUID();
+      const paymentId = randomUUID();
+      const fundId = randomUUID();
+      const allocId = randomUUID();
+      const receiptId = randomUUID();
+      await tx.query(
+        `INSERT INTO billing_periods(id,account_id,lease_id,terms_version_id,period_index,period_start,end_exclusive,full_end_exclusive,scheduled_issue_on,due_on,grace_end_on,currency,rent_amount)
+         VALUES($1,$2,$3,$4,0,'2026-12-01','2027-01-01','2027-01-01','2026-11-24','2026-12-01','2026-12-06','UGX',800000)`,
+        [periodId, a.accountId, leaseId, terms1],
+      );
+      await tx.query(
+        `INSERT INTO rent_invoices(id,account_id,billing_period_id,lease_id,tenant_id,unit_id,property_id,currency,invoice_number,issue_on,due_on,grace_end_on,calculation_snapshot)
+         VALUES($1,$2,$3,$4,$5,$6,$7,'UGX','INV-000001','2026-12-01','2026-12-01','2026-12-06','{"cycle":"monthly"}')`,
+        [invoiceId, a.accountId, periodId, leaseId, tenantId, unitId, propertyId],
+      );
+      await tx.query(
+        "INSERT INTO invoice_lines(id,account_id,invoice_id,line_number,component,description,amount,currency,source_id) VALUES($1,$2,$3,1,'rent','Contractual rent',800000,'UGX',$4)",
+        [lineId, a.accountId, invoiceId, periodId],
+      );
+      await tx.query(
+        `INSERT INTO payments(id,account_id,tenant_id,lease_id,property_id,amount_received,currency,received_at,method,receipt_number,recorded_by)
+         VALUES($1,$2,$3,$4,$5,500000,'UGX',UTC_TIMESTAMP(6),'cash','REC-20261201-00001',$6)`,
+        [paymentId, a.accountId, tenantId, leaseId, propertyId, a.userId],
+      );
+      await tx.query(
+        `INSERT INTO payment_funds(id,account_id,payment_id,tenant_id,property_id,currency,purpose,original_amount)
+         VALUES($1,$2,$3,$4,$5,'UGX','ordinary',500000)`,
+        [fundId, a.accountId, paymentId, tenantId, propertyId],
+      );
+      await tx.query(
+        `INSERT INTO payment_allocations(id,account_id,fund_id,invoice_id,invoice_line_id,amount,direction,recognition_date)
+         VALUES($1,$2,$3,$4,$5,500000,1,'2026-12-01')`,
+        [allocId, a.accountId, fundId, invoiceId, lineId],
+      );
+      await tx.query(
+        `INSERT INTO receipts(id,account_id,receipt_number,payment_id,snapshot)
+         VALUES($1,$2,'REC-20261201-00001',$3,'{"amount":500000}')`,
+        [receiptId, a.accountId, paymentId],
+      );
+      // Verify allocation-aware invoice_balance_projection
+      const invProj = (
+        await tx.query(
+          'SELECT net_charges,net_allocated,balance,unpaid_rent FROM invoice_balance_projection WHERE account_id=$1 AND invoice_id=$2',
+          [a.accountId, invoiceId],
+        )
+      ).rows[0];
+      assert.equal(Number(invProj.net_charges), 800000);
+      assert.equal(Number(invProj.net_allocated), 500000);
+      assert.equal(Number(invProj.balance), 300000);
+      assert.equal(Number(invProj.unpaid_rent), 300000);
+
+      // Verify immutable receipt and allocation triggers
+      await assert.rejects(
+        tx.query('DELETE FROM receipts WHERE account_id=$1 AND id=$2', [a.accountId, receiptId]),
+        /immutable financial history/i,
+      );
+      await assert.rejects(
+        tx.query('DELETE FROM payment_allocations WHERE account_id=$1 AND id=$2', [a.accountId, allocId]),
+        /immutable financial history/i,
+      );
+
+      // Move-out with 7 reviewed checks allows completion and lease termination
+      const moveOutId = randomUUID();
+      await tx.query(
+        `INSERT INTO move_outs(id,account_id,lease_id,notice_on,intended_vacating_on,actual_vacating_on,inspection_state,keys_returned,notes)
+         VALUES($1,$2,$3,'2026-12-01','2026-12-15','2026-12-15','ready',TRUE,'All cleared')`,
+        [moveOutId, a.accountId, leaseId],
+      );
+      for (const code of ['final_rent','credit','advance','deposit','authorization','remaining_debt','availability']) {
+        await tx.query(
+          `INSERT INTO move_out_checks(account_id,move_out_id,check_code,state,source_version,notes,reviewed_by,reviewed_at)
+           VALUES($1,$2,$3,'reviewed',1,'Reviewed',$4,UTC_TIMESTAMP(6))`,
+          [a.accountId, moveOutId, code, a.userId],
+        );
+      }
+      await tx.query(
+        "UPDATE move_outs SET state='completed',outcome='settled',completed_by=$3,completed_at=UTC_TIMESTAMP(6),version=version+1 WHERE account_id=$1 AND id=$2",
+        [a.accountId, moveOutId, a.userId],
+      );
+      await tx.query(
+        "UPDATE leases SET state='terminated',closed_at=UTC_TIMESTAMP(6),version=version+1 WHERE account_id=$1 AND id=$2",
+        [a.accountId, leaseId],
+      );
+      // Terminated lease must now be immutable
+      await assert.rejects(
+        tx.query('UPDATE leases SET version=version+1 WHERE account_id=$1 AND id=$2', [a.accountId, leaseId]),
+        /terminated lease immutable/i,
+      );
+
+      throw new Error('ROLLBACK_LIFECYCLE_FIXTURE');
+    }, undefined),
+    /ROLLBACK_LIFECYCLE_FIXTURE/,
+  );
 });

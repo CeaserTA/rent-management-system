@@ -1000,12 +1000,28 @@ export class TenantsService {
         async (tx) => {
           const row = await this.row(tx, ctx, id, true);
           this.version(row.version, version);
-          const links = (
-            await tx.query(
-              "UPDATE tenant_links SET state='revoked',grant_version=grant_version+1 WHERE account_id=$1 AND tenant_id=$2 AND state IN('active','invited') RETURNING id",
-              [ctx.accountId, id],
-            )
-          ).rows;
+          let links: Array<{ id: string }>;
+          if (tx.dialect === 'mariadb') {
+            links = (
+              await tx.query(
+                "SELECT id FROM tenant_links WHERE account_id=$1 AND tenant_id=$2 AND state IN('active','invited') FOR UPDATE",
+                [ctx.accountId, id],
+              )
+            ).rows;
+            if (links.length) {
+              await tx.query(
+                "UPDATE tenant_links SET state='revoked',grant_version=grant_version+1 WHERE account_id=$1 AND tenant_id=$2 AND state IN('active','invited')",
+                [ctx.accountId, id],
+              );
+            }
+          } else {
+            links = (
+              await tx.query(
+                "UPDATE tenant_links SET state='revoked',grant_version=grant_version+1 WHERE account_id=$1 AND tenant_id=$2 AND state IN('active','invited') RETURNING id",
+                [ctx.accountId, id],
+              )
+            ).rows;
+          }
           if (!links.length) throw conflict('No active or pending portal access remains.');
           await tx.query(
             "UPDATE tenant_portal_invitations SET state='revoked',revoked_at=now(),version=version+1 WHERE account_id=$1 AND tenant_id=$2 AND state='pending'",
@@ -1027,9 +1043,14 @@ export class TenantsService {
     );
   }
   async invitationScope(raw: string) {
-    const r = await this.db.query('SELECT tenant_invitation_scope($1) AS account', [
-      tokenHash('tenant-invitation:' + raw, this.c),
-    ]);
+    const hash = tokenHash('tenant-invitation:' + raw, this.c);
+    const r =
+      this.db.dialect === 'mariadb'
+        ? await this.db.query(
+            "SELECT account_id AS account FROM tenant_portal_invitations WHERE token_hash=$1 AND state='pending' AND expires_at>UTC_TIMESTAMP(6) LIMIT 1",
+            [hash],
+          )
+        : await this.db.query('SELECT tenant_invitation_scope($1) AS account', [hash]);
     return r.rows[0]?.account as string | undefined;
   }
   invalid() {
@@ -1218,11 +1239,35 @@ export class TenantsService {
   }
   async deliverInvitations() {
     if (!this.accounts.database) return;
-    const batch = (
-      await this.db.query('SELECT * FROM claim_tenant_deliveries(10,$1)', [
-        this.c.INVITATION_TRANSPORT,
-      ])
-    ).rows;
+    const batch =
+      this.db.dialect === 'mariadb'
+        ? await this.db.tx(async (tx) => {
+            const picked = (
+              await tx.query(
+                `SELECT * FROM tenant_portal_deliveries
+                 WHERE state='queued' AND transport_code=$1
+                   AND (leased_until IS NULL OR leased_until <= UTC_TIMESTAMP(6))
+                 ORDER BY created_at ASC, id ASC
+                 LIMIT 10
+                 FOR UPDATE SKIP LOCKED`,
+                [this.c.INVITATION_TRANSPORT],
+              )
+            ).rows;
+            for (const row of picked) {
+              await tx.query(
+                `UPDATE tenant_portal_deliveries
+                 SET attempts=attempts+1, leased_until=DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 60 SECOND)
+                 WHERE account_id=$1 AND id=$2`,
+                [row.account_id, row.id],
+              );
+            }
+            return picked;
+          })
+        : (
+            await this.db.query('SELECT * FROM claim_tenant_deliveries(10,$1)', [
+              this.c.INVITATION_TRANSPORT,
+            ])
+          ).rows;
     for (const item of batch) {
       try {
         const payload = JSON.parse(decrypt(item.encrypted_payload, this.c)),

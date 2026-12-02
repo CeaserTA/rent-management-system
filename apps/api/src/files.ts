@@ -283,19 +283,33 @@ export class FilesService {
       input,
       authorize,
       async (tx) => {
-        const r = await tx.query(
-          "UPDATE files SET scan_state=$4,clean_object_key=$5,object_version=$6,version=version+1 WHERE account_id=$1 AND id=$2 AND version=$3 AND scan_state='quarantine' RETURNING *",
-          [ctx.accountId, id, version, outcome, cleanKey, objectVersion ?? null],
-        );
-        if (!r.rowCount)
-          throw new Problem(412, 'STALE_VERSION', 'Reload the file state before retrying.');
+        let updatedRow;
+        if (tx.dialect === 'mariadb') {
+          const r = await tx.query(
+            "UPDATE files SET scan_state=$4,clean_object_key=$5,object_version=$6,version=version+1 WHERE account_id=$1 AND id=$2 AND version=$3 AND scan_state='quarantine'",
+            [ctx.accountId, id, version, outcome, cleanKey, objectVersion ?? null],
+          );
+          if (!r.rowCount)
+            throw new Problem(412, 'STALE_VERSION', 'Reload the file state before retrying.');
+          updatedRow = (
+            await tx.query('SELECT * FROM files WHERE account_id=$1 AND id=$2', [ctx.accountId, id])
+          ).rows[0];
+        } else {
+          const r = await tx.query(
+            "UPDATE files SET scan_state=$4,clean_object_key=$5,object_version=$6,version=version+1 WHERE account_id=$1 AND id=$2 AND version=$3 AND scan_state='quarantine' RETURNING *",
+            [ctx.accountId, id, version, outcome, cleanKey, objectVersion ?? null],
+          );
+          if (!r.rowCount)
+            throw new Problem(412, 'STALE_VERSION', 'Reload the file state before retrying.');
+          updatedRow = r.rows[0];
+        }
         if (outcome === 'clean')
           await tx.query(
             'INSERT INTO document_links(account_id,file_id,parent_id) VALUES($1,$2,$3)',
             [ctx.accountId, id, row.parent_id],
           );
         return {
-          data: this.view(r.rows[0]),
+          data: this.view(updatedRow),
           action: 'file.scan_' + outcome,
           targetId: id,
           targetType: 'file',
