@@ -14,7 +14,7 @@ The two application subdomains are proposed names, subject to cPanel DNS and TLS
 ## cPanel layout
 
 1. Use Node.js 24.22.3 for the dashboard and API applications. Keep each app root and its environment files outside `public_html`; only the exported landing assets belong in the landing subdomain's document root.
-2. Create the MariaDB 10.6 database and a dedicated least-privilege database user in cPanel. Do not import the PostgreSQL migration history as if it were MySQL-compatible. The independent migration runner accepts `MARIADB_MIGRATION_URL` (or a private `.env.mariadb.migration` file) and verifies the server version, migration checksums and interrupted migration state. Five migration files have been drafted; migrations through the tenant schema applied on MariaDB 10.6.28, but a tenant-archive safeguard smoke test found a trigger interaction that is being corrected. The complete domain schema is not ported; do not initialize production from this incomplete history.
+2. Create the MariaDB 10.6 database and a dedicated least-privilege database user in cPanel. Do not import the PostgreSQL migration history as if it were MySQL-compatible. The independent migration runner accepts `MARIADB_MIGRATION_URL` (or a private `.env.mariadb.migration` file) and verifies the server version, migration checksums and interrupted migration state. Six MariaDB migration files currently cover foundation, accounts, buildings/units/ownership, tenant identities/portal links, and lease/move-out schema. GitHub's MariaDB 10.6.28 migration/smoke job passed through migration 0006. The full domain schema and API query port are incomplete; do not initialize production from this partial history.
 3. Configure each Node app through Setup Node.js App / Passenger with `apps/web/app.js` and `apps/api/app.js` as startup files. These entrypoints use the Passenger-provided `PORT` (the API falls back to its local port when no Passenger port exists). Use Passenger's `tmp/restart.txt` restart mechanism after deployment, as described in [cPanel's Node.js application guide](https://docs.cpanel.net/knowledge-base/web-services/how-to-install-a-node.js-application/).
 4. Configure HTTPS and exact production origins for all three hostnames before enabling secure session cookies.
 5. Keep uploaded identity and lease files in a private directory outside the web root. Do not enable file release until an application-visible scanner can return a clean verdict; host-wide real-time scanning alone does not establish that verdict.
@@ -29,7 +29,7 @@ The two application subdomains are proposed names, subject to cPanel DNS and TLS
 - Adapt local private file storage to production-safe paths and permissions only after the scanner/verdict requirement is resolved. The current production configuration requires S3.
 - Confirm cPanel SMTP host, port, TLS mode, sender identity and rate limits for recovery and invitations.
 - Adapt the API and dashboard process startup to Passenger's assigned port and restart lifecycle.
-- Record whether production starts empty or requires an authorized PostgreSQL data migration. Do not copy local/synthetic records into production.
+- Production starts with an empty MariaDB database. The user confirmed on 2 December 2026 that the PostgreSQL database contains only sample data and should not be migrated. Do not copy local/synthetic records into production.
 
 ## CI and deployment
 
@@ -44,6 +44,6 @@ The dashboard startup file uses Next.js' documented custom-server interface to l
 - Cron processing is bounded, retry-safe and verified without Redis or a persistent worker.
 - Private file access and clean-scan release are verified with the actual cPanel scanner interface.
 - SMTP, DNS/TLS, resource limits, SSH deployment, backups/restore, rollback and owner UAT are verified.
-- The production data disposition is recorded and approved.
+- The confirmed fresh-start data disposition is honored; sample data is not copied into production.
 
 Until these gates pass, the PostgreSQL application should not be pointed at the Verpex MariaDB service or exposed as a production system.
