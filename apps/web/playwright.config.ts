@@ -13,7 +13,11 @@ export default defineConfig({
   expect: { timeout: 10000 },
   fullyParallel: false,
   workers: 1,
-  reporter: [['list'], ['json', { outputFile: '../../.cache/frontend-playwright-results.json' }]],
+  reporter: [
+    ['list'],
+    ...(process.env.CI ? [['github'] as const] : []),
+    ['json', { outputFile: '../../.cache/frontend-playwright-results.json' }],
+  ],
   use: {
     baseURL: 'http://127.0.0.1:3000',
     viewport: { width: 1440, height: 1000 },

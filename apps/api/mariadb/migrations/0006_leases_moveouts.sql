@@ -191,7 +191,7 @@ CREATE TABLE move_out_checks (
 ALTER TABLE occupancy_blocks
   DROP FOREIGN KEY occupancy_reservation_fk,
   DROP INDEX occupancy_reservation,
-  DROP CHECK occupancy_dates_check,
+  DROP CONSTRAINT occupancy_dates_check,
   MODIFY reservation_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
   MODIFY end_exclusive DATE NULL,
   ADD COLUMN lease_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER reservation_id,
