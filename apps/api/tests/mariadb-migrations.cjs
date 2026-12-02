@@ -106,3 +106,36 @@ test('MariaDB migration runner refuses automatic re-execution after a recorded p
     fixture.cleanup();
   }
 });
+
+test('MariaDB migration runner reports the failed migration and bounded database detail', async () => {
+  const fixture = setup();
+  try {
+    fs.writeFileSync(path.join(fixture.directory, '0001_initial.sql'), 'CREATE TABLE initial(id CHAR(36));');
+    fixture.connection.query = async (sql, values = []) => {
+      if (sql.includes('CREATE TABLE IF NOT EXISTS schema_migrations')) return [[], []];
+      if (sql.startsWith('SELECT sha256,state FROM schema_migrations')) return [[], []];
+      if (sql.startsWith('INSERT INTO schema_migrations')) {
+        fixture.hashes.set(values[0], { sha256: values[1], state: values[2] });
+        return [{ affectedRows: 1 }, []];
+      }
+      const error = new Error('SQL syntax error near mysql://someone:secret@db.example/schema');
+      error.code = 'ER_PARSE_ERROR';
+      error.sqlState = '42000';
+      throw error;
+    };
+
+    await assert.rejects(
+      () => applyMigrations(fixture.connection, fixture.directory),
+      (error) => {
+        assert.match(error.message, /0001_initial\.sql failed/);
+        assert.equal(error.code, 'ER_PARSE_ERROR');
+        assert.match(error.message, /mysql:\/\/\[redacted\]@db\.example/);
+        assert.doesNotMatch(error.message, /secret/);
+        return true;
+      },
+    );
+    assert.equal(fixture.hashes.get('0001_initial.sql')?.state, 'started');
+  } finally {
+    fixture.cleanup();
+  }
+});

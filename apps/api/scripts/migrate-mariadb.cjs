@@ -44,7 +44,17 @@ async function applyMigrations(connection, directory = migrationDirectory) {
     // intent first so a crash is detected and stops for manual inspection/repair instead of
     // silently re-executing a partially applied migration.
     await connection.query('INSERT INTO schema_migrations(name,sha256,state) VALUES(?,?,?)', [name, sha256, 'started']);
-    await connection.query(sql);
+    try {
+      await connection.query(sql);
+    } catch (error) {
+      const detail = String(error?.sqlMessage || error?.message || 'Unknown SQL error')
+        .replace(/mysql:\/\/[^@\s]+@/gi, 'mysql://[redacted]@')
+        .slice(0, 800);
+      const migrationError = new Error(`MariaDB migration ${name} failed: ${detail}`);
+      if (typeof error?.code === 'string') migrationError.code = error.code;
+      if (typeof error?.sqlState === 'string') migrationError.sqlState = error.sqlState;
+      throw migrationError;
+    }
     const [updated] = await connection.query('UPDATE schema_migrations SET state=? WHERE name=? AND sha256=? AND state=?', ['applied', name, sha256, 'started']);
     if (updated.affectedRows !== 1) throw new Error(`Could not finalize migration journal entry: ${name}`);
     applied.push(name);
@@ -97,7 +107,7 @@ async function main() {
 if (require.main === module)
   main().catch((error) => {
     const safeCode = error && typeof error.code === 'string' ? error.code : 'MIGRATION_FAILED';
-    console.error('MariaDB migration stopped:', safeCode);
+    console.error('MariaDB migration stopped:', safeCode, error instanceof Error ? error.message : 'Unknown error');
     process.exitCode = 1;
   });
 
