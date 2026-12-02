@@ -3,7 +3,13 @@ const { test } = require('node:test'),
   fs = require('node:fs'),
   path = require('node:path'),
   { randomUUID } = require('node:crypto'),
-  { applyMigrations } = require(path.resolve(process.cwd(), 'scripts/migrate-mariadb.cjs'));
+  { applyMigrations, safeDiagnostic } = require(path.resolve(process.cwd(), 'scripts/migrate-mariadb.cjs'));
+
+test('MariaDB workflow diagnostics redact credentials, escape annotation controls and stay bounded', () => {
+  assert.equal(safeDiagnostic('Failure mysql://user:password@db.example/schema'), 'Failure mysql://[redacted]@db.example/schema');
+  assert.equal(safeDiagnostic('line one\nline two\r100%'), 'line one%0Aline two%0D100%25');
+  assert.equal(safeDiagnostic('x'.repeat(900)).length, 800);
+});
 
 function setup() {
   const directory = path.resolve(__dirname, '..', 'mariadb-test-' + randomUUID());

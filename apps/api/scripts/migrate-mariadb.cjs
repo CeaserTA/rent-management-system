@@ -5,6 +5,15 @@ const mysql = require('mysql2/promise');
 
 const migrationDirectory = path.resolve(__dirname, '..', 'mariadb', 'migrations');
 const lockName = 'rent_platform_schema_migrations';
+
+function safeDiagnostic(value) {
+  return String(value || 'Unknown error')
+    .replace(/mysql:\/\/[^@\s]+@/gi, 'mysql://[redacted]@')
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A')
+    .slice(0, 800);
+}
 try {
   process.loadEnvFile?.(path.resolve(__dirname, '..', '.env.mariadb.migration'));
 } catch (error) {
@@ -47,9 +56,7 @@ async function applyMigrations(connection, directory = migrationDirectory) {
     try {
       await connection.query(sql);
     } catch (error) {
-      const detail = String(error?.sqlMessage || error?.message || 'Unknown SQL error')
-        .replace(/mysql:\/\/[^@\s]+@/gi, 'mysql://[redacted]@')
-        .slice(0, 800);
+      const detail = safeDiagnostic(error?.sqlMessage || error?.message);
       const migrationError = new Error(`MariaDB migration ${name} failed: ${detail}`);
       if (typeof error?.code === 'string') migrationError.code = error.code;
       if (typeof error?.sqlState === 'string') migrationError.sqlState = error.sqlState;
@@ -107,8 +114,10 @@ async function main() {
 if (require.main === module)
   main().catch((error) => {
     const safeCode = error && typeof error.code === 'string' ? error.code : 'MIGRATION_FAILED';
-    console.error('MariaDB migration stopped:', safeCode, error instanceof Error ? error.message : 'Unknown error');
+    const detail = safeDiagnostic(error instanceof Error ? error.message : 'Unknown error');
+    console.error('MariaDB migration stopped:', safeCode, detail);
+    if (process.env.GITHUB_ACTIONS === 'true') console.log(`::error title=MariaDB migration::${detail}`);
     process.exitCode = 1;
   });
 
-module.exports = { applyMigrations };
+module.exports = { applyMigrations, safeDiagnostic };
