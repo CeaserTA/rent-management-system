@@ -103,6 +103,13 @@ smokeTest('MariaDB 10.6 schema includes building capacity, tenant portal, delive
     'SELECT state,actual_vacating_on FROM move_outs LIMIT 0',
     'SELECT check_code,source_version FROM move_out_checks LIMIT 0',
     'SELECT reservation_id,lease_id,end_exclusive FROM occupancy_blocks LIMIT 0',
+    'SELECT period_start,end_exclusive,full_end_exclusive,rent_amount FROM billing_periods LIMIT 0',
+    'SELECT document_state,calculation_snapshot FROM rent_invoices LIMIT 0',
+    'SELECT component,amount,rent_slot,fee_slot FROM invoice_lines LIMIT 0',
+    'SELECT expected_invoice_version,state FROM invoice_correction_requests LIMIT 0',
+    'SELECT signed_amount,authorization_request_id FROM invoice_adjustments LIMIT 0',
+    'SELECT net_charges,net_allocated,balance FROM invoice_balance_projection LIMIT 0',
+    'SELECT requested_revision,state,leased_until FROM billing_work LIMIT 0',
   ]) {
     const result = await database.query(sql);
     assert.equal(result.rowCount, 0);
