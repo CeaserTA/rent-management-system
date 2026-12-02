@@ -70,6 +70,17 @@ test('MariaDB adapter commits and rolls back InnoDB transactions', async () => {
   assert.equal(committed.rowCount, 1);
 });
 
+test('MariaDB 10.6 schema includes building capacity, tenant reservation binding and delivery transport', async () => {
+  for (const sql of [
+    'SELECT total_floors,total_parking_slots FROM properties LIMIT 0',
+    'SELECT tenant_id FROM unit_reservations LIMIT 0',
+    'SELECT transport_code FROM invitation_deliveries LIMIT 0',
+  ]) {
+    const result = await database.query(sql);
+    assert.equal(result.rowCount, 0);
+  }
+});
+
 test('MariaDB membership-grant triggers preserve NULLS NOT DISTINCT scope uniqueness', async () => {
   const userId = randomUUID();
   const recipientId = randomUUID();
