@@ -303,18 +303,20 @@ CREATE TRIGGER tenant_link_update_guard BEFORE UPDATE ON tenant_links FOR EACH R
 BEGIN
   DECLARE locked_tenant CHAR(36);
   IF NEW.tenant_id IS NOT NULL THEN
-    SELECT id INTO locked_tenant FROM tenants WHERE account_id=NEW.account_id AND id=NEW.tenant_id FOR UPDATE;
-    IF NEW.state<>'revoked' AND NOT EXISTS(SELECT 1 FROM tenants WHERE account_id=NEW.account_id AND id=NEW.tenant_id AND archived_at IS NULL) THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='tenant unavailable';
-    END IF;
     IF NEW.id<>OLD.id OR NEW.account_id<>OLD.account_id OR NEW.user_id<>OLD.user_id OR
       NEW.resource_id<>OLD.resource_id OR NEW.tenant_id<>OLD.tenant_id THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='portal identity binding is immutable';
     END IF;
-    IF NEW.state IN ('invited','active') AND EXISTS(
-      SELECT 1 FROM tenant_links WHERE account_id=NEW.account_id AND tenant_id=NEW.tenant_id
-        AND state IN ('invited','active') AND id<>OLD.id
-    ) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='tenant already has a live portal link'; END IF;
+    IF NEW.state IN ('invited','active') THEN
+      SELECT id INTO locked_tenant FROM tenants WHERE account_id=NEW.account_id AND id=NEW.tenant_id FOR UPDATE;
+      IF NOT EXISTS(SELECT 1 FROM tenants WHERE account_id=NEW.account_id AND id=NEW.tenant_id AND archived_at IS NULL) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='tenant unavailable';
+      END IF;
+      IF EXISTS(
+        SELECT 1 FROM tenant_links WHERE account_id=NEW.account_id AND tenant_id=NEW.tenant_id
+          AND state IN ('invited','active') AND id<>OLD.id
+      ) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='tenant already has a live portal link'; END IF;
+    END IF;
   END IF;
 END;
 
