@@ -84,7 +84,7 @@ export class Policy {
           if (permission !== 'files.read' || lease.state !== 'active' || !fileId) throw denied();
           const allowed = (
             await tx.query(
-              "SELECT 1 FROM tenant_links l JOIN lease_attachments a ON a.account_id=l.account_id AND a.lease_id=$5 JOIN files f ON f.account_id=a.account_id AND f.id=a.file_id WHERE l.account_id=$1 AND l.id=$2 AND l.user_id=$3 AND l.grant_version=$4 AND l.state='active' AND l.tenant_id=$6 AND a.file_id=$7 AND f.scan_state='clean' AND f.sensitivity='standard'",
+              "SELECT 1 FROM tenant_links l JOIN lease_attachments a ON a.account_id=l.account_id AND a.lease_id=$5 JOIN files f ON f.account_id=a.account_id AND f.id=a.file_id WHERE l.account_id=$1 AND l.id=$2 AND l.user_id=$3 AND l.grant_version=$4 AND l.state='active' AND l.tenant_id=$6 AND a.file_id=$7 AND f.scan_state IN ('clean','unscanned') AND f.sensitivity='standard'",
               [
                 ctx.accountId,
                 ctx.contextId,

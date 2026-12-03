@@ -4,7 +4,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const { Database } = require('../dist/src/database.js');
 const { Commands } = require('../dist/src/commands.js');
 const { Outbox } = require('../dist/src/jobs.js');
-const { parseJson } = require('../dist/src/sql.js');
+const { localDate, parseJson } = require('../dist/src/sql.js');
 const { accountPlan } = require('../dist/src/plan-features.js');
 
 const databaseUrl = process.env.MARIADB_TEST_URL;
@@ -52,6 +52,13 @@ async function createAccountFixture(tx, label) {
   );
   await tx.query("UPDATE landlord_accounts SET state='active' WHERE id=$1", [accountId]);
   return { userId, accountId, membershipId };
+}
+
+async function setPropertyDateContext(tx, timezone = 'Africa/Kampala') {
+  await tx.query('SET @app_property_timezone=$1,@app_property_local_date=$2', [
+    timezone,
+    localDate(timezone),
+  ]);
 }
 
 before(async () => {
@@ -112,6 +119,63 @@ mariaTest('MariaDB 10.6 migrations 0008-0012 create all domain tables, views, an
   assert.equal(starter.published, true);
 });
 
+mariaTest('Unscanned private tenant identity files remain attachable without being marked clean', async () => {
+  await assert.rejects(
+    database.tx(async (tx) => {
+      const account = await createAccountFixture(tx, 'unscanned-file');
+      const tenantId = randomUUID();
+      const documentId = randomUUID();
+      const fileId = randomUUID();
+      await tx.query(
+        "INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,'tenant','Tenant File Fixture','staff')",
+        [account.accountId, tenantId],
+      );
+      await tx.query(
+        "INSERT INTO tenants(id,account_id,resource_id,full_name,email,preferred_channel,language,state) VALUES($1,$2,$1,'Tenant File Fixture','tenant-file@example.invalid','email','en-UG','active')",
+        [tenantId, account.accountId],
+      );
+      await tx.query(
+        "INSERT INTO tenant_identity_documents(id,account_id,tenant_id,document_type,issuing_country,identifier_ciphertext,blind_index,key_version,created_by) VALUES($1,$2,$3,'national_id','UG',$4,$5,1,$6)",
+        [documentId, account.accountId, tenantId, 'c'.repeat(48), 'a'.repeat(64), account.userId],
+      );
+      await tx.query('UPDATE tenants SET current_identity_id=$3 WHERE account_id=$1 AND id=$2', [
+        account.accountId,
+        tenantId,
+        documentId,
+      ]);
+      await tx.query(
+        `INSERT INTO files(id,account_id,parent_id,opaque_object_key,unscanned_object_key,original_name,content_type,byte_size,sha256,sensitivity,scan_state,uploader)
+         VALUES($1,$2,$3,$4,$5,'national-id.pdf','application/pdf',64,$6,'identity','unscanned',$7)`,
+        [
+          fileId,
+          account.accountId,
+          tenantId,
+          `quarantine/${fileId}`,
+          `accounts/${account.accountId}/unscanned/${fileId}`,
+          'b'.repeat(64),
+          account.userId,
+        ],
+      );
+      await tx.query('INSERT INTO document_links(account_id,file_id,parent_id) VALUES($1,$2,$3)', [
+        account.accountId,
+        fileId,
+        tenantId,
+      ]);
+      await tx.query(
+        'INSERT INTO tenant_identity_attachments(id,account_id,tenant_id,identity_document_id,file_id,attached_by) VALUES($1,$2,$3,$4,$5,$6)',
+        [randomUUID(), account.accountId, tenantId, documentId, fileId, account.userId],
+      );
+      const state = await tx.query('SELECT scan_state FROM files WHERE account_id=$1 AND id=$2', [
+        account.accountId,
+        fileId,
+      ]);
+      assert.equal(state.rows[0].scan_state, 'unscanned');
+      throw new Error('ROLLBACK_UNSCANNED_FILE_FIXTURE');
+    }),
+    /ROLLBACK_UNSCANNED_FILE_FIXTURE/,
+  );
+});
+
 mariaTest('Account isolation, immutable financial history, and deposit/expense guards hold on MariaDB 10.6', async () => {
   await assert.rejects(
     database.tx(async (tx) => {
@@ -123,6 +187,7 @@ mariaTest('Account isolation, immutable financial history, and deposit/expense g
         "INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,'property','Building A','staff')",
         [a.accountId, propertyA],
       );
+      await setPropertyDateContext(tx);
       await tx.query(
         `INSERT INTO properties(id,account_id,name,property_type,address_line1,city,country_code,currency,timezone,state)
          VALUES($1,$2,'Building A','apartment_building','Plot 1','Kampala','UG','UGX','Africa/Kampala','draft')`,
@@ -557,6 +622,7 @@ mariaTest('Guarded lease lifecycle, invoice/payment projections, move-out closur
         "INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,'property','Tower 1','staff')",
         [a.accountId, propertyId],
       );
+      await setPropertyDateContext(tx);
       await tx.query(
         `INSERT INTO properties(id,account_id,name,property_type,address_line1,city,country_code,currency,timezone,state)
          VALUES($1,$2,'Tower 1','apartment_building','Plot 10','Kampala','UG','UGX','Africa/Kampala','draft')`,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { localDate, type SqlClient } from './sql.js';
+import { localDate, setPropertyDateContext, type SqlClient } from './sql.js';
 import type { z } from 'zod';
 import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
@@ -327,6 +327,7 @@ export class PropertiesService {
             "INSERT INTO protected_resources(id,account_id,parent_kind,display_name,access_class) VALUES($1,$2,'property',$3,'staff')",
             [id, ctx.accountId, input.name],
           );
+          await setPropertyDateContext(tx, input.timezone);
           await tx.query(
             'INSERT INTO properties(id,account_id,name,property_type,address_line1,city,district,country_code,currency,timezone,total_floors,total_parking_slots) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
             [
@@ -379,6 +380,7 @@ export class PropertiesService {
           const row = await this.property(tx, ctx, id, true);
           this.version(row.version, version);
           this.mutable(row);
+          await setPropertyDateContext(tx, input.timezone);
           await tx.query(
             'UPDATE properties SET name=$3,property_type=$4,address_line1=$5,city=$6,district=$7,country_code=$8,currency=$9,timezone=$10,total_floors=COALESCE($11,total_floors),total_parking_slots=COALESCE($12,total_parking_slots),version=version+1 WHERE account_id=$1 AND id=$2',
             [
@@ -435,6 +437,7 @@ export class PropertiesService {
           const row = await this.property(tx, ctx, id, true);
           this.version(row.version, version);
           this.mutable(row);
+          await setPropertyDateContext(tx, row.timezone, row.today);
           await tx.query(
             'UPDATE properties SET state=$3,version=version+1 WHERE account_id=$1 AND id=$2',
             [ctx.accountId, id, state],
@@ -915,6 +918,7 @@ export class PropertiesService {
         async (tx) => {
           const p = await this.property(tx, ctx, propertyId, true);
           this.mutable(p);
+          await setPropertyDateContext(tx, p.timezone, p.today);
           const row = (
             await tx.query(
               'SELECT ' +

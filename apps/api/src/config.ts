@@ -1,6 +1,22 @@
 import { z } from 'zod';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { redisConnection } from './service-timeout.js';
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
+function isWithin(parent: string, child: string) {
+  const path = relative(parent, child);
+  return path === '' || (path !== '..' && !path.startsWith('..' + sep) && !isAbsolute(path));
+}
+function privateHomeStorage(storageDir: string, home: string | undefined) {
+  if (!home || !isAbsolute(home) || !isAbsolute(storageDir)) return false;
+  const homePath = resolve(home);
+  const storagePath = resolve(storageDir);
+  const relativeToHome = relative(homePath, storagePath);
+  return (
+    relativeToHome !== '' &&
+    isWithin(homePath, storagePath) &&
+    !isWithin(resolve(homePath, 'public_html'), storagePath)
+  );
+}
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_HOST: z.string().default('127.0.0.1'),
@@ -32,6 +48,7 @@ const schema = z.object({
   RECOVERY_SPOOL_DIR: z.string().default('../../.cache/phase1/recovery'),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_DIR: z.string().default('../../.cache/phase1/objects'),
+  FILE_SCAN_MODE: z.enum(['clamav', 'unscanned']).default('clamav'),
   MAX_UPLOAD_BYTES: z.coerce.number().int().min(1).max(20971520).default(10485760),
   FILE_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(600).default(300),
   SCANNER_DRIVER: z.enum(['clamav']).default('clamav'),
@@ -89,11 +106,14 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     c.NODE_ENV === 'production' &&
     (!c.COOKIE_SECURE ||
       origin.protocol !== 'https:' ||
-      c.STORAGE_DRIVER !== 's3' ||
       c.RECOVERY_TRANSPORT !== 'smtp' ||
       c.INVITATION_TRANSPORT !== 'smtp')
   )
-    throw new Error('Production requires secure cookies, HTTPS origin, S3 and SMTP recovery.');
+    throw new Error('Production requires secure cookies, HTTPS origin and SMTP recovery.');
+  if (c.NODE_ENV === 'production' && c.STORAGE_DRIVER === 'local') {
+    if (!privateHomeStorage(c.STORAGE_DIR, env.HOME))
+      throw new Error('Production local storage must use an absolute private path inside HOME and outside public_html.');
+  }
   if (
     (c.RECOVERY_TRANSPORT === 'smtp' || c.INVITATION_TRANSPORT === 'smtp') &&
     ![c.SMTP_HOST, c.SMTP_USER, c.SMTP_PASSWORD, c.SMTP_FROM].every(Boolean)
@@ -104,6 +124,8 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     ![c.S3_ENDPOINT, c.S3_ACCESS_KEY_ID, c.S3_SECRET_ACCESS_KEY].every(Boolean)
   )
     throw new Error('Private S3 configuration is incomplete.');
+  if (c.FILE_SCAN_MODE === 'unscanned' && !c.DATABASE_URL.startsWith('mysql://'))
+    throw new Error('Unscanned private-file mode is supported only with the MariaDB schema.');
   if (c.NODE_ENV === 'production' && !c.ACCOUNTS_DATABASE_URL)
     throw new Error('Production account administration database is required.');
   if (c.NODE_ENV === 'production' && !c.TENANT_IDENTITY_KEY)

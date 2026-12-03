@@ -1,5 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { resolve, dirname, sep } from 'node:path';
+import { chmod, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { resolve, dirname, isAbsolute, relative, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
   S3Client,
@@ -19,7 +19,24 @@ export interface ObjectStore {
 export class LocalObjectStore implements ObjectStore {
   readonly root: string;
   constructor(c: Config) {
-    if (c.NODE_ENV === 'production') throw new Error('Local object storage is development-only.');
+    if (c.NODE_ENV === 'production') {
+      const home = process.env.HOME;
+      if (!home || !isAbsolute(home) || !isAbsolute(c.STORAGE_DIR))
+        throw new Error('Production local storage requires absolute HOME and STORAGE_DIR paths.');
+      const root = resolve(c.STORAGE_DIR);
+      const withinHome = relative(resolve(home), root);
+      const webRoot = resolve(home, 'public_html');
+      const withinWebRoot = relative(webRoot, root);
+      if (
+        withinHome === '' ||
+        withinHome === '..' ||
+        withinHome.startsWith('..' + sep) ||
+        isAbsolute(withinHome) ||
+        withinWebRoot === '' ||
+        (!withinWebRoot.startsWith('..' + sep) && withinWebRoot !== '..' && !isAbsolute(withinWebRoot))
+      )
+        throw new Error('Production local storage must be inside HOME and outside public_html.');
+    }
     this.root = resolve(c.STORAGE_DIR);
   }
   private path(key: string) {
@@ -29,17 +46,46 @@ export class LocalObjectStore implements ObjectStore {
     return p;
   }
   async put(key: string, bytes: Buffer, _type: string) {
+    if (!(await this.ready())) throw dependency('Private file storage is unavailable.');
     const p = this.path(key);
     await mkdir(dirname(p), { recursive: true, mode: 0o700 });
+    await chmod(dirname(p), 0o700);
     await writeFile(p, bytes, { flag: 'wx', mode: 0o600 });
+    await chmod(p, 0o600);
     return {};
   }
   async read(key: string) {
+    if (!(await this.ready())) throw dependency('Private file storage is unavailable.');
     return readFile(this.path(key));
   }
   async ready() {
     try {
       await mkdir(this.root, { recursive: true, mode: 0o700 });
+      const actualRoot = await realpath(this.root);
+      if (process.env.HOME && isAbsolute(process.env.HOME)) {
+        const home = await realpath(process.env.HOME);
+        const publicRoot = resolve(home, 'public_html');
+        const insideHome = relative(home, actualRoot);
+        const insidePublic = relative(publicRoot, actualRoot);
+        if (
+          insideHome === '' ||
+          insideHome === '..' ||
+          insideHome.startsWith('..' + sep) ||
+          isAbsolute(insideHome) ||
+          insidePublic === '' ||
+          (insidePublic !== '..' && !insidePublic.startsWith('..' + sep) && !isAbsolute(insidePublic))
+        )
+          return false;
+      } else if (process.env.NODE_ENV === 'production') {
+        return false;
+      }
+      await chmod(actualRoot, 0o700);
+      const rootStat = await stat(actualRoot);
+      if (
+        !rootStat.isDirectory() ||
+        (process.env.NODE_ENV === 'production' && (rootStat.mode & 0o077) !== 0)
+      )
+        return false;
       return true;
     } catch {
       return false;

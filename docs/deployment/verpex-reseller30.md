@@ -1,6 +1,6 @@
 # Verpex Reseller 30 deployment plan
 
-Status: preparation only. MariaDB schema and service SQL port are complete; runtime adapter wiring is under validation. The application has not been installed or deployed.
+Status: runtime and deployment preparation in progress; no deployment has occurred.
 
 ## Intended URLs
 
@@ -14,18 +14,18 @@ The two application subdomains are proposed names, subject to cPanel DNS and TLS
 ## cPanel layout
 
 1. Use Node.js 24.22.3 for the dashboard and API applications. Keep each app root and its environment files outside `public_html`; only the exported landing assets belong in the landing subdomain's document root.
-2. Create the MariaDB 10.6 database and a dedicated least-privilege database user in cPanel. Do not import the PostgreSQL migration history as if it were MySQL-compatible. The independent migration runner accepts `MARIADB_MIGRATION_URL` (or a private `.env.mariadb.migration` file) and verifies the server version, migration checksums and interrupted migration state. The full MariaDB migration path (`0001`–`0013`) and dual-dialect service SQL are complete. GitHub Actions run `47029205767` passed MariaDB 10.6.28 migrations, smoke checks and integration checks on commit `ca132aa`; later runtime-wrapper changes still need CI validation.
+2. Create the MariaDB 10.6 database and a dedicated least-privilege database user in cPanel. Do not import the PostgreSQL migration history as if it were MySQL-compatible. The independent migration runner accepts `MARIADB_MIGRATION_URL` (or a private `.env.mariadb.migration` file) and verifies server version, migration checksums and interrupted migration state. The MariaDB migration path now extends through `0015`; local 10.6.28 migrations and integration checks pass, while the latest changes still need CI confirmation.
 3. Configure each Node app through Setup Node.js App / Passenger with `apps/web/app.js` and `apps/api/app.js` as startup files. These entrypoints use the Passenger-provided `PORT` (the API falls back to its local port when no Passenger port exists). Use Passenger's `tmp/restart.txt` restart mechanism after deployment, as described in [cPanel's Node.js application guide](https://docs.cpanel.net/knowledge-base/web-services/how-to-install-a-node.js-application/).
 4. Configure HTTPS and exact production origins for all three hostnames before enabling secure session cookies.
-5. Keep uploaded identity and lease files in a private directory outside the web root. Do not enable file release until an application-visible scanner can return a clean verdict; host-wide real-time scanning alone does not establish that verdict.
+5. Keep uploaded identity and lease files in an absolute private directory under the cPanel home directory and outside `public_html`. Verpex has no application-visible scanner verdict; the API supports explicitly labeled `unscanned` uploads if the business owner accepts the malware risk.
 
 ## Remaining application validation before installation
 
-- The API runtime now selects MariaDB for `mysql://` `DATABASE_URL` and `ACCOUNTS_DATABASE_URL` values while preserving PostgreSQL. MariaDB production configuration requires `BACKGROUND_JOBS=database-cron` so Passenger does not depend on Redis or persistent workers. These runtime-wiring changes still need CI validation.
-- The portable local database does not have MariaDB timezone tables loaded, so two local property fixtures fail their IANA timezone guard. Do not weaken those guards to accommodate the local setup. Verify that Verpex provides timezone tables with `SELECT CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', 'Africa/Kampala')` before cutover.
+- The API runtime selects MariaDB for `mysql://` database URLs while preserving PostgreSQL support. MariaDB production configuration requires `BACKGROUND_JOBS=database-cron` so Passenger does not depend on Redis or persistent workers.
+- MariaDB property and ownership guards no longer depend on server timezone tables. The API supplies its validated property-local date within the transaction and database triggers fail closed if that context is missing or mismatched.
 - The one-shot `apps/api` cron entrypoint processes at most 10 outbox events per invocation and attempts queued recovery/invitation delivery. Configure and verify the cPanel schedule and overlap prevention.
-- Production configuration currently requires S3 private storage, SMTP delivery, secure cookies, HTTPS, and a protected tenant identity key. Confirm compatible Verpex services or complete a separately reviewed secure private-filesystem configuration before deployment.
-- Confirm an application-visible clean file-scan verdict, cPanel SMTP host/port/TLS/sender/rate limits, and API/dashboard Passenger startup and restart behavior.
+- Production configuration requires SMTP delivery, secure cookies, HTTPS, a protected tenant identity key, and private storage. Verpex can use a restricted home-directory storage path; S3 is optional.
+- Confirm cPanel SMTP host/port/TLS/sender/rate limits and API/dashboard Passenger startup and restart behavior.
 - Production starts with an empty MariaDB database. The user confirmed on 2 December 2026 that the PostgreSQL database contains only sample data and should not be migrated. Do not copy local/synthetic records into production.
 
 ## CI and deployment
@@ -34,7 +34,7 @@ The current GitHub Actions workflow validates and builds but does not deploy aut
 
 ### Prepared cPanel deployment & rollback path (pending SSH/provider confirmation)
 
-Once cPanel SSH access, hostnames, TLS, SMTP, and clean-scan verdict support are confirmed:
+Once cPanel SSH access, hostnames, TLS, and SMTP are confirmed:
 
 1. **Pre-release database backup**: Run `mysqldump --single-transaction --routines --triggers` against the production MariaDB database into a private backup directory outside `public_html` before applying any migration. Because MariaDB DDL auto-commits, schema rollback requires restoring this dump.
 2. **Release staging**: Upload the built workspace artifact (`apps/api/dist`, `apps/web/.next`, `apps/landing/out`, production `node_modules`) into a timestamped release directory outside `public_html` (e.g., `~/releases/<sha>`).
@@ -47,21 +47,22 @@ Store deployment credentials as GitHub Actions secrets; never put them in this r
 
 The dashboard startup file uses Next.js' documented custom-server interface to let Passenger launch it. Next.js documents that a custom server may remove some framework optimizations; this startup choice should be confirmed with a live cPanel smoke test before production release. [Next.js custom server guide](https://nextjs.org/docs/app/guides/custom-server)
 
-## Provider capabilities still blocking production
+## Provider capabilities confirmed and remaining release checks
 
-1. **App-visible clean file-scan verdict**: Host-wide Imunify360 real-time scanning does not expose a synchronous clean verdict to the API. Private uploads remain quarantined until a verifiable scanner interface is confirmed on the host.
-2. **cPanel SSH / deployment mechanism**: SSH/Terminal access, key-based GitHub Actions deployment permissions, and `flock` availability for cron overlap prevention are not yet verified on the target account.
-3. **SMTP credentials and rate limits**: cPanel TLS SMTP host, port, sender identity, and hourly send caps are unverified.
-4. **MariaDB backups, restore drill, and cPanel resource limits**: `mysqldump` privilege, restore verification, Passenger memory/CPU limits, and cron execution-time caps are unverified.
-5. **DNS and TLS**: `rent.dsmpride.com`, `app.rent.dsmpride.com`, and `api.rent.dsmpride.com` DNS records and HTTPS certificates are unverified.
+The provider confirmed: SSH access can be enabled, GitHub Actions can deploy by SSH, `/bin/flock` is installed, cPanel cron can run every minute, SMTP is available on TLS ports 465/587 with a 100/hour account limit, `mysqldump` supports routines/triggers, and subdomains can receive AutoSSL certificates. Passenger account limits are 2 GB RAM, 1 CPU core, 30 entry processes, and 100 total processes. These are provider statements, not yet live-account deployment verification.
+
+1. **Unscanned private uploads**: Verpex has no synchronous scan verdict. `FILE_SCAN_MODE=unscanned` explicitly accepts private files on MariaDB, but they remain labeled unscanned and therefore carry malware risk. The business owner must accept this before enabling uploads in production.
+2. **Account setup**: Create the MariaDB database/user, SSH deployment key, SMTP credentials, subdomains and TLS certificates; configure Passenger and the once-per-minute locked cron job.
+3. **Live operational checks**: Verify actual Passenger startup/restart, SMTP delivery/rate behavior, database backup/restore, DNS/TLS, and cPanel resource limits on the account.
+4. **CI and release**: Push the latest backend changes and require MariaDB 10.6.28 migration/integration CI to pass. The existing frontend E2E contrast failure remains outside the frozen backend hosting scope.
 
 ## Release gates
 
 - MariaDB 10.6 schema install, migration and restore verification pass.
 - Account isolation, authority, immutable financial history, idempotency and concurrency checks pass against MariaDB.
 - Cron processing is bounded, retry-safe and verified without Redis or a persistent worker.
-- Private file access and clean-scan release are verified with the actual cPanel scanner interface.
+- Private file access is verified; production explicitly chooses either a real scanner verdict or owner-accepted `unscanned` mode.
 - SMTP, DNS/TLS, resource limits, SSH deployment, backups/restore, rollback and owner UAT are verified.
 - The confirmed fresh-start data disposition is honored; sample data is not copied into production.
 
-Until these gates pass, the PostgreSQL application should not be pointed at the Verpex MariaDB service or exposed as a production system.
+Until these gates pass, do not expose the application as a production system.

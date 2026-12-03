@@ -817,12 +817,12 @@ export class TenantsService {
             throw conflict('Attach the copy to the current identity revision.');
           const f = (
             await tx.query(
-              "SELECT id FROM files WHERE account_id=$1 AND id=$2 AND parent_id=$3 AND sensitivity='identity' AND scan_state='clean' FOR SHARE",
+              "SELECT id FROM files WHERE account_id=$1 AND id=$2 AND parent_id=$3 AND sensitivity='identity' AND scan_state IN ('clean','unscanned') FOR SHARE",
               [ctx.accountId, file, id],
             )
           ).rows[0];
           if (!f)
-            throw conflict('A clean scanned private identity copy for this tenant is required.');
+            throw conflict('An available private identity copy for this tenant is required.');
           const entry = randomUUID();
           await tx.query(
             'INSERT INTO tenant_identity_attachments(id,account_id,tenant_id,identity_document_id,file_id,attached_by) VALUES($1,$2,$3,$4,$5,$6)',

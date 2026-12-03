@@ -784,7 +784,7 @@ export class LeasesService {
       if (ctx.contextType !== 'tenant') await this.allow(tx, ctx, ['leases.documents'], l);
       return (
         await tx.query(
-          `SELECT f.id,f.original_name AS filename,f.scan_state AS "scanState",f.version,a.id AS "attachmentId" FROM files f LEFT JOIN lease_attachments a ON a.account_id=f.account_id AND a.file_id=f.id AND a.lease_id=$2 WHERE f.account_id=$1 AND f.parent_id=$2 AND (NOT $3::boolean OR (a.id IS NOT NULL AND f.scan_state='clean' AND f.sensitivity='standard')) ORDER BY f.created_at,f.id`,
+          `SELECT f.id,f.original_name AS filename,f.scan_state AS "scanState",f.version,a.id AS "attachmentId" FROM files f LEFT JOIN lease_attachments a ON a.account_id=f.account_id AND a.file_id=f.id AND a.lease_id=$2 WHERE f.account_id=$1 AND f.parent_id=$2 AND (NOT $3::boolean OR (a.id IS NOT NULL AND f.scan_state IN ('clean','unscanned') AND f.sensitivity='standard')) ORDER BY f.created_at,f.id`,
           [ctx.accountId, id, ctx.contextType === 'tenant'],
         )
       ).rows;

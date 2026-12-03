@@ -30,6 +30,13 @@ test('LP-06 configuration: missing or placeholder secrets fail startup', () => {
   assert.throws(() => config({ ...env, NODE_ENV: 'production' }), /Production/);
   const cron = config({ ...env, BACKGROUND_JOBS: 'database-cron', REDIS_URL: 'not-used' });
   assert.equal(cron.BACKGROUND_JOBS, 'database-cron');
+  const unscannedMaria = config({
+    ...env,
+    DATABASE_URL: 'mysql://test@127.0.0.1/test',
+    FILE_SCAN_MODE: 'unscanned',
+  });
+  assert.equal(unscannedMaria.FILE_SCAN_MODE, 'unscanned');
+  assert.throws(() => config({ ...env, FILE_SCAN_MODE: 'unscanned' }), /MariaDB schema/);
   assert.equal(config({ ...env, PORT: '4321' }).API_PORT, 4321);
 });
 test('AUTH-001 LP-08: salted scrypt password verification and mismatch', async () => {

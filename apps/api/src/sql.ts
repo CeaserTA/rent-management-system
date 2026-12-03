@@ -52,6 +52,17 @@ export function localDate(timezone: string, at: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+/** Supply the app-validated property-local day to MariaDB triggers without timezone tables. */
+export async function setPropertyDateContext(
+  tx: SqlClient,
+  timezone: string,
+  date = localDate(timezone),
+): Promise<void> {
+  if (tx.dialect === 'mariadb') {
+    await tx.query('SET @app_property_timezone=$1,@app_property_local_date=$2', [timezone, date]);
+  }
+}
+
 export function addSecondsSql(tx: Pick<SqlClient, 'dialect'>, seconds: number): string {
   if (!Number.isInteger(seconds)) throw new Error('Interval seconds must be an integer.');
   return tx.dialect === 'mariadb'

@@ -364,7 +364,9 @@ class FoundationController {
         queue: await this.svc.queue.ready(),
         storageDriver: this.svc.c.STORAGE_DRIVER,
         storageAvailable: await this.svc.store.ready(),
-        scannerConfigured: this.svc.c.SCANNER_DRIVER === 'clamav',
+        fileScanMode: this.svc.c.FILE_SCAN_MODE,
+        scannerConfigured:
+          this.svc.c.FILE_SCAN_MODE === 'clamav' && this.svc.c.SCANNER_DRIVER === 'clamav',
         recoveryTransport: this.svc.c.RECOVERY_TRANSPORT,
       },
     };
@@ -486,6 +488,7 @@ class FilesController {
   ) {
     const file = await this.svc.files.content(uuid(accountId), uuid(id), ticket ?? '');
     res.setHeader('Content-Type', file.type);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader(
       'Content-Disposition',
       'attachment; filename="download"; filename*=UTF-8\'\'' + encodeURIComponent(file.name),
@@ -512,10 +515,12 @@ class HealthController {
       ),
       serviceDeadline(this.svc.queue.ready(), this.svc.c.QUEUE_READY_TIMEOUT_MS),
       serviceDeadline(this.svc.store.ready(), this.svc.c.QUEUE_READY_TIMEOUT_MS),
-      serviceDeadline(
-        this.svc.files.scanner.ready?.() ?? Promise.resolve(false),
-        this.svc.c.QUEUE_READY_TIMEOUT_MS,
-      ),
+      this.svc.c.FILE_SCAN_MODE === 'unscanned'
+        ? Promise.resolve(true)
+        : serviceDeadline(
+            this.svc.files.scanner.ready?.() ?? Promise.resolve(false),
+            this.svc.c.QUEUE_READY_TIMEOUT_MS,
+          ),
     ]);
     const ready = probes.every((result) => result.status === 'fulfilled' && result.value === true);
     res.status(ready ? 200 : 503);

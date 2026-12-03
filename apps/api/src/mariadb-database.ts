@@ -53,11 +53,11 @@ export class MariaDbDatabase implements DatabaseAdapter {
     const client = new MariaDbSqlClient(connection);
     try {
       await connection.query("SET time_zone = '+00:00'");
-      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL');
+      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL, @app_property_timezone = NULL, @app_property_local_date = NULL');
       return await client.query<Row>(sql, values);
     } finally {
       await client.releaseLocks();
-      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL').catch(() => {});
+      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL, @app_property_timezone = NULL, @app_property_local_date = NULL').catch(() => {});
       client.release();
     }
   }
@@ -67,7 +67,7 @@ export class MariaDbDatabase implements DatabaseAdapter {
     const client = new MariaDbSqlClient(connection);
     try {
       await connection.query("SET time_zone = '+00:00'");
-      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL');
+      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL, @app_property_timezone = NULL, @app_property_local_date = NULL');
       await connection.beginTransaction();
       if (accountId) await connection.query('SET @app_account_id = ?', [accountId]);
       const result = await operation(client);
@@ -78,7 +78,7 @@ export class MariaDbDatabase implements DatabaseAdapter {
       throw error;
     } finally {
       await client.releaseLocks();
-      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL').catch(() => {});
+      await connection.query('SET @app_deleting_unused_property = NULL, @app_account_id = NULL, @app_property_timezone = NULL, @app_property_local_date = NULL').catch(() => {});
       client.release();
     }
   }

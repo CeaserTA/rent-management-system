@@ -263,13 +263,18 @@ export class FilesService {
       !contentMatches(bytes, row.content_type)
     )
       throw bad('Stored content does not match the verified upload intent.');
-    const outcome = await this.scanner.scan(bytes);
+    const unscannedMode = this.c.FILE_SCAN_MODE === 'unscanned' && this.db.dialect === 'mariadb';
+    const outcome = unscannedMode ? 'unscanned' : await this.scanner.scan(bytes);
     const cleanKey =
       outcome === 'clean' ? 'accounts/' + ctx.accountId + '/clean/' + randomUUID() : null;
+    const unscannedKey =
+      outcome === 'unscanned' ? 'accounts/' + ctx.accountId + '/unscanned/' + id : null;
+    if (outcome === 'unscanned' && this.db.dialect !== 'mariadb')
+      throw dependency('Unscanned private files require the MariaDB schema.');
     let objectVersion: string | undefined;
-    if (cleanKey) {
+    if (cleanKey || unscannedKey) {
       try {
-        objectVersion = (await this.store.put(cleanKey, bytes, row.content_type)).version;
+        objectVersion = (await this.store.put(cleanKey ?? unscannedKey!, bytes, row.content_type)).version;
       } catch {
         throw dependency();
       }
@@ -286,8 +291,8 @@ export class FilesService {
         let updatedRow;
         if (tx.dialect === 'mariadb') {
           const r = await tx.query(
-            "UPDATE files SET scan_state=$4,clean_object_key=$5,object_version=$6,version=version+1 WHERE account_id=$1 AND id=$2 AND version=$3 AND scan_state='quarantine'",
-            [ctx.accountId, id, version, outcome, cleanKey, objectVersion ?? null],
+            "UPDATE files SET scan_state=$4,clean_object_key=$5,unscanned_object_key=$6,object_version=$7,version=version+1 WHERE account_id=$1 AND id=$2 AND version=$3 AND scan_state='quarantine'",
+            [ctx.accountId, id, version, outcome, cleanKey, unscannedKey, objectVersion ?? null],
           );
           if (!r.rowCount)
             throw new Problem(412, 'STALE_VERSION', 'Reload the file state before retrying.');
@@ -295,6 +300,8 @@ export class FilesService {
             await tx.query('SELECT * FROM files WHERE account_id=$1 AND id=$2', [ctx.accountId, id])
           ).rows[0];
         } else {
+          if (outcome === 'unscanned')
+            throw dependency('Unscanned private files require the MariaDB schema.');
           const r = await tx.query(
             "UPDATE files SET scan_state=$4,clean_object_key=$5,object_version=$6,version=version+1 WHERE account_id=$1 AND id=$2 AND version=$3 AND scan_state='quarantine' RETURNING *",
             [ctx.accountId, id, version, outcome, cleanKey, objectVersion ?? null],
@@ -303,14 +310,14 @@ export class FilesService {
             throw new Problem(412, 'STALE_VERSION', 'Reload the file state before retrying.');
           updatedRow = r.rows[0];
         }
-        if (outcome === 'clean')
+        if (outcome === 'clean' || outcome === 'unscanned')
           await tx.query(
             'INSERT INTO document_links(account_id,file_id,parent_id) VALUES($1,$2,$3)',
             [ctx.accountId, id, row.parent_id],
           );
         return {
           data: this.view(updatedRow),
-          action: 'file.scan_' + outcome,
+          action: outcome === 'unscanned' ? 'file.accept_unscanned' : 'file.scan_' + outcome,
           targetId: id,
           targetType: 'file',
           event: { type: 'foundation.file.finalized', payload: { fileId: id, scanState: outcome } },
@@ -320,7 +327,8 @@ export class FilesService {
   }
   async download(ctx: Context, id: string) {
     const file = await this.metadata(ctx, id);
-    if (file.scan_state !== 'clean' || !file.clean_object_key)
+    const objectKey = this.objectKey(file);
+    if (!objectKey)
       throw conflict('File is quarantined or unavailable.');
     return this.db.tx(async (tx) => {
       await this.policy.resource(
@@ -336,10 +344,23 @@ export class FilesService {
   }
   async content(accountId: string, id: string, raw: string) {
     const { file } = await this.validateTicket(accountId, id, raw, 'download');
-    if (file.scan_state !== 'clean' || !file.clean_object_key) throw missing();
-    const bytes = await this.store.read(file.clean_object_key, file.object_version ?? undefined);
+    const objectKey = this.objectKey(file);
+    if (!objectKey) throw missing();
+    const bytes = await this.store.read(objectKey, file.object_version ?? undefined);
     if (createHash('sha256').update(bytes).digest('hex') !== file.sha256)
       throw dependency('Stored file integrity check failed.');
     return { bytes, type: file.content_type, name: file.original_name };
+  }
+
+  private objectKey(file: Record<string, any>): string | null {
+    if (file.scan_state === 'clean' && file.clean_object_key) return file.clean_object_key;
+    if (
+      this.db.dialect === 'mariadb' &&
+      this.c.FILE_SCAN_MODE === 'unscanned' &&
+      file.scan_state === 'unscanned' &&
+      file.unscanned_object_key
+    )
+      return file.unscanned_object_key;
+    return null;
   }
 }
