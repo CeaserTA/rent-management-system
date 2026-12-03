@@ -41,9 +41,9 @@ test('LAND-001 LAND-003 LAND-004 LP-11 LP-40: closing sections, themes and keybo
       expect(geometry.pageOverflow).toBe(false);
       expect(geometry.statsBeforeCash).toBe(true);
       expect(geometry.cashWindowWidth).toBeLessThanOrEqual(geometry.previewWidth);
-      expect(geometry.footerColumns).toBe(width < 768 ? 1 : 3);
+      expect(geometry.footerColumns).toBe(width < 768 ? 2 : 3);
       expect(geometry.faqColumns).toBe(width < 768 ? 1 : 2);
-      expect(geometry.paddings).toEqual(width < 768 ? [['48px','48px'],['48px','48px'],['48px','48px'],['0px','48px'],['48px','48px']] : [['72px','72px'],['72px','72px'],['72px','72px'],['0px','64px'],['72px','72px']]);
+      expect(geometry.paddings).toEqual(width < 768 ? [['48px','48px'],['48px','48px'],['48px','48px'],['0px','48px'],['52px','24px']] : [['72px','72px'],['72px','72px'],['72px','72px'],['0px','64px'],['72px','28px']]);
       expect(geometry.colorScheme).toBe('light'); // Preserve the existing light-only landing theme under both OS preferences.
       expect(geometry.connector).toBe('none');
       if (width >= 768) expect(Math.max(...geometry.cardHeights)-Math.min(...geometry.cardHeights)).toBeLessThanOrEqual(1);
