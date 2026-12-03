@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { SqlClient } from './sql.js';
-import {requirePlanFeature,requirePlanWrite} from './plan-features.js';
+import {requirePlanWrite} from './plan-features.js';
 import type { z } from 'zod';
 import type { DatabaseAdapter } from './database.js';
 import { Commands } from './commands.js';
@@ -1104,7 +1104,6 @@ export class TenantsService {
       if (!i || i.state !== 'pending' || new Date(i.expires_at).getTime() <= Date.now())
         throw this.invalid();
       await requirePlanWrite(tx,account);
-      await requirePlanFeature(tx,account,'tenant_portal');
       const profile = (
         await tx.query(
           'SELECT email,archived_at FROM tenants WHERE account_id=$1 AND id=$2 FOR UPDATE',

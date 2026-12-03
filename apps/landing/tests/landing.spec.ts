@@ -53,14 +53,31 @@ test('PUB-001 PUB-003: shared auth links and published pricing without account w
   await page.goto('/');
   await expect(page.locator('header').getByRole('link',{name:'Sign in',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/login');
   await expect(page.locator('.hero-actions').getByRole('link',{name:'Get started free',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/signup');
-  await expect(page.locator('.price-card')).toHaveCount(3);
-  await expect(page.locator('.price-card').first()).toContainText('1 month free');
-  await expect(page.locator('.price-card').first()).toContainText('Price to be confirmed');
-  await expect(page.locator('.price-card').first().getByRole('link',{name:'Try free',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/signup');
-  const growth=page.locator('.price-card').nth(1);
-  await expect(growth).toContainText('50,000');
-  await page.getByRole('button',{name:'Annually',exact:true}).click();
-  await expect(growth).toContainText('500,000');
+  await expect(page.locator('.price-card')).toHaveCount(4);
+  const growth = page.getByRole('article', { name: 'Growth' }).locator('.plan-price');
+  const enterprise = page.getByRole('article', { name: 'Enterprise' });
+  const monthly = page.getByRole('button', { name: 'Monthly', exact: true });
+  const annually = page.getByRole('button', { name: 'Annually', exact: true });
+  await expect(monthly).toHaveAttribute('aria-pressed', 'true');
+  await expect(growth).toHaveText(/UGX 180,000\s*\/ month/);
+  await annually.focus();
+  await page.keyboard.press('Enter');
+  await expect(annually).toHaveAttribute('aria-pressed', 'true');
+  await expect(growth).toHaveText(/UGX 1,800,000\s*\/ year/);
+  await expect(page.getByRole('article', { name: 'Growth' }).getByRole('link')).toHaveAttribute(
+    'href', 'http://127.0.0.1:3000/signup?plan=growth&interval=yearly',
+  );
+  await expect(enterprise.locator('.plan-price')).toHaveText('Custom');
+  await expect(enterprise.getByRole('link', { name: 'Contact sales' })).toHaveAttribute('href', '#contact');
+  for (const width of [1440, 768, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const pricesFit = await page.locator('.plan-price').evaluateAll(prices => prices.every(price =>
+      price.scrollWidth <= price.clientWidth + 1,
+    ));
+    expect(pricesFit).toBe(true);
+  }
+  await monthly.click();
+  await expect(growth).toHaveText(/UGX 180,000\s*\/ month/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(writes).toEqual([]);expect(await page.evaluate(()=>({local:localStorage.length,session:sessionStorage.length}))).toEqual({local:0,session:0});
 });
@@ -139,10 +156,24 @@ test('LAND-004 LP-11 LP-40: responsive page, pricing and signup accessibility at
 });
 
 test('PUB-001 LAND-004: every account entry uses canonical pages with accessible touch targets',async({page})=>{
-  for(const width of [1440,768,375]){
-    await page.setViewportSize({width,height:1000});await page.goto('/');await expect(page.locator('.price-card')).toHaveCount(3);
-    for(const selector of ['.hero-actions>a:first-child','.price-card:nth-child(1) .button','.price-card:nth-child(2) .button','.price-card:nth-child(3) .button','.closing-signup>a','.footer-create']){
-      const link=page.locator(selector);await expect(link).toHaveText(selector.includes('price-card')?(selector.includes('(1)')?'Try free':'Start a Starter trial'):'Get started free');await expect(link).toHaveAttribute('href','http://127.0.0.1:3000/signup');expect(await link.evaluate(node=>node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  for(const width of [1440,901,768,375]){
+    await page.setViewportSize({width,height:1000});await page.goto('/');await expect(page.locator('.price-card')).toHaveCount(4);
+    if (width <= 900) await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+    const headerSignup = page.getByRole('banner').getByRole('link', { name: 'Get started free', exact: true });
+    await expect(headerSignup).toBeVisible();
+    await expect(headerSignup).toHaveAttribute('href', 'http://127.0.0.1:3000/signup');
+    await expect(headerSignup).toHaveCSS('background-color', 'rgb(247, 160, 83)');
+    expect(await headerSignup.evaluate(link => {
+      const bounds = link.getBoundingClientRect();
+      return bounds.height >= 44 && bounds.left >= 0 && bounds.right <= window.innerWidth;
+    })).toBe(true);
+    for(const selector of ['.hero-actions>a:first-child','.closing-signup>a','.footer-create']){
+      const link=page.locator(selector);await expect(link).toHaveText('Get started free');await expect(link).toHaveAttribute('href','http://127.0.0.1:3000/signup');expect(await link.evaluate(node=>node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    }
+    for (const plan of publicCatalog.plans) {
+      const link = page.getByRole('article', { name: plan.name }).getByRole('link', { name: plan.ctaLabel });
+      await expect(link).toHaveAttribute('href', plan.isContactOnly ? '#contact' : 'http://127.0.0.1:3000/signup?plan=' + plan.id);
+      expect(await link.evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     }
     await expect(page.getByRole('navigation',{name:'Footer navigation'}).getByRole('link',{name:'Platform admin',exact:true})).toHaveAttribute('href','http://127.0.0.1:3000/login');
   }
@@ -157,11 +188,13 @@ test('LAND-001 LAND-002 LP-11: connected fictional workflow and published pricin
   await expect(workflow).toContainText('UGX 800,000 recorded against the invoice');
   await expect(workflow).toContainText('invoice balance UGX 0');
   await expect(workflow).toHaveAccessibleDescription(/Illustrative example only\. These fictional records/);
-  for (const cycle of ['Monthly','Annually']) {
-    await page.getByRole('button', {name:cycle,exact:true}).click();
-    await expect(page.locator('#pricing')).toContainText('there are no automatic charges.');
-    await expect(page.locator('.plan-price').first()).toHaveText('Price to be confirmed');
-  }
+  await expect(page.locator('#pricing')).toContainText('There are no automatic charges.');
+  await expect(page.locator('#pricing')).not.toContainText('All units count toward your limit');
+  await expect(page.locator('#faq').getByRole('heading', { level: 2 })).toHaveText('FAQs');
+  const backToTop = page.getByRole('link', { name: 'Back to top' });
+  await expect(backToTop.locator('svg')).toHaveClass(/lucide-arrow-up/);
+  await backToTop.click();
+  await expect(page).toHaveURL(/\/#home$/);
 });
 
 test('LAND-004 LP-11: mobile navigation, section anchors and Escape close', async ({page}) => {

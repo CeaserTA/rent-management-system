@@ -12,7 +12,26 @@ export interface ConnectedUser {
   displayName: string;
   normalizedLogin?: string;
 }
-export interface AccountPlan {version:number;planId:string|null;planName:string;state:'legacy'|'trial'|'active'|'expired';startsAt:string|null;endsAt:string|null;features:string[];readOnly:boolean;blocked:boolean}
+export interface AccountPlan {
+  version: number;
+  planId: string | null;
+  planName: string;
+  state: 'legacy' | 'trial' | 'active' | 'expired';
+  status?: 'trial' | 'active' | 'past_due' | 'cancelled';
+  billingInterval?: 'monthly' | 'yearly' | null;
+  priceAtSignup?: number | string | null;
+  currency?: string | null;
+  unitLimitOverride?: number | null;
+  usage?: number;
+  effectiveLimit?: number | null;
+  warningThreshold?: number;
+  nearLimit?: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  features: string[];
+  readOnly: boolean;
+  blocked: boolean;
+}
 export interface ConnectedFile {
   id: string;
   parentId: string;
@@ -23,10 +42,23 @@ export interface ConnectedFile {
   version: number;
 }
 const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000';
+export interface CapacityUpgrade {
+  usage: number;
+  limit: number;
+  planId: string | null;
+  name: string | null;
+  price: number | string | null;
+  currency: string | null;
+  interval: 'monthly' | 'yearly' | null;
+  savingPerIncludedUnit: number | null;
+  contactSales: boolean;
+}
 export class ApiFailure extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
+    readonly upgrade?: CapacityUpgrade,
   ) {
     super(message);
   }
@@ -64,6 +96,8 @@ class FoundationClient {
       throw new ApiFailure(
         response.status,
         envelope?.error?.message ?? 'The request could not be completed.',
+        envelope?.error?.code,
+        envelope?.error?.upgrade,
       );
     return envelope.data as T;
   }
@@ -79,7 +113,7 @@ class FoundationClient {
     this.epoch++;
     return data;
   }
-  async signup(input:{name:string;email:string;phone:string;password:string},key:string) {
+  async signup(input:{name:string;email:string;phone:string;password:string;planId?:string;billingInterval?:'monthly'|'yearly'},key:string) {
     const data=await this.request<{accessToken:string;csrfToken:string;user:ConnectedUser;contexts:AuthorizedContext[]}>('/auth/signup',{
       method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(input),
     });

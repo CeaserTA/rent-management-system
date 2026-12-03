@@ -41,6 +41,8 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 .button.dark:hover{background:#0c2530}
 .button.accent{color:#243734;background:#f7a053;border-color:#f7a053}
 .button.accent:hover{background:#ffb36f;border-color:#ffb36f}
+.header-cta{white-space:nowrap}
+.mobile-nav>a.button.accent{min-height:48px;text-align:center;font-weight:650}
 .button.full{width:100%}
 .menu-toggle{display:none;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--line);border-radius:8px;background:white}
 .mobile-nav{display:none}

@@ -4,8 +4,8 @@ import { resolve } from 'node:path';
 import { addSecondsSql, nowSql, parseJson, type SqlClient } from './sql.js';
 import type { z } from 'zod';
 import type { Config } from './config.js';
-import type {PublicSignup, PricingCatalog,planAssignment} from './public-access-contracts.js';
-import {accountPlan,planFeatures,featureDependencies,requestFeatures,requirePlanWrite,requirePlanFeature} from './plan-features.js';
+import type {PublicSignup, PricingCatalog,planAssignment,subscriptionRenewal} from './public-access-contracts.js';
+import {accountPlan,planFeatures,featureDependencies,assertWritable,requirePlanWrite,startTrial} from './plan-features.js';
 import { Database, type DatabaseAdapter } from './database.js';
 import { AuthService, type Context } from './auth.js';
 import { SmtpRecovery } from './recovery.js';
@@ -51,10 +51,35 @@ export class AccountsService {
     await this.database?.close();
   }
   async publicCatalog() {
-    const row=(await this.db.query('SELECT version,currency,plans,expiry_mode AS "expiryMode" FROM platform_pricing_catalog WHERE singleton')).rows[0];
-    if(!row)throw dependency('Pricing is temporarily unavailable.');
-    const plans = parseJson<PricingCatalog['plans']>(row.plans);
-    return {...row,plans:plans.filter(plan=>plan.published),trialSignup:true};
+    const [plansRes, settingsRes] = await Promise.all([
+      this.db.query(
+        'SELECT id,name,description,unit_limit,price_monthly,price_yearly,currency,is_featured,is_contact_only,sort_order FROM plans WHERE is_active=1 ORDER BY sort_order,id',
+      ),
+      this.db.query('SELECT trial_days FROM billing_settings WHERE singleton=1'),
+    ]);
+    if (!plansRes.rows.length) throw dependency('Pricing is temporarily unavailable.');
+    const trialDays = Number(settingsRes.rows[0]?.trial_days ?? 14);
+    const plans = plansRes.rows.map((p: any) => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      unitLimit: p.unit_limit === null || p.unit_limit === undefined ? null : Number(p.unit_limit),
+      monthly: p.price_monthly === null || p.price_monthly === undefined ? null : Number(p.price_monthly),
+      annually: p.price_yearly === null || p.price_yearly === undefined ? null : Number(p.price_yearly),
+      currency: p.currency,
+      isFeatured: Boolean(p.is_featured),
+      isContactOnly: Boolean(p.is_contact_only),
+      sortOrder: Number(p.sort_order),
+      trialDays: p.is_contact_only ? 0 : trialDays,
+      ctaLabel: p.is_contact_only ? 'Contact sales' : `Start ${trialDays}-day trial`,
+    }));
+    return {
+      version: 1,
+      currency: plans[0]?.currency ?? 'UGX',
+      trialDays,
+      plans,
+      trialSignup: true,
+    };
   }
   private async lockPricingOperator(tx: SqlClient, ctx: Context): Promise<boolean> {
     if (tx.dialect === 'mariadb') {
@@ -122,18 +147,10 @@ export class AccountsService {
       const policyValCol = tx.dialect === 'mariadb' ? 'value_json' : 'value';
       for(const [policy,value] of [['R-02',{landlordOwnConfirmation:true,reasonRequired:true,staffSelfApproval:false}],['R-04',{staffApproval:'landlord',delegationEnabled:false}]] as const)await tx.query(`INSERT INTO account_policy_versions(account_id,policy_key,${policyValCol}) VALUES($1,$2,$3)`,[account,policy,JSON.stringify(value)]);
       await tx.query('INSERT INTO public_signup_requests(key_hash,request_hash,user_id,account_id) VALUES($1,$2,$3,$4)',[keyHash,requestHash,user,account]);
-      const catalogRow = (await tx.query(tx.dialect === 'mariadb' ? 'SELECT plans FROM platform_pricing_catalog WHERE singleton LOCK IN SHARE MODE' : 'SELECT plans FROM platform_pricing_catalog WHERE singleton FOR SHARE')).rows[0];
-      const starter=parseJson<Array<{id:string;published?:boolean;trialMonths?:number}>>(catalogRow.plans).find((plan)=>plan.id==='starter');
-      if(!starter?.published||!starter.trialMonths)throw dependency('Starter trial registration is temporarily unavailable.');
-      if (tx.dialect === 'mariadb') {
-        await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at)
-          VALUES($1,'starter','trial',UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL $2 MONTH))`,[account,starter.trialMonths]);
-      } else {
-        await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at)
-          VALUES($1,'starter','trial',statement_timestamp(),((statement_timestamp() AT TIME ZONE 'UTC')+make_interval(months=>$2)) AT TIME ZONE 'UTC')`,[account,starter.trialMonths]);
-      }
+      const trial=await startTrial(tx,account,input.planId,input.billingInterval);
+      await tx.query("INSERT INTO billing_audit_log(actor,actor_user_id,entity,entity_id,field,new_value,request_id) VALUES('landlord',$1,'subscription',$2,'trial',$3,$4)",[user,account,JSON.stringify(trial),requestId]);
       await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,request_id) VALUES($1,$2,$3)',[user,'account.self_registered',requestId]);
-      await tx.query('INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,$3,$4,$5,$6,$7)',[account,user,'account.self_registered','account',account,requestId,JSON.stringify({plan:'starter',trialMonths:starter.trialMonths})]);
+      await tx.query('INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,$3,$4,$5,$6,$7)',[account,user,'account.self_registered','account',account,requestId,JSON.stringify(trial)]);
       return {accountId:account};
     });
   }
@@ -144,18 +161,13 @@ export class AccountsService {
     try{path=decodeURIComponent(path).toLowerCase().replace(/\/+$/,'');}catch{throw bad('Malformed request path.');}
     if(!ctx.accountId||!/^\/api\/v1\/accounts\//.test(path))return;
     const suffix=path.replace(/^\/api\/v1\/accounts\/[^/]+\/?/,'');
-    if(/^(subscription|foundation(?:\/resources)?|capabilities|profile)$/.test(suffix))return;
+    if(method==='GET' && /^(subscription|foundation(?:\/resources)?|capabilities|profile)$/.test(suffix))return;
     await this.db.tx(async tx=>{
       const access=await accountPlan(tx,ctx.accountId!);
-      if(/^support-messages/.test(suffix)){if(access.state!=='expired'&&!access.features.includes('support'))throw new Problem(403,'PLAN_FEATURE_UNAVAILABLE','Your account plan does not include support.');return;} // Help remains available when access expires.
+      if(/^support-messages/.test(suffix))return;
       if(access.blocked)throw new Problem(403,'PLAN_EXPIRED','Plan access has ended. Contact the platform administrator.');
       const readOnlyPost=method==='POST'&&(/^(leases\/[^/]+\/schedule-preview|move-outs\/leases\/[^/]+\/checks|tenants\/[^/]+\/identifiers\/reveal|tenants\/[^/]+\/identity\/[^/]+\/reveal)$/.test(suffix));
-      if(method!=='GET'&&!readOnlyPost)await requirePlanWrite(tx,ctx.accountId!);
-      const required=requestFeatures(path,method,body,query);
-      if(ctx.contextType==='membership'&&ctx.role!=='landlord')required.push('team');
-      if(ctx.role==='coowner')required.push('coowner_access');
-      if(ctx.contextType==='tenant')required.push('tenant_portal');
-      for(const feature of required)await requirePlanFeature(tx,ctx.accountId!,feature);
+      if(method!=='GET'&&!readOnlyPost)assertWritable(access);
     },ctx.accountId);
   }
   async assignPlan(ctx:Context,accountId:string,input:z.infer<typeof planAssignment>,key:string,requestId:string){
@@ -167,19 +179,89 @@ export class AccountsService {
       const ledgerKey=digest('platform.plan:'+accountId+':'+key),hash=digest(canonical(input));
       const prior=(await tx.query('SELECT request_hash,protected_result FROM provisioning_requests WHERE actor_user_id=$1 AND client_key=$2',[ctx.userId,ledgerKey])).rows[0];
       if(prior){if(prior.request_hash!==hash)throw conflict('This plan request has different input.');return parseJson(prior.protected_result);}
-      const current=await accountPlan(tx,accountId);this.version(current.version,input.version);
-      if (tx.dialect === 'mariadb') {
-        await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at,assigned_by)
-          VALUES($1,$2,'active',UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL $3 MONTH),$4)
-          ON DUPLICATE KEY UPDATE plan_id=VALUES(plan_id),access_kind='active',starts_at=VALUES(starts_at),ends_at=VALUES(ends_at),assigned_by=VALUES(assigned_by),version=version+1,updated_at=UTC_TIMESTAMP(6)`,[accountId,input.planId,input.months,ctx.userId]);
-      } else {
-        await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at,assigned_by)
-          VALUES($1,$2,'active',statement_timestamp(),((statement_timestamp() AT TIME ZONE 'UTC')+make_interval(months=>$3)) AT TIME ZONE 'UTC',$4)
-          ON CONFLICT(account_id) DO UPDATE SET plan_id=EXCLUDED.plan_id,access_kind='active',starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,assigned_by=EXCLUDED.assigned_by,version=account_subscriptions.version+1,updated_at=clock_timestamp()`,[accountId,input.planId,input.months,ctx.userId]);
+      const current=await accountPlan(tx,accountId,true);this.version(current.version,input.version);
+      const plan=(await tx.query('SELECT * FROM plans WHERE id=$1 LOCK IN SHARE MODE',[input.planId])).rows[0];
+      if (!plan || (!plan.is_active && plan.id!==current.planId)) throw bad('Choose an active plan.');
+      const samePlan=plan.id===current.planId;
+      const override=input.unitLimitOverride === undefined ? (samePlan ? current.unitLimitOverride : null) : input.unitLimitOverride;
+      const limit=override ?? plan.unit_limit;
+      if(limit!==null && current.usage>limit)throw new Problem(409,'PLAN_LIMIT_TOO_SMALL',
+        `Current usage exceeds the proposed limit by ${current.usage-limit} units. Archive units or set a sufficient override.`);
+      const interval=input.months===12 ? 'yearly' : 'monthly';
+      const sameTerms=samePlan && current.billingInterval===interval;
+      const price=sameTerms ? current.priceAtSignup : interval==='yearly' ? plan.price_yearly : plan.price_monthly;
+      const currency=sameTerms ? current.currency : plan.currency;
+      // Assignment is not a payment or renewal. Preserve the original period end.
+      await tx.query(`UPDATE account_subscriptions SET plan_id=$2,billing_interval=$3,price_at_signup=$4,
+        snapshot_currency=$5,unit_limit_override=$6,assigned_by=$7,version=version+1 WHERE account_id=$1`,
+        [accountId,plan.id,interval,price,currency,override,ctx.userId]);
+      await tx.query(`INSERT INTO account_subscription_events(account_id,plan_id,access_kind,starts_at,ends_at,actor_user_id,reason,request_id)
+        SELECT account_id,plan_id,access_kind,starts_at,ends_at,$2,$3,$4 FROM account_subscriptions WHERE account_id=$1`,
+        [accountId,ctx.userId,input.reason,requestId]);
+      const data=await accountPlan(tx,accountId,true);
+      for(const field of ['planId','billingInterval','priceAtSignup','currency','unitLimitOverride'] as const) {
+        if(current[field]!==data[field])await tx.query(`INSERT INTO billing_audit_log
+          (actor,actor_user_id,entity,entity_id,field,old_value,new_value,request_id)
+          VALUES('manual',$1,'subscription',$2,$3,$4,$5,$6)`,[ctx.userId,accountId,field,JSON.stringify(current[field]),JSON.stringify(data[field]),requestId]);
       }
-      const data=await accountPlan(tx,accountId);
-      await tx.query(`INSERT INTO account_subscription_events(account_id,plan_id,access_kind,starts_at,ends_at,actor_user_id,reason,request_id) VALUES($1,$2,'active',$3,$4,$5,$6,$7)`,[accountId,input.planId,data.startsAt,data.endsAt,ctx.userId,input.reason,requestId]);
       await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',[ctx.userId,'account.plan_assigned',ctx.familyId,requestId]);
+      await tx.query('INSERT INTO provisioning_requests(actor_user_id,client_key,request_hash,protected_result) VALUES($1,$2,$3,$4)',[ctx.userId,ledgerKey,hash,JSON.stringify(data)]);
+      return data;
+    },accountId);
+  }
+  async renewSubscription(ctx:Context,accountId:string,input:z.infer<typeof subscriptionRenewal>,key:string,requestId:string){
+    if(!/^[A-Za-z0-9._:-]{8,128}$/.test(key))throw bad('A valid Idempotency-Key is required.');
+    return this.db.tx(async tx=>{
+      await this.operator(tx,ctx);
+      if(!(await this.lockPricingOperator(tx, ctx)))throw denied();
+      await tx.query('SELECT id FROM landlord_accounts WHERE id=$1 FOR UPDATE',[accountId]);
+      const ledgerKey=digest('platform.renew:'+accountId+':'+key),hash=digest(canonical(input));
+      const prior=(await tx.query('SELECT request_hash,protected_result FROM provisioning_requests WHERE actor_user_id=$1 AND client_key=$2',[ctx.userId,ledgerKey])).rows[0];
+      if(prior){if(prior.request_hash!==hash)throw conflict('This renewal request has different input.');return parseJson(prior.protected_result);}
+      const dupRef=(await tx.query('SELECT id FROM subscription_payment_references WHERE account_id=$1 AND payment_reference=$2',[accountId,input.paymentReference])).rows[0];
+      if(dupRef)throw conflict('This payment reference has already been recorded for this account.');
+      const current=await accountPlan(tx,accountId,true);this.version(current.version,input.version);
+      const targetPlanId=input.planId ?? current.planId;
+      const plan=(await tx.query('SELECT * FROM plans WHERE id=$1 LOCK IN SHARE MODE',[targetPlanId])).rows[0];
+      if (!plan || (!plan.is_active && plan.id!==current.planId)) throw bad('Choose an active plan.');
+      const samePlan=plan.id===current.planId;
+      const override=input.unitLimitOverride === undefined ? (samePlan ? current.unitLimitOverride : null) : input.unitLimitOverride;
+      const limit=override ?? plan.unit_limit;
+      if(limit!==null && current.usage>limit)throw new Problem(409,'PLAN_LIMIT_TOO_SMALL',
+        `Current usage exceeds the proposed limit by ${current.usage-limit} units. Archive units or set a sufficient override.`);
+      const interval=input.billingInterval ?? (current.billingInterval as 'monthly'|'yearly') ?? 'monthly';
+      const catalogPrice=interval==='yearly' ? plan.price_yearly : plan.price_monthly;
+      const amount=input.amount ?? (catalogPrice !== null ? Number(catalogPrice) : null);
+      if(amount===null)throw bad('Specify the agreed amount for a contact-only plan.');
+      const unitSql=interval==='yearly' ? 'YEAR' : 'MONTH';
+      const dates=(await tx.query(
+        `SELECT CASE WHEN $1='active' AND $2>UTC_TIMESTAMP(6) THEN $2 ELSE UTC_TIMESTAMP(6) END AS period_start,
+                DATE_ADD(CASE WHEN $1='active' AND $2>UTC_TIMESTAMP(6) THEN $2 ELSE UTC_TIMESTAMP(6) END, INTERVAL 1 ${unitSql}) AS period_end`,
+        [current.status, current.endsAt.replace('T',' ').replace('Z','')]
+      )).rows[0];
+      await tx.query(
+        `INSERT INTO subscription_payment_references(account_id,plan_id,actor_user_id,payment_reference,request_id,amount,currency,period_start,period_end)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [accountId,plan.id,ctx.userId,input.paymentReference,requestId,amount,plan.currency,dates.period_start,dates.period_end]
+      );
+      await tx.query(
+        `UPDATE account_subscriptions SET plan_id=$2,access_kind='active',status='active',starts_at=$3,ends_at=$4,
+           current_period_end=$4,billing_interval=$5,price_at_signup=$6,snapshot_currency=$7,unit_limit_override=$8,
+           is_test_backfill=0,assigned_by=$9,version=version+1 WHERE account_id=$1`,
+        [accountId,plan.id,dates.period_start,dates.period_end,interval,amount,plan.currency,override,ctx.userId]
+      );
+      await tx.query(
+        `INSERT INTO account_subscription_events(account_id,plan_id,access_kind,starts_at,ends_at,actor_user_id,reason,request_id)
+         VALUES($1,$2,'active',$3,$4,$5,$6,$7)`,
+        [accountId,plan.id,dates.period_start,dates.period_end,ctx.userId,input.reason ?? ('Payment ref: '+input.paymentReference),requestId]
+      );
+      const data=await accountPlan(tx,accountId,true);
+      await tx.query(
+        `INSERT INTO billing_audit_log(actor,actor_user_id,entity,entity_id,field,old_value,new_value,request_id)
+         VALUES('manual',$1,'subscription',$2,'renewal',$3,$4,$5)`,
+        [ctx.userId,accountId,JSON.stringify({status:current.status,endsAt:current.endsAt,planId:current.planId}),JSON.stringify({status:data.status,endsAt:data.endsAt,planId:data.planId,paymentReference:input.paymentReference,amount,currency:plan.currency}),requestId]
+      );
+      await tx.query('INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',[ctx.userId,'account.subscription_renewed',ctx.familyId,requestId]);
       await tx.query('INSERT INTO provisioning_requests(actor_user_id,client_key,request_hash,protected_result) VALUES($1,$2,$3,$4)',[ctx.userId,ledgerKey,hash,JSON.stringify(data)]);
       return data;
     },accountId);
@@ -419,7 +501,6 @@ export class AccountsService {
   ) {
     const seen = new Set<string>();
     if (role === 'coowner') {
-      await requirePlanFeature(tx,account,'coowner_access');
       if (!partyId || !grants.length)
         throw bad('Co-owner access requires an ownership party and explicit property permissions.');
       if (
@@ -637,6 +718,8 @@ export class AccountsService {
         "INSERT INTO landlord_accounts(id,principal_user_id,name,state,default_currency,timezone,locale) VALUES($1,$2,$3,'draft',$4,$5,$6)",
         [account, user.id, input.name, input.defaultCurrency, input.timezone, input.locale],
       );
+      const trial=await startTrial(tx,account,input.planId,input.billingInterval);
+      await tx.query("INSERT INTO billing_audit_log(actor,actor_user_id,entity,entity_id,field,new_value,request_id) VALUES('manual',$1,'subscription',$2,'trial',$3,$4)",[ctx.userId,account,JSON.stringify(trial),requestId]);
       await tx.query("SELECT set_config('app.account_id',$1,true)", [account]);
       await tx.query(
         'INSERT INTO ownership_parties(id,account_id,party_type,legal_name,email) VALUES($1,$2,$3,$4,$5)',
@@ -1210,7 +1293,7 @@ export class AccountsService {
       ).rows[0];
       if (!i || i.state !== 'pending' || new Date(i.expires_at).getTime() <= Date.now())
         throw new Problem(422, 'INVALID_INVITATION', 'Invitation is invalid or expired.');
-        if(i.role_code!=='landlord'){await requirePlanWrite(tx,account);await requirePlanFeature(tx,account,'team');if(i.role_code==='coowner')await requirePlanFeature(tx,account,'coowner_access');}
+        if(i.role_code!=='landlord')await requirePlanWrite(tx,account);
       const user = (await tx.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [i.to_user_id]))
         .rows[0];
       if (user.status !== 'active') throw denied();

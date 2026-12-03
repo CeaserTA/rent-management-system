@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { BrandLogo } from './brand-logo';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  Activity, BarChart3, Bell, Building2, ChevronRight, ClipboardCheck,
+  Activity, BarChart3, Bell, Building2, Car, ChevronRight, ClipboardCheck,
   DoorOpen, FileText, FolderOpen, Home, Landmark, LayoutDashboard,
   LifeBuoy, LogOut, Menu, Search, Settings, Users, Wallet, X,
 } from 'lucide-react';
@@ -13,6 +13,7 @@ import { Drawer, Field, Input, LogoutConfirmDialog, Select } from './ui';
 export const landlordNavigation = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, group: 'WORKSPACE' },
   { id: 'properties', label: 'Buildings', icon: Building2, group: 'WORKSPACE' },
+  { id: 'parking', label: 'Parking', icon: Car, group: 'WORKSPACE' },
   { id: 'tenants', label: 'Tenants', icon: Users, group: 'WORKSPACE' },
   { id: 'leases', label: 'Leases', icon: FileText, group: 'WORKSPACE' },
   { id: 'invoices', label: 'Invoices', icon: FolderOpen, group: 'FINANCES' },

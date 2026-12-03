@@ -1,5 +1,5 @@
-import { isoString, nowSql, parseJson, type SqlClient } from './sql.js';
-import {Problem,dependency,missing} from './errors.js';
+import { isoString, type SqlClient } from './sql.js';
+import {Problem,bad,dependency} from './errors.js';
 
 // Supported operations are code-defined; plan membership and labels are stored in the catalog.
 export const planFeatures=[
@@ -27,31 +27,98 @@ export const planFeatures=[
 ] as const;
 export type PlanFeature=typeof planFeatures[number]['key'];
 export const featureDependencies:Partial<Record<PlanFeature,PlanFeature[]>>={leases:['buildings','tenants'],invoices:['leases'],cash_records:['invoices'],deposits:['leases'],expenses:['buildings'],dashboard:['buildings','invoices','cash_records'],approvals:['team','expenses'],tenant_portal:['leases'],reminders:['invoices'],reports:['dashboard','expenses'],joint_ownership:['buildings'],coowner_access:['team','joint_ownership'],ownership_reports:['reports'],accounting_tax:['reports'],report_snapshots:['reports']};
-export type PlanAccess={version:number;planId:string|null;planName:string;state:'legacy'|'trial'|'active'|'expired';startsAt:string|null;endsAt:string|null;features:PlanFeature[];readOnly:boolean;blocked:boolean};
+// A locking read is used only after the caller has locked landlord_accounts.
+export async function getLimits(tx: SqlClient, accountId: string, currentRead = false) {
+  const lock = currentRead ? ' LOCK IN SHARE MODE' : '';
+  const row = (await tx.query(`SELECT s.version,s.plan_id,s.starts_at,s.current_period_end,s.status,
+      s.billing_interval,s.price_at_signup,s.snapshot_currency,s.unit_limit_override,p.name,p.unit_limit,
+      b.upgrade_warning_threshold_percent,c.expiry_mode,
+      UTC_TIMESTAMP(6)>=s.current_period_end AS elapsed,
+      UTC_TIMESTAMP(6)>=DATE_ADD(s.current_period_end,INTERVAL b.past_due_grace_days DAY) AS after_grace
+    FROM account_subscriptions s JOIN plans p ON p.id=s.plan_id
+    JOIN billing_settings b ON b.singleton=1 JOIN platform_pricing_catalog c ON c.singleton=1
+    WHERE s.account_id=$1` + lock, [accountId])).rows[0];
+  if (!row?.status || !row.current_period_end) {
+    throw new Problem(403, 'SUBSCRIPTION_REQUIRED', 'Contact the platform administrator to configure your subscription.');
+  }
+  const usage = Number((await tx.query("SELECT COUNT(*) AS n FROM units WHERE account_id=$1 AND state='active'" + lock, [accountId])).rows[0].n);
+  const effectiveLimit = row.unit_limit_override ?? row.unit_limit;
+  const status = row.elapsed && row.status !== 'cancelled' ? 'past_due' : row.status;
+  const delinquent = status === 'past_due' && Boolean(row.after_grace);
+  const cancelled = status === 'cancelled' && Boolean(row.elapsed);
+  const blocked = cancelled && row.expiry_mode === 'blocked';
+  const readOnly = delinquent || (cancelled && row.expiry_mode === 'read_only');
+  return {
+    version:row.version, planId:row.plan_id, planName:row.name, status, billingInterval:row.billing_interval,
+    priceAtSignup:row.price_at_signup, currency:row.snapshot_currency, unitLimitOverride:row.unit_limit_override,
+    startsAt:isoString(row.starts_at), endsAt:isoString(row.current_period_end), usage, effectiveLimit,
+    warningThreshold:row.upgrade_warning_threshold_percent,
+    nearLimit:effectiveLimit !== null && usage * 100 >= effectiveLimit * row.upgrade_warning_threshold_percent,
+    // Keep the current dashboard response shape until the presentation stage.
+    state:readOnly || blocked ? 'expired' : status, features:planFeatures.map(feature=>feature.key), readOnly, blocked,
+  };
+}
 
-export async function accountPlan(tx:SqlClient,accountId:string):Promise<PlanAccess>{
-  await tx.query("SELECT set_config('app.account_id',$1,true)",[accountId]);
-  const row=(await tx.query(`SELECT a.id,s.version,s.plan_id,s.access_kind,s.starts_at,s.ends_at,
-    s.ends_at<=${nowSql(tx)} AS expired,c.plans,c.expiry_mode
-    FROM landlord_accounts a CROSS JOIN platform_pricing_catalog c LEFT JOIN account_subscriptions s ON s.account_id=a.id
-    WHERE a.id=$1 AND c.singleton`,[accountId])).rows[0];
-  if(!row)throw missing();
-  if(!row.plan_id)return {version:0,planId:null,planName:'Administrator-managed access',state:'legacy',startsAt:null,endsAt:null,features:planFeatures.map(feature=>feature.key),readOnly:false,blocked:false};
-  const plans=parseJson<Array<{id:string;name:string;capabilities?:Array<{key:PlanFeature}>}>>(row.plans);
-  const plan=plans.find((plan)=>plan.id===row.plan_id);
-  if(!plan||!Array.isArray(plan.capabilities))throw dependency('Plan settings are unavailable.');
-  const expired=Boolean(row.expired);
-  return {version:row.version,planId:row.plan_id,planName:plan.name,state:expired?'expired':row.access_kind,
-    startsAt:isoString(row.starts_at),endsAt:isoString(row.ends_at),features:plan.capabilities.map((feature)=>feature.key),readOnly:expired&&row.expiry_mode==='read_only',blocked:expired&&row.expiry_mode==='blocked'};
+export const accountPlan = getLimits;
+
+export function assertWritable(access: Awaited<ReturnType<typeof getLimits>>) {
+  if (access.readOnly || access.blocked) throw new Problem(403,'PLAN_EXPIRED','Your subscription has ended. Contact the platform administrator to resume changes.');
 }
-export async function requirePlanFeature(tx:SqlClient,accountId:string,key:PlanFeature){
-  const plan=await accountPlan(tx,accountId);
-  if(plan.blocked)throw new Problem(403,'PLAN_EXPIRED','Plan access has ended. Contact the platform administrator to activate a plan.');
-  if(!plan.features.includes(key))throw new Problem(403,'PLAN_FEATURE_UNAVAILABLE','Your account plan does not include this feature. Contact the platform administrator.');
+
+export async function requirePlanWrite(tx:SqlClient,accountId:string) {
+  assertWritable(await getLimits(tx,accountId));
 }
-export async function requirePlanWrite(tx:SqlClient,accountId:string){
-  const plan=await accountPlan(tx,accountId);
-  if(plan.readOnly||plan.blocked)throw new Problem(403,'PLAN_EXPIRED','Plan access has ended. Your existing records are retained; contact the platform administrator.');
+
+export async function startTrial(tx: SqlClient, accountId: string, planId?: string, interval: 'monthly'|'yearly' = 'monthly') {
+  const plan = (await tx.query(`SELECT p.*,b.trial_days FROM plans p JOIN billing_settings b ON b.singleton=1
+    WHERE p.is_active=1 AND p.is_contact_only=0 AND ($1 IS NULL OR p.id=$1)
+    ORDER BY p.sort_order LIMIT 1 LOCK IN SHARE MODE`, [planId ?? null])).rows[0];
+  if (!plan) throw bad('Select an available self-service plan.');
+  const price = interval === 'yearly' ? plan.price_yearly : plan.price_monthly;
+  if (price === null) throw dependency('The selected interval has no published price.');
+  await tx.query(`INSERT INTO account_subscriptions(account_id,plan_id,access_kind,status,starts_at,ends_at,
+    current_period_end,billing_interval,price_at_signup,snapshot_currency)
+    VALUES($1,$2,'trial','trial',UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL $3 DAY),
+      DATE_ADD(UTC_TIMESTAMP(6), INTERVAL $3 DAY),$4,$5,$6)`,
+    [accountId,plan.id,plan.trial_days,interval,price,plan.currency]);
+  return {plan:plan.id, trialDays:plan.trial_days, billingInterval:interval, priceAtSignup:price, currency:plan.currency};
+}
+
+export class CapacityDenied extends Problem {
+  constructor(message:string, readonly upgrade: Record<string,unknown>) {
+    super(409,'UNIT_LIMIT_REACHED',message);
+  }
+}
+
+// Requires the account write lock. Future restore operations must use this check too.
+export async function canAddUnit(tx: SqlClient, accountId: string) {
+  const access = await getLimits(tx,accountId,true);
+  assertWritable(access);
+  if (access.effectiveLimit === null || access.usage < access.effectiveLimit) return;
+  const next = (await tx.query(`SELECT id,name,unit_limit,price_monthly,price_yearly,currency,is_contact_only FROM plans
+    WHERE is_active=1 AND id<>$1 AND (unit_limit IS NULL OR unit_limit>$2)
+    ORDER BY unit_limit IS NULL,unit_limit,sort_order LIMIT 1 LOCK IN SHARE MODE`, [access.planId,access.usage])).rows[0];
+  const price = access.billingInterval === 'yearly' ? next?.price_yearly : next?.price_monthly;
+  const contact = !next || next.is_contact_only || next.unit_limit === null || price == null;
+  const saving = !contact && access.priceAtSignup != null && access.currency === next.currency
+    ? Math.max(0,Number((Number(access.priceAtSignup)/access.effectiveLimit - Number(price)/next.unit_limit).toFixed(2))) : null;
+  const message = `Your plan allows ${access.effectiveLimit} active units. ` + (contact ? 'Contact sales.' :
+    `${next.name} allows ${next.unit_limit} units for ${next.currency} ${Number(price).toLocaleString('en')} (${access.billingInterval}).`);
+  throw new CapacityDenied(message, {usage:access.usage,limit:access.effectiveLimit,planId:next?.id ?? null,
+    name:next?.name ?? null, price:contact ? null : price, currency:next?.currency ?? null, interval:access.billingInterval,
+    savingPerIncludedUnit:saving, contactSales:Boolean(contact)});
+}
+
+export async function recordCapacityDenial(tx:SqlClient, accountId:string, actor:string, requestId:string) {
+  const hour = (await tx.query("SELECT DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-%d %H:00:00') AS hour_utc")).rows[0].hour_utc;
+  await tx.query(`INSERT INTO capacity_denial_counts(account_id,hour_utc) VALUES($1,$2)
+    ON DUPLICATE KEY UPDATE denial_count=denial_count+1`,[accountId,hour]);
+  const bucket=(await tx.query('SELECT audit_id FROM capacity_denial_counts WHERE account_id=$1 AND hour_utc=$2 FOR UPDATE',[accountId,hour])).rows[0];
+  if (bucket.audit_id === null) {
+    await tx.query(`INSERT INTO billing_audit_log(actor,actor_user_id,entity,entity_id,field,new_value,request_id)
+      VALUES('landlord',$1,'capacity',$2,'denied',JSON_OBJECT('hourUtc',$3),$4)`,[actor,accountId,hour,requestId]);
+    await tx.query('UPDATE capacity_denial_counts SET audit_id=LAST_INSERT_ID() WHERE account_id=$1 AND hour_utc=$2',[accountId,hour]);
+  }
 }
 
 export function requestFeatures(path:string,method:string,body:Record<string,unknown>={},query:Record<string,unknown>={}):PlanFeature[]{

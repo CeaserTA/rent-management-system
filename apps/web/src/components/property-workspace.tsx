@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Plus } from 'lucide-react';
+import { ApiFailure, type CapacityUpgrade } from '@/lib/foundation-client';
 import {
   propertiesClient,
   type Property,
@@ -114,7 +115,8 @@ export function PropertyWorkspace({
     [editingUnit, setEditingUnit] = useState<Unit | null>(null),
     [editingArrangement, setEditingArrangement] = useState<Arrangement | null>(null),
     [reservationUnit, setReservationUnit] = useState<Unit | null>(null),
-    [editingReservation, setEditingReservation] = useState<Reservation | null>(null);
+    [editingReservation, setEditingReservation] = useState<Reservation | null>(null),
+    [upgradePrompt, setUpgradePrompt] = useState<{ message: string; upgrade: CapacityUpgrade } | null>(null);
   const [error, setError] = useState(''),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
@@ -1016,10 +1018,71 @@ export function PropertyWorkspace({
           currency={selected.currency}
           onCancel={() => setMode(null)}
           onSave={async (input) => {
-            await propertiesClient.unit(accountId, selected.id, editingUnit, input);
-            await done('Unit defaults saved.');
+            try {
+              await propertiesClient.unit(accountId, selected.id, editingUnit, input);
+              await done('Unit defaults saved.');
+            } catch (e) {
+              if (e instanceof ApiFailure && e.code === 'UNIT_LIMIT_REACHED' && e.upgrade) {
+                setMode(null);
+                setUpgradePrompt({ message: e.message, upgrade: e.upgrade });
+                return;
+              }
+              throw e;
+            }
           }}
         />
+      )}
+      {upgradePrompt && (
+        <Drawer
+          title="Active unit limit reached"
+          description={`You are currently using ${upgradePrompt.upgrade.usage} of ${upgradePrompt.upgrade.limit} active units.`}
+          onClose={() => setUpgradePrompt(null)}
+        >
+          <div className="form-fields">
+            <Alert tone="error">{upgradePrompt.message}</Alert>
+            {upgradePrompt.upgrade.contactSales ? (
+              <>
+                <p>
+                  Your portfolio has reached the maximum self-serve unit tier. Contact our sales team to configure an
+                  Enterprise plan with unlimited active units.
+                </p>
+                <div className="inline-actions">
+                  <a
+                    className="button primary"
+                    href={(process.env.NEXT_PUBLIC_LANDING_URL ?? 'http://127.0.0.1:3001') + '/?source=enterprise#contact'}
+                  >
+                    Contact sales
+                  </a>
+                  <Button variant="secondary" onClick={() => setUpgradePrompt(null)}>
+                    Close
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p>
+                  Upgrade to <strong>{upgradePrompt.upgrade.name}</strong> for{' '}
+                  <strong>
+                    {upgradePrompt.upgrade.currency}{' '}
+                    {Number(upgradePrompt.upgrade.price ?? 0).toLocaleString('en')} / {upgradePrompt.upgrade.interval}
+                  </strong>
+                  {upgradePrompt.upgrade.savingPerIncludedUnit != null && upgradePrompt.upgrade.savingPerIncludedUnit > 0
+                    ? ` — saving ${upgradePrompt.upgrade.currency} ${upgradePrompt.upgrade.savingPerIncludedUnit.toLocaleString('en')} per included unit.`
+                    : '.'}
+                </p>
+                <p className="muted">
+                  Existing units, tenants, invoices, and payments remain fully accessible. Contact the platform
+                  administrator or open Support to activate your upgrade.
+                </p>
+                <div className="inline-actions">
+                  <Button variant="secondary" onClick={() => setUpgradePrompt(null)}>
+                    Close
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </Drawer>
       )}
       {mode === 'ownership' && selected && (
         <OwnershipForm

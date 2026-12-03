@@ -1,0 +1,21 @@
+CREATE TABLE contact_enquiries (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY DEFAULT (UUID()),
+  source ENUM('general','enterprise') NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  phone VARCHAR(40) NULL,
+  company VARCHAR(200) NULL,
+  unit_count INT UNSIGNED NULL,
+  message VARCHAR(4000) NOT NULL,
+  status ENUM('new','in_progress','resolved','spam') NOT NULL DEFAULT 'new',
+  assigned_to CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL REFERENCES users(id),
+  internal_notes TEXT NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  resolved_at DATETIME(6) NULL,
+  request_ip_hash BINARY(32) NOT NULL,
+  user_agent VARCHAR(512) NULL,
+  KEY enquiry_created (created_at,id),
+  KEY enquiry_queue (status,source,created_at,id),
+  KEY enquiry_rate (request_ip_hash,created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

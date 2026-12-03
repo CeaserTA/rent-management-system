@@ -10,6 +10,7 @@ import { LandlordDashboard } from './landlord-dashboard';
 import { LandlordSupport } from './support';
 import { ConnectedAudit } from './connected-audit';
 import { PropertyWorkspace } from './property-workspace';
+import { ParkingWorkspace, TenantParkingSection } from './parking-workspace';
 import { TenantWorkspace } from './tenant-workspace';
 import { TenantPortal } from './tenant-portal';
 import { LeaseWorkspace } from './lease-workspace';
@@ -268,6 +269,16 @@ export function ConnectedWorkspace() {
         </Alert>
         </>}
         {error && <Alert tone="error">{error}</Alert>}
+        {active && plan && plan.readOnly && (
+          <Alert tone="error">
+            <strong>Subscription past due (read-only):</strong> Your subscription period has ended. Existing records remain visible; contact the platform administrator to renew and resume changes.
+          </Alert>
+        )}
+        {active && plan && !plan.readOnly && !plan.blocked && plan.nearLimit && plan.effectiveLimit !== null && plan.effectiveLimit !== undefined && (
+          <Alert>
+            <strong>Active unit limit ({plan.usage ?? 0} / {plan.effectiveLimit}):</strong> You are nearing your {plan.planName} unit limit. Existing units, tenants, invoices, and payments remain unaffected; contact the platform administrator to upgrade before adding more units.
+          </Alert>
+        )}
         {!isLandlord&&active&&plan&&(!roleAvailable||plan.blocked)&&<Alert>This account plan does not currently include your workspace access. Contact the landlord or platform administrator. Your sign-in and account security remain available.</Alert>}
         {message && <Alert tone="success">{message}</Alert>}
         {busy && !user && (
@@ -507,8 +518,18 @@ export function ConnectedWorkspace() {
                 }}
               />
             )}
+            {active?.contextType === 'membership' && details && visible(['parking']) && (
+              <ParkingWorkspace
+                key={'parking:' + active.contextId}
+                accountId={active.accountId}
+                readOnly={active.role === 'coowner'}
+              />
+            )}
             {active?.contextType === 'tenant' && active.tenantId && roleAvailable && !plan?.blocked && (
-              <TenantPortal key={'portal:' + active.contextId} accountId={active.accountId} />
+              <>
+                <TenantPortal key={'portal:' + active.contextId} accountId={active.accountId} />
+                <TenantParkingSection key={'tparking:' + active.contextId} accountId={active.accountId} />
+              </>
             )}
             {active && (active.contextType === 'membership' || active.tenantId) && visible(['leases', 'move-outs']) && (
               <LeaseWorkspace

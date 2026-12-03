@@ -5,7 +5,7 @@ import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { Commands } from './commands.js';
 import { Policy } from './policy.js';
-import {requirePlanFeature} from './plan-features.js';
+import {canAddUnit, CapacityDenied, recordCapacityDenial} from './plan-features.js';
 import { bad, denied, missing, conflict, unauthorized, Problem } from './errors.js';
 import {
   decimalUnits,
@@ -473,8 +473,8 @@ export class PropertiesService {
             unitColumns +
             `,
      CASE
-       WHEN EXISTS(SELECT 1 FROM occupancy_blocks b WHERE b.account_id=u.account_id AND b.unit_id=u.id AND b.block_state='active' AND b.block_kind='lease' AND b.start_on<=$3 AND (b.end_exclusive IS NULL OR b.end_exclusive>$3)) THEN 'occupied'
-       WHEN EXISTS(SELECT 1 FROM occupancy_blocks b JOIN unit_reservations r ON r.account_id=b.account_id AND r.id=b.reservation_id WHERE b.account_id=u.account_id AND b.unit_id=u.id AND b.block_state='active' AND b.block_kind='reservation' AND r.state='active' AND r.expires_at>UTC_TIMESTAMP(6) AND b.start_on<=$3 AND (b.end_exclusive IS NULL OR b.end_exclusive>$3)) THEN 'reserved'
+       WHEN EXISTS(SELECT 1 FROM occupancy_blocks b WHERE b.account_id=u.account_id AND b.unit_id=u.id AND b.block_state='committed' AND b.lease_id IS NOT NULL AND b.start_on<=$3 AND (b.end_exclusive IS NULL OR b.end_exclusive>$3)) THEN 'occupied'
+       WHEN EXISTS(SELECT 1 FROM occupancy_blocks b JOIN unit_reservations r ON r.account_id=b.account_id AND r.id=b.reservation_id WHERE b.account_id=u.account_id AND b.unit_id=u.id AND b.block_state='committed' AND b.reservation_id IS NOT NULL AND r.state='active' AND r.expires_at>UTC_TIMESTAMP(6) AND b.start_on<=$3 AND (b.end_exclusive IS NULL OR b.end_exclusive>$3)) THEN 'reserved'
        ELSE 'vacant'
      END AS occupancy
      FROM units u WHERE u.account_id=$1 AND u.property_id=$2 ORDER BY LOWER(u.name),u.id`,
@@ -534,7 +534,8 @@ export class PropertiesService {
           const p = await this.property(tx, ctx, propertyId, true);
           this.mutable(p);
           await this.checkMoney(tx, p.currency, input);
-          if (version === undefined)
+          if (version === undefined) {
+            await canAddUnit(tx,ctx.accountId!);
             await tx.query(
               'INSERT INTO units(id,account_id,property_id,name,floor_wing,bedrooms,bathrooms,base_rent,default_deposit,currency) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
               [
@@ -550,7 +551,7 @@ export class PropertiesService {
                 p.currency,
               ],
             );
-          else {
+          } else {
             const row = (
               await tx.query(
                 'SELECT version,state FROM units WHERE account_id=$1 AND property_id=$2 AND id=$3 FOR UPDATE',
@@ -585,7 +586,13 @@ export class PropertiesService {
         },
         version === undefined ? 201 : 200,
       ),
-    );
+    ).catch(async error => {
+      if (error instanceof CapacityDenied) {
+        // Commands.run has already rolled back. Commit this denial before returning it.
+        await this.db.tx(tx => recordCapacityDenial(tx,ctx.accountId!,ctx.userId,requestId),ctx.accountId);
+      }
+      throw error;
+    });
   }
   async archiveUnit(
     ctx: Context,
@@ -617,6 +624,12 @@ export class PropertiesService {
           if (!row) throw missing();
           this.version(row.version, version);
           this.mutable(row);
+          // Active (including future-dated) and draft/pending leases commit the unit; ended/terminated do not.
+          const lease = (await tx.query("SELECT id,state FROM leases WHERE account_id=$1 AND unit_id=$2 AND state IN ('active','draft') ORDER BY start_on,id LIMIT 1 FOR UPDATE",[ctx.accountId,id])).rows[0];
+          if (lease) throw conflict(`End ${lease.state} lease ${lease.id} before archiving this unit.`);
+          const reservation = (await tx.query("SELECT id FROM unit_reservations WHERE account_id=$1 AND unit_id=$2 AND state='active' AND expires_at>UTC_TIMESTAMP(6) ORDER BY start_on,id LIMIT 1 FOR UPDATE",[ctx.accountId,id])).rows[0];
+          if (reservation) throw conflict('End reservation '+reservation.id+' before archiving this unit.');
+
           await tx.query(
             "UPDATE units SET state='archived',version=version+1 WHERE account_id=$1 AND id=$2",
             [ctx.accountId, id],
@@ -862,7 +875,6 @@ export class PropertiesService {
               [ctx.accountId, id],
             );
           }
-          if(input.shares.length>1)await requirePlanFeature(tx,ctx.accountId!,'joint_ownership');
           for (const share of input.shares) {
             if (
               !(
@@ -941,7 +953,6 @@ export class PropertiesService {
               [ctx.accountId, id],
             )
           ).rows;
-          if(shares.length>1)await requirePlanFeature(tx,ctx.accountId!,'joint_ownership');
           if (
             shares.reduce((sum, s) => sum + decimalUnits(s.percentage, 6), 0n) !== 100000000n ||
             !shares.some((s) => s.party_id === root.landlord_party_id)

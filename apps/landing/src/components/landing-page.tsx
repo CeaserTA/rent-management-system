@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import {useRef, useState} from 'react';
-import {ArrowDown, ArrowRight, BarChart3, Building2, Check, CheckCircle2, ChevronDown, Menu, ReceiptText, ShieldCheck, Users, Wallet, X} from 'lucide-react';
+import {ArrowDown, ArrowRight, ArrowUp, BarChart3, Building2, Check, CheckCircle2, ChevronDown, Menu, ReceiptText, ShieldCheck, Users, Wallet, X} from 'lucide-react';
 import {questions} from '@/lib/site-content';
 import {workspaceLinks} from '@/lib/workspace-links';
 import {PublicPricing} from './public-pricing';
@@ -36,9 +36,13 @@ export function LandingPage() {
       <div className="container header-inner">
         <a href="#home" className="site-brand" aria-label="Rent Management System home"><Image src="/brand/logo.png" width={190} height={75} priority alt="Rent Management System" /></a>
         <nav className="desktop-nav" aria-label="Main navigation"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a><a href="#faq">FAQs</a><a href="#contact">Contact</a></nav>
-        <div className="header-actions"><a className="button text-button sign-in" href={links.signin}>Sign in</a><button ref={menuButton} className="menu-toggle" aria-expanded={menu} aria-controls={menu ? 'mobile-navigation' : undefined} aria-label={menu ? 'Close navigation' : 'Open navigation'} onClick={() => setMenu(value => !value)}>{menu ? <X size={23} /> : <Menu size={23} />}</button></div>
+        <div className="header-actions">
+          <a className="button text-button sign-in" href={links.signin}>Sign in</a>
+          <a className="button accent header-cta" href={links.signup}>Get started free</a>
+          <button ref={menuButton} className="menu-toggle" aria-expanded={menu} aria-controls={menu ? 'mobile-navigation' : undefined} aria-label={menu ? 'Close navigation' : 'Open navigation'} onClick={() => setMenu(value => !value)}>{menu ? <X size={23} /> : <Menu size={23} />}</button>
+        </div>
       </div>
-      {menu && <nav id="mobile-navigation" className="mobile-nav" aria-label="Mobile navigation" onKeyDown={event => {if (event.key === 'Escape') {setMenu(false);menuButton.current?.focus();}}}>{[['Features','#features'], ['How it works','#how-it-works'], ['Pricing','#pricing'], ['FAQs','#faq'], ['Contact','#contact']].map(([label, href]) => <a href={href} key={href} onClick={() => setMenu(false)}>{label}</a>)}<a href={links.signin}>Sign in</a></nav>}
+      {menu && <nav id="mobile-navigation" className="mobile-nav" aria-label="Mobile navigation" onKeyDown={event => {if (event.key === 'Escape') {setMenu(false);menuButton.current?.focus();}}}>{[['Features','#features'], ['How it works','#how-it-works'], ['Pricing','#pricing'], ['FAQs','#faq'], ['Contact','#contact']].map(([label, href]) => <a href={href} key={href} onClick={() => setMenu(false)}>{label}</a>)}<a href={links.signin}>Sign in</a><a className="button accent" href={links.signup}>Get started free</a></nav>}
     </header>
 
     <main id="main-content">
@@ -90,7 +94,7 @@ export function LandingPage() {
 
       <PublicPricing signupUrl={links.signup} />
 
-      <section className="section faq-section" id="faq" aria-labelledby="faq-title"><div className="container faq-grid"><div className="section-heading"><h2 id="faq-title">Good questions.<br />Clear answers.</h2><p>Get to know the workspace before you get started.</p></div><div className="faq-list">{questions.map((item,index) => <article className="faq-item" data-open={openQuestion === index} key={item.question}><h3><button aria-expanded={openQuestion === index} aria-controls={'faq-answer-' + index} onClick={() => setOpenQuestion(value => value === index ? null : index)}>{item.question}<ChevronDown size={20} aria-hidden="true" /></button></h3><div className="faq-answer" id={'faq-answer-' + index} data-open={openQuestion === index} aria-hidden={openQuestion !== index}><div className="faq-answer-inner"><p>{item.answer}</p></div></div></article>)}</div></div></section>
+      <section className="section faq-section" id="faq" aria-labelledby="faq-title"><div className="container faq-grid"><div className="section-heading"><h2 id="faq-title">FAQs</h2><p>Get to know the workspace before you get started.</p></div><div className="faq-list">{questions.map((item,index) => <article className="faq-item" data-open={openQuestion === index} key={item.question}><h3><button aria-expanded={openQuestion === index} aria-controls={'faq-answer-' + index} onClick={() => setOpenQuestion(value => value === index ? null : index)}>{item.question}<ChevronDown size={20} aria-hidden="true" /></button></h3><div className="faq-answer" id={'faq-answer-' + index} data-open={openQuestion === index} aria-hidden={openQuestion !== index}><div className="faq-answer-inner"><p>{item.answer}</p></div></div></article>)}</div></div></section>
 
       <ContactSection />
 
@@ -103,6 +107,6 @@ export function LandingPage() {
         <div className="footer-group"><h3>Support</h3><a href="#faq">Help & FAQs</a><a href="#contact">Contact us</a></div>
         <div className="footer-group footer-account"><h3>Account</h3><a href={links.signin}>Sign in</a><a className="footer-create" href={links.signup}>Get started free</a><a href={links.signin}>Platform admin</a></div>
       </nav>
-    </div><div className="container footer-bottom"><span>© {new Date().getFullYear()} Rent Management System. Built for independent landlords.</span><a className="footer-top" href="#home">Back to top<ArrowRight size={15} aria-hidden="true" /></a></div></footer>
+    </div><div className="container footer-bottom"><span>© {new Date().getFullYear()} Rent Management System. Built for independent landlords.</span><a className="footer-top" href="#home">Back to top<ArrowUp size={15} aria-hidden="true" /></a></div></footer>
   </>;
 }

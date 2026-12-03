@@ -616,10 +616,10 @@ mariaTest('Guarded lease lifecycle, invoice/payment projections, move-out closur
       const terms1 = randomUUID();
       const terms2 = randomUUID();
 
-      // Verify CR-010 accountPlan() on MariaDB 10.6 with a Starter 1-month trial
+      // Verify relational accountPlan() / getLimits() on MariaDB 10.6 with a Starter 14-day trial
       await tx.query(
-        `INSERT INTO account_subscriptions(account_id,plan_id,access_kind,starts_at,ends_at)
-         VALUES($1,'starter','trial',UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 MONTH))`,
+        `INSERT INTO account_subscriptions(account_id,plan_id,access_kind,status,starts_at,ends_at,current_period_end,billing_interval,price_at_signup,snapshot_currency)
+         VALUES($1,'starter','trial','trial',UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 14 DAY),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 14 DAY),'monthly',90000,'UGX')`,
         [a.accountId],
       );
       const plan = await accountPlan(tx, a.accountId);

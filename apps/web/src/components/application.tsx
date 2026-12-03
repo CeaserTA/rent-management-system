@@ -570,8 +570,8 @@ export function Application() {
 function Auth() {
   const path = usePathname(), router = useRouter();
   const signupRequest=useRef({input:'',key:''});
-  const [trial,setTrial]=useState<{name:string;trialMonths:number}|null>(null),[trialError,setTrialError]=useState('');
-  useEffect(()=>{if(path!=='/signup')return;let current=true;setTrialError('');foundationClient.request<{plans:{id:string;name:string;trialMonths:number}[]}>('/public/billing',{credentials:'omit'}).then(data=>{const starter=data.plans.find(plan=>plan.id==='starter');if(!starter?.trialMonths)throw Error();if(current)setTrial(starter);}).catch(()=>{if(current)setTrialError('Trial settings could not be loaded. Refresh the page to try again.');});return()=>{current=false;};},[path]);
+  const [signupCatalog,setSignupCatalog]=useState<{trialDays:number;plans:{id:string;name:string;unitLimit:number|null;monthly:number|null;annually:number|null;currency?:string;isContactOnly?:boolean}[]}|null>(null),[selectedPlan,setSelectedPlan]=useState(''),[selectedInterval,setSelectedInterval]=useState<'monthly'|'yearly'>('monthly'),[trialError,setTrialError]=useState('');
+  useEffect(()=>{if(path!=='/signup')return;let current=true;setTrialError('');const params=new URLSearchParams(window.location.search);const requested=params.get('plan');const reqInterval=params.get('interval');if(reqInterval==='yearly'||reqInterval==='monthly')setSelectedInterval(reqInterval);foundationClient.request<{trialDays?:number;plans:{id:string;name:string;unitLimit?:number|null;monthly?:number|null;annually?:number|null;currency?:string;isContactOnly?:boolean;trialDays?:number;trialMonths?:number}[]}>('/public/billing',{credentials:'omit'}).then(data=>{const selfServe=(data.plans??[]).filter(plan=>!plan.isContactOnly);if(!selfServe.length)throw Error();const chosen=selfServe.find(plan=>plan.id===requested)??selfServe[0];if(current){setSignupCatalog({trialDays:data.trialDays??chosen.trialDays??14,plans:selfServe.map(p=>({id:p.id,name:p.name,unitLimit:p.unitLimit??null,monthly:p.monthly??null,annually:p.annually??null,currency:p.currency}))});setSelectedPlan(chosen.id);}}).catch(()=>{if(current)setTrialError('Trial settings could not be loaded. Refresh the page to try again.');});return()=>{current=false;};},[path]);
   const [feedback, setFeedback] = useState(''),
     [expired, setExpired] = useState(false);
   useEffect(() => {
@@ -634,15 +634,26 @@ function Auth() {
           ) : registering ? (
             <>
               <h1 className="auth-heading">Start your free trial</h1>
-              <p className="muted">{trial?`${trial.name} is free for ${trial.trialMonths} calendar ${trial.trialMonths===1?'month':'months'}. A plan must then be activated; no payment is collected automatically.`:trialError?'Current trial settings are unavailable.':'Loading current trial settings…'}</p>
+              <p className="muted">{signupCatalog?`Try your chosen plan free for ${signupCatalog.trialDays} days. Every plan includes all features; no payment is collected automatically.`:trialError?'Current trial settings are unavailable.':'Loading current trial settings…'}</p>
               {trialError&&<Alert tone="error">{trialError}</Alert>}
-              {trial&&<Form onCancel={()=>router.push('/login')} submit="Start free trial" onSubmit={async f=>{
-                const input={name:String(f.get('name')),email:String(f.get('email')),phone:String(f.get('phone')),password:String(f.get('password'))};
+              {signupCatalog&&<Form onCancel={()=>router.push('/login')} submit="Start free trial" onSubmit={async f=>{
+                const input={name:String(f.get('name')),email:String(f.get('email')),phone:String(f.get('phone')),password:String(f.get('password')),planId:selectedPlan||signupCatalog.plans[0]?.id,billingInterval:selectedInterval};
                 const signature=JSON.stringify(input);
                 if(signupRequest.current.input!==signature)signupRequest.current={input:signature,key:crypto.randomUUID()};
                 await foundationClient.signup(input,signupRequest.current.key);
                 signupRequest.current={input:'',key:''};router.push('/connected');
               }}>
+                <Field label="Plan">
+                  <Select name="planId" value={selectedPlan} onChange={e=>setSelectedPlan(e.target.value)}>
+                    {signupCatalog.plans.map(plan=><option key={plan.id} value={plan.id}>{plan.name}{plan.unitLimit!==null?` — Up to ${plan.unitLimit} units`:' — Unlimited units'}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Billing preference" hint="Used after your free trial when an administrator activates your plan.">
+                  <Select name="billingInterval" value={selectedInterval} onChange={e=>setSelectedInterval(e.target.value as 'monthly'|'yearly')}>
+                    <option value="monthly">Monthly</option>
+                    <option value="yearly">Yearly (2 months free)</option>
+                  </Select>
+                </Field>
                 <Field label="Full name"><Input name="name" autoComplete="name" required maxLength={200} /></Field>
                 <Field label="Email address"><Input name="email" type="email" autoComplete="email" required maxLength={254} /></Field>
                 <Field label="Phone number" hint="Include your country code, for example +256."><Input name="phone" type="tel" autoComplete="tel" required minLength={7} maxLength={40} pattern={String.raw`\+?[0-9\s\(\)\-]+`} /></Field>

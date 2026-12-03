@@ -31,6 +31,8 @@ export const accountProfile = z
   .strict();
 export const provisionInput = accountProfile
   .extend({
+    planId: z.string().min(1).max(16).optional(),
+    billingInterval: z.enum(['monthly','yearly']).optional(),
     principalEmail: email,
     principalName: text,
     landlordLegalName: text,

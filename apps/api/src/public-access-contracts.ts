@@ -6,6 +6,8 @@ export const signupInput = z.object({
   name:z.string().trim().min(1).max(200),
   email:z.string().trim().email().max(254).transform(value=>value.toLowerCase()),
   phone:z.string().trim().min(7).max(40).regex(/^\+?[0-9 ()-]+$/, 'Enter a valid phone number.').refine(value=>value.replace(/\D/g,'').length>=7),
+  planId:z.string().min(1).max(16).optional(),
+  billingInterval:z.enum(['monthly','yearly']).optional(),
   password:z.string().min(12).max(128),
 }).strict();
 
@@ -29,6 +31,7 @@ export const catalogInput = z.object({version:z.number().int().positive(),curren
     if(plan.published&&!plan.trialMonths&&(plan.monthly===null||plan.annually===null))ctx.addIssue({code:'custom',message:'Set both prices before publishing a plan without a trial.'});
   }
 });
-export const planAssignment=z.object({version:z.number().int().min(0),planId:z.enum(['starter','growth','portfolio']),months:z.union([z.literal(1),z.literal(12)]),reason:z.string().trim().min(3).max(500)}).strict();
+export const planAssignment=z.object({version:z.number().int().min(0),planId:z.string().min(1).max(16),unitLimitOverride:z.number().int().positive().max(4294967295).nullable().optional(),months:z.union([z.literal(1),z.literal(12)]),reason:z.string().trim().min(3).max(500)}).strict();
+export const subscriptionRenewal=z.object({version:z.number().int().min(0),planId:z.string().min(1).max(16).optional(),billingInterval:z.enum(['monthly','yearly']).optional(),unitLimitOverride:z.number().int().positive().max(4294967295).nullable().optional(),paymentReference:z.string().trim().min(2).max(160),amount:z.number().min(0).optional(),reason:z.string().trim().min(3).max(500).optional()}).strict();
 export type PublicSignup = z.infer<typeof signupInput>;
 export type PricingCatalog = z.infer<typeof catalogInput>;

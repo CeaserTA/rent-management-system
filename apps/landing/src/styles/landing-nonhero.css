@@ -60,3 +60,55 @@
 }
 
 :root{--radius-control:10px;--radius-card:16px;--shadow-card:0 1px 2px #0d2b2a0d,0 12px 32px #0d2b2a12}
+
+/* ---------- Public pricing ---------- */
+.pricing-section .billing-switch{max-width:100%;margin-bottom:32px;background:#e7eeeb;border-color:#d7e2dc}
+.pricing-section .billing-switch button[aria-pressed=true]{background:var(--green-dark);color:#fff;box-shadow:none}
+.unit-pricing-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;max-width:1240px}
+.unit-pricing-grid[data-plan-count="1"]{grid-template-columns:minmax(0,400px);justify-content:center}
+.unit-pricing-grid[data-plan-count="2"]{grid-template-columns:repeat(2,minmax(0,360px));justify-content:center}
+.unit-pricing-grid[data-plan-count="3"]{grid-template-columns:repeat(3,minmax(0,360px));justify-content:center}
+.unit-pricing-grid .price-card{
+  min-width:0;
+  gap:12px;
+  border:1px solid #d7e2dc;
+  border-radius:18px;
+  padding:24px clamp(18px,2vw,26px);
+  overflow-wrap:anywhere;
+}
+.unit-pricing-grid .price-card-featured{border-color:#087a6d;box-shadow:inset 0 0 0 1px #087a6d,0 10px 28px #087a6d1a}
+.unit-pricing-grid .price-card-dark{background:#102d36;color:#f3f7f8;border-color:#1c4450}
+.unit-pricing-grid .price-card-dark .plan-description,.unit-pricing-grid .price-card-dark .plan-price>span{color:#d3e3e0}
+.unit-pricing-grid .plan-title{flex-direction:row;align-items:center;justify-content:space-between;min-height:0;margin:0}
+.unit-pricing-grid .plan-popular-badge{background:#e7f6f2;color:#075e54;border:0;font-size:11px;font-weight:700}
+.unit-pricing-grid .plan-description{margin:0;max-width:none;min-height:2.8em;font-size:14px;line-height:1.4}
+.unit-pricing-grid .plan-trial-note{margin:0;font-size:13px}
+.unit-pricing-grid .plan-price{display:grid;justify-items:start;align-content:start;gap:2px;min-height:3.5rem;font-variant-numeric:tabular-nums}
+.unit-pricing-grid .plan-price strong{font-size:clamp(26px,2.2vw,34px);line-height:1.1}
+.unit-pricing-grid .plan-price .price-pending{font-size:22px}
+.unit-pricing-grid .plan-price>span{color:#475d68;white-space:nowrap}
+.public-plan-features{
+  display:grid;
+  gap:10px;
+  list-style:none;
+  border-top:1px solid #e1eae5;
+  margin:0 0 10px;
+  padding:18px 0 0;
+  font-size:13px;
+  line-height:1.5;
+}
+.public-plan-features li{display:flex;align-items:start;gap:9px}
+.public-plan-features svg{flex-shrink:0;color:var(--green);margin-top:2px}
+.public-plan-features .plan-unit-limit{font-weight:650}
+.price-card-dark .public-plan-features{border-top-color:#47616a;color:#e1eeeb}
+.price-card-dark .public-plan-features svg{color:#98dfbf}
+.unit-pricing-grid .price-card .button{min-height:48px;height:auto;padding-block:10px;text-align:center;white-space:normal}
+.unit-pricing-grid .enterprise-cta{background:#fff;color:#102d36;border-color:#fff}
+.unit-pricing-grid .enterprise-cta:hover{background:#eef6f3}
+@media(max-width:1080px){
+  .unit-pricing-grid,.unit-pricing-grid[data-plan-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .unit-pricing-grid[data-plan-count]{grid-template-columns:minmax(0,1fr);gap:16px;max-width:440px}
+  .unit-pricing-grid .plan-description,.unit-pricing-grid .plan-price{min-height:0}
+}

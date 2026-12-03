@@ -1,8 +1,12 @@
+import { CapacityDenied } from './plan-features.js';
 import {
   Controller,
   Get,
   Post,
   Put,
+  Patch,
+  Delete,
+  Options,
   Body,
   Param,
   Query,
@@ -44,7 +48,36 @@ import {
 } from './contracts.js';
 import { FilesService } from './files.js';
 import { AccountsService } from './accounts.js';
-import {signupInput,catalogInput,planAssignment} from './public-access-contracts.js';
+import {
+  PlatformBillingService,
+  planCreateInput,
+  planUpdateInput,
+  planReorderInput,
+  billingSettingsInput,
+  billingAuditQuery,
+} from './platform-billing.js';
+import {
+  EnquiriesService,
+  publicEnquiryInput,
+  enquiryListQuery,
+  enquiryUpdateInput,
+} from './enquiries.js';
+import {
+  PlatformAdminService,
+  createAdminInput,
+  adminStateInput,
+  updateProfileInput,
+  changePasswordInput,
+} from './platform-admin.js';
+import {
+  ParkingService,
+  buildingParkingConfigInput,
+  createParkingBookingInput,
+  tenantParkingBookingInput,
+  updateParkingBookingInput,
+  recordParkingPaymentInput,
+} from './parking.js';
+import {signupInput,catalogInput,planAssignment,subscriptionRenewal} from './public-access-contracts.js';
 import { supportMessageInput, supportTicketInput, supportTicketStatusInput, supportTicketDeleteInput } from './support-contracts.js';
 import { TenantsService } from './tenants.js';
 import { LeasesService } from './leases.js';
@@ -97,6 +130,10 @@ export interface Services {
   store: ObjectStore;
   queue: JobTransport;
   accounts: AccountsService;
+  platformBilling: PlatformBillingService;
+  enquiries: EnquiriesService;
+  platformAdmin: PlatformAdminService;
+  parking: ParkingService;
   tenants: TenantsService;
   leases: LeasesService;
   billing: BillingService;
@@ -212,7 +249,7 @@ class Errors implements ExceptionFilter {
       res
         .status(status)
         .setHeader('Cache-Control', 'no-store')
-        .json({ error: { code, message }, meta: { requestId: req.requestId } });
+        .json({ error: { code, message, ...(error instanceof CapacityDenied ? { upgrade:error.upgrade } : {}) }, meta: { requestId: req.requestId } });
   }
 }
 @ApiTags('Identity')
@@ -538,11 +575,56 @@ class AccountsController {
     res.setHeader('Access-Control-Allow-Origin','*');res.removeHeader('Access-Control-Allow-Credentials');
     return this.svc.accounts.publicCatalog();
   }
+  @Options('public/enquiries') @Public() publicEnquiriesPreflight(@Res() res:Response) {
+    res.setHeader('Access-Control-Allow-Origin','*');
+    res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers','Content-Type');
+    res.removeHeader('Access-Control-Allow-Credentials');
+    res.status(204).end();
+  }
+  @Post('public/enquiries') @Public() submitPublicEnquiry(@Req() req:HttpRequest,@Res({passthrough:true}) res:Response,@Body() body:unknown) {
+    res.setHeader('Access-Control-Allow-Origin','*');
+    res.removeHeader('Access-Control-Allow-Credentials');
+    const ip = (req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim()) || req.ip || req.socket.remoteAddress || 'unknown';
+    return this.svc.enquiries.submitPublic(parse(publicEnquiryInput,body),ip,req.headers['user-agent']);
+  }
+  @Get('platform/enquiries/summary') enquirySummary(@Req() req:HttpRequest) {return this.svc.enquiries.summary(req.context);}
+  @Get('platform/enquiries') listEnquiries(@Req() req:HttpRequest,@Query() query:unknown) {return this.svc.enquiries.list(req.context,parse(enquiryListQuery,query));}
+  @Get('platform/enquiries/:id') enquiryDetail(@Req() req:HttpRequest,@Param('id') id:string) {return this.svc.enquiries.detail(req.context,uuid(id));}
+  @Patch('platform/enquiries/:id') updateEnquiry(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown) {return this.svc.enquiries.update(req.context,uuid(id),parse(enquiryUpdateInput,body),req.requestId);}
+  @Get('platform/overview') platformOverview(@Req() req:HttpRequest) {return this.svc.platformAdmin.overview(req.context);}
+  @Get('platform/users') listPlatformAdmins(@Req() req:HttpRequest) {return this.svc.platformAdmin.listAdmins(req.context);}
+  @Post('platform/users') createPlatformAdmin(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformAdmin.createAdmin(req.context,parse(createAdminInput,body),req.requestId);}
+  @Patch('platform/users/:id') setPlatformAdminState(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown) {return this.svc.platformAdmin.setAdminState(req.context,uuid(id),parse(adminStateInput,body).active,req.requestId);}
+  @Patch('platform/account/profile') updatePlatformProfile(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformAdmin.updateProfile(req.context,parse(updateProfileInput,body),req.requestId);}
+  @Post('platform/account/password') changePlatformPassword(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformAdmin.changePassword(req.context,parse(changePasswordInput,body),req.requestId);}
+  @Get('accounts/:accountId/parking') parkingOverview(@Req() req:HttpRequest) {return this.svc.parking.overview(req.context);}
+  @Patch('accounts/:accountId/parking/buildings/:propertyId') updateParkingBuilding(@Req() req:HttpRequest,@Param('propertyId') propertyId:string,@Body() body:unknown) {return this.svc.parking.updateBuildingConfig(req.context,uuid(propertyId),parse(buildingParkingConfigInput,body),req.requestId);}
+  @Post('accounts/:accountId/parking/bookings') createParkingBooking(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.parking.createBooking(req.context,parse(createParkingBookingInput,body),req.requestId);}
+  @Patch('accounts/:accountId/parking/bookings/:id') updateParkingBooking(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown) {return this.svc.parking.updateBooking(req.context,uuid(id),parse(updateParkingBookingInput,body),req.requestId);}
+  @Post('accounts/:accountId/parking/payments') recordParkingPayment(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.parking.recordPayment(req.context,parse(recordParkingPaymentInput,body),req.requestId);}
+  @Get('accounts/:accountId/tenant-portal/parking') tenantParking(@Req() req:HttpRequest) {return this.svc.parking.tenantParking(req.context);}
+  @Post('accounts/:accountId/tenant-portal/parking/bookings') tenantBookParking(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.parking.tenantBookSlot(req.context,parse(tenantParkingBookingInput,body),req.requestId);}
   @Get('platform/billing') catalog(@Req() req:HttpRequest) {return this.svc.accounts.pricingCatalog(req.context);}
   @Post('platform/billing') saveCatalog(@Req() req:HttpRequest,@Body() body:unknown,@Headers('idempotency-key') key:string) {return this.svc.accounts.savePricing(req.context,parse(catalogInput,body),key??'',req.requestId);}
+  @Get('platform/billing/plans') listPlans(@Req() req:HttpRequest) {return this.svc.platformBilling.listPlans(req.context);}
+  @Post('platform/billing/plans') createPlan(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformBilling.createPlan(req.context,parse(planCreateInput,body),req.requestId);}
+  @Post('platform/billing/plans/reorder') reorderPlans(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformBilling.reorderPlans(req.context,parse(planReorderInput,body),req.requestId);}
+  @Get('platform/billing/plans/:id/affected') affectedAccounts(@Req() req:HttpRequest,@Param('id') id:string,@Query('unitLimit') unitLimit:string) {
+    const limit = Number(unitLimit);
+    if (!Number.isInteger(limit) || limit <= 0) throw bad('Provide a positive integer unitLimit.');
+    return this.svc.platformBilling.affectedAccountsForLimit(req.context,id,limit);
+  }
+  @Patch('platform/billing/plans/:id') updatePlan(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown) {return this.svc.platformBilling.updatePlan(req.context,id,parse(planUpdateInput,body),req.requestId);}
+  @Delete('platform/billing/plans/:id') deletePlan(@Req() req:HttpRequest,@Param('id') id:string) {return this.svc.platformBilling.deletePlan(req.context,id,req.requestId);}
+  @Get('platform/billing/settings') getBillingSettings(@Req() req:HttpRequest) {return this.svc.platformBilling.getSettings(req.context);}
+  @Patch('platform/billing/settings') updateBillingSettings(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformBilling.updateSettings(req.context,parse(billingSettingsInput,body),req.requestId);}
+  @Get('platform/billing/subscriptions') listSubscriptions(@Req() req:HttpRequest) {return this.svc.platformBilling.listSubscriptions(req.context);}
+  @Get('platform/billing/audit') listBillingAudit(@Req() req:HttpRequest,@Query() query:unknown) {return this.svc.platformBilling.listAuditLog(req.context,parse(billingAuditQuery,query));}
   @Get('accounts/:accountId/subscription') subscription(@Req() req:HttpRequest){return this.svc.accounts.subscription(req.context);}
   @Get('platform/accounts/:id/subscription') accountSubscription(@Req() req:HttpRequest,@Param('id') id:string){return this.svc.accounts.subscription(req.context,uuid(id),true);}
   @Post('platform/accounts/:id/subscription') assignPlan(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown,@Headers('idempotency-key') key:string){return this.svc.accounts.assignPlan(req.context,uuid(id),parse(planAssignment,body),key??'',req.requestId);}
+  @Post('platform/accounts/:id/subscription/renew') renewSubscription(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown,@Headers('idempotency-key') key:string){return this.svc.accounts.renewSubscription(req.context,uuid(id),parse(subscriptionRenewal,body),key??'',req.requestId);}
   @Post('accounts/:accountId/support-messages') support(
     @Req() req: HttpRequest, @Body() body: unknown, @Headers('idempotency-key') key: string,
   ) {
@@ -807,6 +889,10 @@ export async function createApplication(
   const auth = new AuthService(db, c, recovery),
     files = new FilesService(db, c, auth, store, overrides.scanner ?? new ClamScanner(c)),
     accounts = new AccountsService(c, auth),
+    platformBilling = new PlatformBillingService(db),
+    enquiries = new EnquiriesService(db, c),
+    platformAdmin = new PlatformAdminService(db),
+    parking = new ParkingService(db),
     tenants = new TenantsService(c, accounts, auth),
     properties = new PropertiesService(db),
     leases = new LeasesService(db, tenants, properties),
@@ -823,6 +909,10 @@ export async function createApplication(
       store,
       queue,
       accounts,
+      platformBilling,
+      enquiries,
+      platformAdmin,
+      parking,
       tenants,
       properties,
       leases,
@@ -864,6 +954,18 @@ export async function createApplication(
   );
   app.setGlobalPrefix('api/v1');
   app.use(helmet());
+  // Allow public landing origin (rent.dsmpride.com / localhost:3001) to call anonymous public endpoints including CORS preflight.
+  app.use('/api/v1/public', (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.removeHeader('Access-Control-Allow-Credentials');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
   app.enableCors({
     origin: c.WEB_ORIGIN,
     credentials: true,
