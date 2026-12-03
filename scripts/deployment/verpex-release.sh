@@ -34,5 +34,13 @@ touch "$root/current/apps/"{api,web}/tmp/restart.txt
 ln -s "$landing" "$public/.next.$$"
 mv -Tf "$public/.next.$$" "$HOME/public_html/rental-live"
 for url in https://api.rent.dsmpride.com/api/v1/health/ready https://app.rent.dsmpride.com https://rent.dsmpride.com; do
-  curl --silent --show-error --fail --retry 5 --retry-all-errors --max-time 20 --output /dev/null "$url"
+  ok=0
+  for attempt in 1 2 3 4 5; do
+    if curl --silent --show-error --fail --max-time 20 --output /dev/null "$url"; then
+      ok=1
+      break
+    fi
+    sleep 3
+  done
+  [[ "$ok" -eq 1 ]]
 done
