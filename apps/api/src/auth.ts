@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { SqlClient } from './sql.js';
+import { isoString, type SqlClient } from './sql.js';
 import type { DatabaseAdapter } from './database.js';
 import type { Config } from './config.js';
 import {
@@ -95,8 +95,8 @@ export class AuthService {
       ? {
           id: row.id,
           userId: row.user_id,
-          expiresAt: row.expires_at,
-          revokedAt: row.revoked_at,
+          expiresAt: new Date(isoString(row.expires_at)),
+          revokedAt: row.revoked_at ? new Date(isoString(row.revoked_at)) : null,
         }
       : null;
   }
@@ -333,7 +333,7 @@ export class AuthService {
       if (
         row.revoked_at ||
         row.status !== 'active' ||
-        new Date(row.expires_at).getTime() <= Date.now()
+        new Date(isoString(row.expires_at)).getTime() <= Date.now()
       )
         return null;
       await tx.query(
@@ -356,7 +356,7 @@ export class AuthService {
     if (!result || result.reuse) throw unauthorized();
     return {
       raw: next,
-      expires: new Date(result.expires),
+      expires: new Date(isoString(result.expires)),
       data: {
         accessToken: await accessToken(
           { sub: result.userId, sid: result.familyId, uv: result.version },
@@ -501,7 +501,7 @@ export class AuthService {
         [row.token_id],
       );
       const token = t.rows[0];
-      if (!token || token.consumed_at || new Date(token.expires_at).getTime() <= Date.now()) {
+      if (!token || token.consumed_at || new Date(isoString(token.expires_at)).getTime() <= Date.now()) {
         await this.db.query(
           "UPDATE recovery_deliveries SET state='expired',encrypted_token='' WHERE id=$1",
           [row.id],
@@ -540,7 +540,7 @@ export class AuthService {
         tokenHash(raw, this.c),
       ]);
       const t = r.rows[0];
-      if (t.consumed_at || new Date(t.expires_at).getTime() <= Date.now())
+      if (t.consumed_at || new Date(isoString(t.expires_at)).getTime() <= Date.now())
         throw new Problem(422, 'INVALID_RECOVERY', 'Recovery link is invalid or expired.');
       const updated = await tx.query(
         "UPDATE users SET password_hash=$2,auth_version=auth_version+1 WHERE id=$1 AND status='active'",

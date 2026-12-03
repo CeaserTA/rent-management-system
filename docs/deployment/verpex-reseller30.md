@@ -14,7 +14,7 @@ The two application subdomains are proposed names, subject to cPanel DNS and TLS
 ## cPanel layout
 
 1. Use Node.js 24.22.3 for the dashboard and API applications. Keep each app root and its environment files outside `public_html`; only the exported landing assets belong in the landing subdomain's document root.
-2. Create the MariaDB 10.6 database and a dedicated least-privilege database user in cPanel. Do not import the PostgreSQL migration history as if it were MySQL-compatible. The independent migration runner accepts `MARIADB_MIGRATION_URL` (or a private `.env.mariadb.migration` file) and verifies server version, migration checksums and interrupted migration state. The MariaDB migration path now extends through `0015`; local 10.6.28 migrations and integration checks pass, while the latest changes still need CI confirmation.
+2. Create the MariaDB 10.6 database and a dedicated least-privilege database user in cPanel. Do not import the PostgreSQL migration history as if it were MySQL-compatible. The independent migration runner accepts `MARIADB_MIGRATION_URL` (or a private `.env.mariadb.migration` file) and verifies server version, migration checksums and interrupted migration state. The MariaDB migration path now extends through `0016`; local 10.6.28 migrations and integration checks pass, while the latest changes still need CI confirmation.
 3. Configure each Node app through Setup Node.js App / Passenger with `apps/web/app.js` and `apps/api/app.js` as startup files. These entrypoints use the Passenger-provided `PORT` (the API falls back to its local port when no Passenger port exists). Use Passenger's `tmp/restart.txt` restart mechanism after deployment, as described in [cPanel's Node.js application guide](https://docs.cpanel.net/knowledge-base/web-services/how-to-install-a-node.js-application/).
 4. Configure HTTPS and exact production origins for all three hostnames before enabling secure session cookies.
 5. Keep uploaded identity and lease files in an absolute private directory under the cPanel home directory and outside `public_html`. Verpex has no application-visible scanner verdict; the API supports explicitly labeled `unscanned` uploads if the business owner accepts the malware risk.
@@ -68,6 +68,20 @@ The provider confirmed: SSH access can be enabled, GitHub Actions can deploy by 
 Until these gates pass, do not expose the application as a production system.
 
 ## Enable the production workflow
+
+After migrations, create the first platform administrator once from a private cPanel terminal with the deployment Node environment active. The command creates a new login and refuses existing email addresses or earlier administrator grant history. Keep this manual step outside recurring deployments.
+
+```bash
+(
+  set -e
+  source "$HOME/rental/shared/deploy.env"
+  read -rp 'Administrator email: ' ADMIN_EMAIL
+  read -rsp 'New administrator password (12–128 characters): ' ADMIN_INITIAL_PASSWORD
+  echo
+  export ADMIN_EMAIL ADMIN_INITIAL_PASSWORD
+  node "$HOME/rental/current/apps/api/scripts/first-mariadb-admin.cjs"
+)
+```
 
 Create ~/rental/releases and ~/rental/shared outside public_html. Restrict shared to mode 700. In shared/deploy.env activate the cPanel Node 24 environment and export MARIADB_MIGRATION_URL and VERPEX_DATABASE. In shared/backup.cnf put mysqldump client credentials for the same host and schema under [client]. Set both files to mode 600. Configure the runtime secrets separately in Passenger and the cron environment.
 

@@ -87,7 +87,7 @@ jobs:
         run: |
           tar --exclude='apps/web/.next/cache' -czf "$RUNNER_TEMP/rental.tgz" \
             package*.json apps/{api,web,landing}/package.json \
-            apps/api/{app.js,dist,mariadb/migrations,scripts/migrate-mariadb.cjs} \
+            apps/api/{app.js,dist,mariadb/migrations,scripts/migrate-mariadb.cjs,scripts/first-mariadb-admin.cjs} \
             apps/web/{app.js,.next,next.config.ts} apps/landing/out scripts/deployment/verpex-release.sh
       - name: Install release via SSH
         env:

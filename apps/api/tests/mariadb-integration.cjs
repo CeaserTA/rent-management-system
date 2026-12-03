@@ -6,6 +6,9 @@ const { Commands } = require('../dist/src/commands.js');
 const { Outbox } = require('../dist/src/jobs.js');
 const { localDate, parseJson } = require('../dist/src/sql.js');
 const { accountPlan } = require('../dist/src/plan-features.js');
+const { createFirstAdmin } = require('../scripts/first-mariadb-admin.cjs');
+const { AuthService } = require('../dist/src/auth.js');
+const { config } = require('../dist/src/config.js');
 
 const databaseUrl = process.env.MARIADB_TEST_URL;
 if (!databaseUrl) throw new Error('MARIADB_TEST_URL is required for MariaDB integration tests.');
@@ -69,6 +72,24 @@ before(async () => {
 
 after(async () => {
   await database.close();
+});
+
+mariaTest('First administrator can sign in on MariaDB and bootstrap cannot run twice', async () => {
+  const c = config({ DATABASE_URL: databaseUrl, WEB_ORIGIN: 'http://localhost:3000',
+    AUTH_JWT_SECRET: 'a'.repeat(43), AUTH_TOKEN_PEPPER: 'b'.repeat(43) });
+  const email = randomUUID() + '@example.invalid';
+  const password = randomUUID();
+  const rollback = new Error('rollback login fixture');
+  await assert.rejects(database.tx(async (tx) => {
+    await createFirstAdmin(tx, email, password);
+    await assert.rejects(createFirstAdmin(tx, email, password), /grant history already exists/);
+    const auth = new AuthService({ query: tx.query.bind(tx), tx: (run) => run(tx) }, c);
+    const login = await auth.login(email, password, '127.0.0.1', randomUUID());
+    const me = await auth.me(await auth.authenticate(login.data.accessToken));
+    assert.deepEqual(me.platformPermissions, ['accounts.provision']);
+    assert.deepEqual(me.contexts, []);
+    throw rollback;
+  }), (error) => error === rollback);
 });
 
 mariaTest('MariaDB 10.6 migrations 0008-0012 create all domain tables, views, and seeded CR-010 catalog', async () => {
