@@ -139,6 +139,12 @@ export function mariaDbBindings(sql: string, values: readonly unknown[] = []) {
       continue;
     }
 
+    // MariaDB locks all matching joined rows for a shared read.
+    const sharedLock = /^FOR\s+SHARE(?:\s+OF\s+\w+(?:\s*,\s*\w+)*)?\s*$/i;
+    if ((char === 'F' || char === 'f') && sharedLock.test(sql.slice(i))) {
+      output += 'LOCK IN SHARE MODE';
+      break;
+    }
     const deleteGuard = sql.slice(i).match(/^SELECT\s+set_config\s*\(\s*'app\.deleting_unused_property'\s*,\s*'true'\s*,\s*true\s*\)/i);
     if (deleteGuard) {
       output += "SET @app_deleting_unused_property = 'true'";

@@ -53,7 +53,8 @@ export class AccountsService {
   async publicCatalog() {
     const row=(await this.db.query('SELECT version,currency,plans,expiry_mode AS "expiryMode" FROM platform_pricing_catalog WHERE singleton')).rows[0];
     if(!row)throw dependency('Pricing is temporarily unavailable.');
-    return {...row,plans:row.plans.filter((plan:{published:boolean})=>plan.published),trialSignup:true};
+    const plans = parseJson<PricingCatalog['plans']>(row.plans);
+    return {...row,plans:plans.filter(plan=>plan.published),trialSignup:true};
   }
   private async lockPricingOperator(tx: SqlClient, ctx: Context): Promise<boolean> {
     if (tx.dialect === 'mariadb') {
