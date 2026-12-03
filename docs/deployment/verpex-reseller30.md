@@ -30,7 +30,7 @@ The two application subdomains are proposed names, subject to cPanel DNS and TLS
 
 ## CI and deployment
 
-The current GitHub Actions workflow validates and builds but does not deploy automatically. On commit `ca132aa`, MariaDB 10.6.28 migrations, smoke checks and integration tests pass; `local-contracts` still fails on the pre-existing `/cash` color-contrast E2E check, which remains frozen from edits.
+The Foundation checks workflow includes an opt-in deployment job for pushes to main after both CI jobs pass. On commit `ca132aa`, MariaDB 10.6.28 migrations, smoke checks and integration tests pass; `local-contracts` still fails on the pre-existing `/cash` color-contrast E2E check, which remains frozen from edits.
 
 ### Prepared cPanel deployment & rollback path (pending SSH/provider confirmation)
 
@@ -66,3 +66,11 @@ The provider confirmed: SSH access can be enabled, GitHub Actions can deploy by 
 - The confirmed fresh-start data disposition is honored; sample data is not copied into production.
 
 Until these gates pass, do not expose the application as a production system.
+
+## Enable the production workflow
+
+Create ~/rental/releases and ~/rental/shared outside public_html. Restrict shared to mode 700. In shared/deploy.env activate the cPanel Node 24 environment and export MARIADB_MIGRATION_URL and VERPEX_DATABASE. In shared/backup.cnf put mysqldump client credentials for the same host and schema under [client]. Set both files to mode 600. Configure the runtime secrets separately in Passenger and the cron environment.
+
+Use ~/rental/current/apps/api and ~/rental/current/apps/web for the two Passenger roots. Set the landing document root to ~/public_html/rental-live, a managed symlink. For the first deployment arrange these stable paths and the Passenger registrations in cPanel before checking public readiness. The workflow creates the release targets. Confirm that the host permits these document-root and app-root symlinks.
+
+Set repository variable VERPEX_DEPLOY_ENABLED to true when the account is configured. In the production GitHub environment set variables VERPEX_SSH_HOST, VERPEX_SSH_USER and optionally VERPEX_SSH_PORT. Add secrets VERPEX_SSH_KEY and VERPEX_KNOWN_HOSTS using a dedicated deployment key and a host key verified through Verpex. Merge the reviewed hosting changes to main to trigger deployment. The job creates a private database dump, installs production dependencies, migrates, switches the two links, restarts Passenger and checks the public endpoints. A failed post-switch check requires operator inspection. To roll back, point both links at their previous releases and restart Passenger. Restore the database only after accounting for writes since the backup.

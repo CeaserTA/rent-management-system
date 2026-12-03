@@ -62,5 +62,49 @@ jobs:
         working-directory: apps/landing
       - run: mkdir -p .cache/landing
       - run: npm run landing:test
+  deploy-verpex:
+    needs: [mariadb-adapter-smoke, local-contracts]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VERPEX_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    concurrency:
+      group: verpex-production
+      cancel-in-progress: false
+    env:
+      NEXT_PUBLIC_API_BASE_URL: https://api.rent.dsmpride.com
+      NEXT_PUBLIC_WORKSPACE_URL: https://app.rent.dsmpride.com
+      NEXT_PUBLIC_LANDING_URL: https://rent.dsmpride.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci && npm run build:api && npm run build && npm run landing:build
+      - name: Package runtime and static assets
+        run: |
+          tar --exclude='apps/web/.next/cache' -czf "$RUNNER_TEMP/rental.tgz" \
+            package*.json apps/{api,web,landing}/package.json \
+            apps/api/{app.js,dist,mariadb/migrations,scripts/migrate-mariadb.cjs} \
+            apps/web/{app.js,.next,next.config.ts} apps/landing/out scripts/deployment/verpex-release.sh
+      - name: Install release via SSH
+        env:
+          SSH_KEY: ${{ secrets.VERPEX_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VERPEX_KNOWN_HOSTS }}
+          SSH_HOST: ${{ vars.VERPEX_SSH_HOST }}
+          SSH_USER: ${{ vars.VERPEX_SSH_USER }}
+          SSH_PORT: ${{ vars.VERPEX_SSH_PORT || '22' }}
+        run: |
+          set -eu
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_verpex
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          [[ "$SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "$SSH_USER" =~ ^[a-zA-Z0-9_]+$ && "$SSH_PORT" =~ ^[0-9]+$ ]]
+          release="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i ~/.ssh/id_verpex -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" \
+            "set -eu; umask 077; cd ~/rental/releases; mkdir '$release'; cd '$release'; tar -xzf -; bash scripts/deployment/verpex-release.sh" < "$RUNNER_TEMP/rental.tgz"
 # Real PostgreSQL/service integration and staging acceptance are separate G1 gates.
 # This workflow has been prepared locally; no remote CI run is asserted.
