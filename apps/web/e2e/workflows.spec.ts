@@ -179,6 +179,9 @@ test('LP-11 access and financial forms: automated accessibility checks', async (
     if (view === 'cash') {
       await open(page);
       await page.getByRole('button', { name: 'Record cash', exact: true }).click();
+      const drawer = page.locator('.drawer');
+      await drawer.waitFor({ state: 'visible' });
+      await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     }
     if (view === 'reports') {
       await page.keyboard.press('Escape');
