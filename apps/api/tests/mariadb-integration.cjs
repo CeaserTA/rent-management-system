@@ -487,15 +487,23 @@ mariaTest('Bounded Outbox.runCronBatch processes MariaDB events idempotently wit
   const outboxA = new Outbox(database, undefined);
   const outboxB = new Outbox(database, undefined);
 
-  // Concurrent bounded batches (limit 2 each) over 3 queued events must not double-claim or double-process
+  // Concurrent bounded batches may skip rows locked by the other transaction.
+  // A subsequent cron tick must drain any event left queued by SKIP LOCKED.
   const [batchA, batchB] = await Promise.all([outboxA.runCronBatch(2), outboxB.runCronBatch(2)]);
-  assert.equal(batchA.claimed + batchB.claimed, 3);
-  assert.equal(batchA.completed + batchB.completed, 3);
+  const concurrentClaimed = batchA.claimed + batchB.claimed;
+  assert.ok(concurrentClaimed > 0 && concurrentClaimed <= 3);
+  assert.equal(batchA.completed + batchB.completed, concurrentClaimed);
   assert.equal(batchA.retried + batchB.retried, 0);
 
-  // A subsequent cron run claims nothing
+  // A subsequent cron tick drains any event skipped while another transaction held locks.
   const batchC = await outboxA.runCronBatch(10);
-  assert.deepEqual(batchC, { claimed: 0, completed: 0, retried: 0 });
+  assert.equal(batchC.claimed, 3 - concurrentClaimed);
+  assert.equal(batchC.completed, batchC.claimed);
+  assert.equal(batchC.retried, 0);
+
+  // Once drained, another cron run claims nothing.
+  const batchD = await outboxA.runCronBatch(10);
+  assert.deepEqual(batchD, { claimed: 0, completed: 0, retried: 0 });
 
   // Direct replay of an already-processed event is idempotent
   const replay = await outboxA.consume({ accountId: fixture.accountId, eventId: fixture.eventIds[0] });
@@ -539,6 +547,10 @@ mariaTest('Guarded lease lifecycle, invoice/payment projections, move-out closur
       await tx.query(
         "INSERT INTO ownership_parties(id,account_id,party_type,legal_name) VALUES($1,$2,'person','Owner A')",
         [partyId, a.accountId],
+      );
+      await tx.query(
+        'UPDATE landlord_accounts SET landlord_party_id=$2 WHERE id=$1',
+        [a.accountId, partyId],
       );
       await tx.query(
         "INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,'property','Tower 1','staff')",
