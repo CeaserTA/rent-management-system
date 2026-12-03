@@ -31,10 +31,9 @@ export function mariaDbPoolOptions(connectionString: string) {
 }
 
 /**
- * MariaDB transport/transaction adapter. It is intentionally not wired into
- * the running API yet: MariaDB does not apply the PostgreSQL account RLS
- * policies, so service SQL and database constraints must be ported and audited
- * before this adapter can serve landlord requests.
+ * MariaDB transport/transaction adapter. Database selects it for mysql:// URLs.
+ * MariaDB does not apply PostgreSQL account RLS policies, so service SQL and
+ * database constraints must keep their explicit account scoping and guards.
  */
 export class MariaDbDatabase implements DatabaseAdapter {
   readonly dialect = 'mariadb' as const;

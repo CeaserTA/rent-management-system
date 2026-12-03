@@ -6,9 +6,13 @@ const schema = z.object({
   API_HOST: z.string().default('127.0.0.1'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   WEB_ORIGIN: z.url(),
-  DATABASE_URL: z.string().startsWith('postgresql://'),
-  WORKER_DATABASE_URL: z.string().startsWith('postgresql://').optional(),
-  ACCOUNTS_DATABASE_URL: z.string().startsWith('postgresql://').optional(),
+  DATABASE_URL: z.union([z.string().startsWith('postgresql://'), z.string().startsWith('mysql://')]),
+  WORKER_DATABASE_URL: z
+    .union([z.string().startsWith('postgresql://'), z.string().startsWith('mysql://')])
+    .optional(),
+  ACCOUNTS_DATABASE_URL: z
+    .union([z.string().startsWith('postgresql://'), z.string().startsWith('mysql://')])
+    .optional(),
   INVITATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(48),
   INVITATION_SPOOL_DIR: z.string().default('../../.cache/phase2/invitations'),
   INVITATION_TRANSPORT: z.enum(['dev-spool', 'smtp']).default('dev-spool'),
@@ -109,6 +113,12 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     [c.AUTH_JWT_SECRET, c.AUTH_TOKEN_PEPPER].includes(c.TENANT_IDENTITY_KEY)
   )
     throw new Error('Protected identity key must be separate from authentication secrets.');
+  if (
+    c.NODE_ENV === 'production' &&
+    c.DATABASE_URL.startsWith('mysql://') &&
+    c.BACKGROUND_JOBS !== 'database-cron'
+  )
+    throw new Error('MariaDB production deployments require BACKGROUND_JOBS=database-cron.');
   if (c.BACKGROUND_JOBS === 'bullmq') redisConnection(c.REDIS_URL);
   return c;
 }

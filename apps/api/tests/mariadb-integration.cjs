@@ -1,7 +1,7 @@
 const { after, before, test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID, createHash } = require('node:crypto');
-const { MariaDbDatabase } = require('../dist/src/mariadb-database.js');
+const { Database } = require('../dist/src/database.js');
 const { Commands } = require('../dist/src/commands.js');
 const { Outbox } = require('../dist/src/jobs.js');
 const { parseJson } = require('../dist/src/sql.js');
@@ -14,7 +14,7 @@ const databaseName = decodeURIComponent(target.pathname.slice(1));
 if (!/(?:_ci|_test)$/i.test(databaseName))
   throw new Error('Refusing to run MariaDB integration tests outside a database ending in _ci or _test.');
 
-const database = new MariaDbDatabase(databaseUrl);
+const database = new Database({ DATABASE_URL: databaseUrl });
 
 function mariaTest(name, run) {
   test(name, async (context) => {
@@ -55,6 +55,7 @@ async function createAccountFixture(tx, label) {
 }
 
 before(async () => {
+  assert.equal(database.dialect, 'mariadb', 'mysql:// runtime URLs must select the MariaDB adapter');
   const version = await database.query('SELECT VERSION() AS version');
   assert.match(String(version.rows[0]?.version), /^10\.6\./, 'test server must be MariaDB 10.6');
 });

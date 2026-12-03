@@ -1,6 +1,7 @@
 import { Pool, type QueryResultRow } from 'pg';
 import type { Config } from './config.js';
 import type { SqlClient, SqlDialect, SqlResult } from './sql.js';
+import { MariaDbDatabase } from './mariadb-database.js';
 export interface DatabaseAdapter {
   readonly dialect: SqlDialect;
   query<T = any>(sql: string, values?: readonly unknown[]): Promise<SqlResult<T>>;
@@ -8,14 +9,21 @@ export interface DatabaseAdapter {
   close(): Promise<void>;
 }
 export class Database implements DatabaseAdapter {
-  readonly dialect = 'postgres' as const;
-  readonly pool: Pool;
+  readonly dialect: SqlDialect;
+  readonly pool?: Pool;
+  private readonly maria?: MariaDbDatabase;
   constructor(
     readonly config: Pick<Config, 'DATABASE_URL' | 'WORKER_DATABASE_URL'>,
     worker = false,
   ) {
     const url = worker ? config.WORKER_DATABASE_URL : config.DATABASE_URL;
     if (!url) throw new Error('Worker database URL required.');
+    if (url.startsWith('mysql://')) {
+      this.dialect = 'mariadb';
+      this.maria = new MariaDbDatabase(url);
+      return;
+    }
+    this.dialect = 'postgres';
     this.pool = new Pool({
       connectionString: url,
       max: 10,
@@ -30,14 +38,16 @@ export class Database implements DatabaseAdapter {
     sql: string,
     values: readonly unknown[] = [],
   ): Promise<SqlResult<T>> {
-    const result = await this.pool.query<T & QueryResultRow>(sql, [...values]);
+    if (this.maria) return this.maria.query<T>(sql, values);
+    const result = await this.pool!.query<T & QueryResultRow>(sql, [...values]);
     return {
       rows: result.rows as T[],
       rowCount: result.rowCount ?? result.rows.length,
     };
   }
   async tx<T>(fn: (c: SqlClient) => Promise<T>, accountId?: string): Promise<T> {
-    const c = await this.pool.connect();
+    if (this.maria) return this.maria.tx(fn, accountId);
+    const c = await this.pool!.connect();
     const client: SqlClient = {
       dialect: 'postgres',
       query: async <Row = any>(text: string, values: readonly unknown[] = []) => {
@@ -64,6 +74,7 @@ export class Database implements DatabaseAdapter {
     }
   }
   async close() {
-    await this.pool.end();
+    if (this.maria) await this.maria.close();
+    else await this.pool!.end();
   }
 }
