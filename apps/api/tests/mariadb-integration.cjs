@@ -8,6 +8,7 @@ const { localDate, parseJson } = require('../dist/src/sql.js');
 const { accountPlan } = require('../dist/src/plan-features.js');
 const { createFirstAdmin } = require('../scripts/first-mariadb-admin.cjs');
 const { AuthService } = require('../dist/src/auth.js');
+const { BillingService } = require('../dist/src/billing.js');
 const { config } = require('../dist/src/config.js');
 
 const databaseUrl = process.env.MARIADB_TEST_URL;
@@ -712,6 +713,11 @@ mariaTest('Guarded lease lifecycle, invoice/payment projections, move-out closur
         "UPDATE leases SET state='active',activated_by=$3,activated_at=UTC_TIMESTAMP(6),base_terms_id=current_terms_id,version=version+1 WHERE account_id=$1 AND id=$2",
         [a.accountId, leaseId, a.userId],
       );
+      // BillingService.sources() must load active lease + currency precision cleanly on MariaDB 10.6
+      const billing = new BillingService(database, {});
+      const billingSources = await billing.sources(tx, a.accountId, leaseId);
+      assert.equal(Number(billingSources.lease.precision), 0);
+      assert.equal(billingSources.terms.length, 1);
 
       // Prospective amendment on active lease succeeds
       await tx.query(

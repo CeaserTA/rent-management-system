@@ -678,7 +678,7 @@ export class BillingService {
       tx.dialect === 'mariadb'
         ? (
             await tx.query(
-              `SELECT l.id,l.tenant_id AS "tenantId",l.unit_id AS "unitId",l.property_id AS "propertyId",l.currency,l.start_on AS "startOn",l.end_exclusive AS "endExclusive",l.base_terms_id AS "baseTermsId",l.state,p.timezone,c.minor_units AS precision FROM leases l JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id JOIN currencies c ON c.code=l.currency WHERE l.account_id=$1 AND l.id=$2 FOR UPDATE`,
+              `SELECT l.id,l.tenant_id AS "tenantId",l.unit_id AS "unitId",l.property_id AS "propertyId",l.currency,l.start_on AS "startOn",l.end_exclusive AS "endExclusive",l.base_terms_id AS "baseTermsId",l.state,p.timezone,c.minor_units AS "precision" FROM leases l JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id JOIN currencies c ON c.code=l.currency WHERE l.account_id=$1 AND l.id=$2 FOR UPDATE`,
               [account, leaseId],
             )
           ).rows[0]

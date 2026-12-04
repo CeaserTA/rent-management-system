@@ -1047,8 +1047,13 @@ function LeaseForm({
   ) => Promise<void>;
 }) {
   const initial = mode === 'create' ? undefined : lease?.termsVersions.at(-1),
+    buildings = Array.from(
+      new Map(options.units.map((u) => [u.propertyId, { id: u.propertyId, name: u.propertyName }])).values(),
+    ).sort((a, b) => a.name.localeCompare(b.name)),
+    [buildingId, setBuildingId] = useState(buildings.length === 1 ? buildings[0].id : ''),
     [unit, setUnit] = useState(''),
-    selectedUnit = options.units.find((u) => u.id === unit);
+    buildingUnits = buildingId ? options.units.filter((u) => u.propertyId === buildingId) : [],
+    selectedUnit = buildingUnits.find((u) => u.id === unit);
   return (
     <Drawer
       wide
@@ -1099,16 +1104,44 @@ function LeaseForm({
                 ))}
               </Select>
             </Field>
-            <Field label="Lease unit">
-              <Select name="unit" required value={unit} onChange={(e) => setUnit(e.target.value)}>
-                <option value="">Choose an authorized unit</option>
-                {options.units.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.propertyName} · {u.name} · {u.currency}
+            <div className="form-grid">
+              <Field label="Building">
+                <Select
+                  name="building"
+                  required
+                  value={buildingId}
+                  onChange={(e) => {
+                    setBuildingId(e.target.value);
+                    setUnit('');
+                  }}
+                >
+                  <option value="">Choose a building</option>
+                  {buildings.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Lease unit">
+                <Select
+                  name="unit"
+                  required
+                  disabled={!buildingId}
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                >
+                  <option value="">
+                    {buildingId ? 'Choose a unit in this building' : 'Choose a building first'}
                   </option>
-                ))}
-              </Select>
-            </Field>
+                  {buildingUnits.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} · {u.currency}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
             {selectedUnit && (
               <p className="muted">
                 Unit defaults: rent {formatMoney(selectedUnit.baseRent, selectedUnit.currency)} ·

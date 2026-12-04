@@ -1231,7 +1231,6 @@ export function PropertyWorkspace({
 function PropertyForm({
   property,
   currency,
-  currencies,
   timezone,
   onCancel,
   onSave,
@@ -1259,9 +1258,9 @@ function PropertyForm({
             addressLine1: String(f.get('address')),
             city: String(f.get('city')),
             district: String(f.get('district')),
-            countryCode: String(f.get('country')).toUpperCase(),
-            currency: String(f.get('currency')),
-            timezone: String(f.get('timezone')),
+            countryCode: property?.countryCode ?? 'UG',
+            currency: property?.currency ?? currency,
+            timezone: property?.timezone ?? timezone,
             totalFloors: f.get('totalFloors') ? Number(f.get('totalFloors')) : null,
             totalParkingSlots: f.get('totalParkingSlots') ? Number(f.get('totalParkingSlots')) : null,
           })
@@ -1298,35 +1297,6 @@ function PropertyForm({
             <Input name="district" maxLength={120} defaultValue={property?.district} />
           </Field>
         </div>
-        <div className="form-grid">
-          <Field label="Country code">
-            <Input
-              name="country"
-              required
-              pattern="[A-Za-z]{2}"
-              maxLength={2}
-              defaultValue={property?.countryCode}
-            />
-          </Field>
-          <Field label="Building currency">
-            <Select name="currency" defaultValue={property?.currency ?? currency}>
-              {currencies.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        <Field label="Building timezone">
-          <Input name="timezone" required defaultValue={property?.timezone ?? timezone} />
-        </Field>
-        {property && (
-          <Alert>
-            Currency and timezone changes do not rewrite existing unit balances or past ownership
-            periods.
-          </Alert>
-        )}
       </Form>
     </Drawer>
   );

@@ -841,6 +841,7 @@ export function TenantWorkspace({
 export function ContactFields({ value }: { value: Partial<Contacts> }) {
   return (
     <>
+      <input type="hidden" name="language" value={value.language ?? 'en'} />
       <Field label="Tenant phone" hint="Use an international number beginning with +.">
         <Input name="phone" type="tel" maxLength={30} defaultValue={value.phone ?? ''} />
       </Field>
@@ -853,9 +854,6 @@ export function ContactFields({ value }: { value: Partial<Contacts> }) {
           <option value="email">Email</option>
         </Select>
       </Field>
-      <Field label="Preferred language">
-        <Input name="language" required maxLength={35} defaultValue={value.language ?? 'en'} />
-      </Field>
     </>
   );
 }
@@ -864,7 +862,7 @@ export function readContacts(f: FormData): Contacts {
     phone: String(f.get('phone')),
     email: String(f.get('email')),
     preferredChannel: String(f.get('channel')) as 'sms' | 'email',
-    language: String(f.get('language')),
+    language: String(f.get('language') ?? '').trim() || 'en',
   };
 }
 function TenantProfileForm({
