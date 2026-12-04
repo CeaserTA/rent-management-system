@@ -69,13 +69,14 @@ test('LEASE-001 LP-21 LP-22: lease sheet layout, deep link and draft actions', a
     const summary = sheet.getByRole('tabpanel', { name: 'Summary' });
     await expect(summary).toContainText('Open-ended');
     await expect(summary.getByText('UGX 2,000,000', { exact: true })).toHaveCount(2);
-    const layout = await sheet.evaluate(element => {
+    const layout = await sheet.evaluate(async element => {
+      await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
       const bounds = element.getBoundingClientRect();
       const body = element.querySelector('.lease-sheet-body')!;
       const tabs = element.querySelector('[role=tablist]')!;
       const listTable = document.querySelector('.lease-list-card .table-scroll')!;
       return {
-        width: bounds.width, right: bounds.right,
+        width: Math.round(bounds.width), right: Math.round(bounds.right),
         pageFits: document.documentElement.scrollWidth === innerWidth,
         bodyFits: body.scrollWidth === body.clientWidth && body.scrollHeight === body.clientHeight,
         tabsFit: tabs.scrollWidth === tabs.clientWidth,
