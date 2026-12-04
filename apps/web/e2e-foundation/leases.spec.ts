@@ -8,6 +8,7 @@ if (fixture.label !== 'SYNTHETIC_PHASE_5_ONLY' || base.label !== 'SYNTHETIC_PHAS
   throw Error('Synthetic local data only.');
 const region = (p: Page, own = false) =>
   p.getByRole('region', { name: own ? 'My leases' : 'Leases workspace', exact: true });
+const sheet = (p: Page) => p.locator('.lease-detail-sheet');
 const day = () =>
   new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Nairobi',
@@ -68,8 +69,7 @@ async function open(p: Page, id = fixture.leaseId, own = false) {
       .first()
       .click();
   }
-  await expect(r.getByRole('heading', { name: 'Lease details', exact: true })).toBeVisible();
-  await expect(r.getByRole('button', { name: 'Refresh leases', exact: true })).toBeEnabled();
+  await expect(sheet(p).getByRole('tab', { name: 'Summary' })).toBeVisible();
 }
 async function newDraft(p: Page) {
   await p
@@ -93,7 +93,7 @@ async function newDraft(p: Page) {
     .getByRole('link', { name: 'Leases', exact: true })
     .click();
   await region(p).getByRole('button', { name: 'Create lease', exact: true }).first().click();
-  d = p.getByRole('dialog');
+  d = p.getByRole('dialog', { name: 'Create lease draft' });
   await d.getByLabel('Lease tenant', { exact: true }).selectOption(fixture.tenantId);
   await d.getByLabel('Lease unit', { exact: true }).selectOption(unit.id);
   await d.getByLabel('Lease start date', { exact: true }).fill(day());
@@ -117,13 +117,13 @@ async function newDraft(p: Page) {
   const result = (await (await created).json()).data;
   await expect(d).toBeHidden();
   await expect(
-    region(p).getByRole('heading', { name: 'Lease details', exact: true }),
+    sheet(p).getByRole('tab', { name: 'Summary' }),
   ).toBeVisible();
   return { id: result.id, unitName: name, start: day(), end: months(day(), 6) };
 }
 async function activate(p: Page) {
-  await region(p).getByRole('button', { name: 'Activate lease', exact: true }).click();
-  const d = p.getByRole('dialog');
+  await sheet(p).getByRole('button', { name: 'Activate lease', exact: true }).click();
+  const d = p.getByRole('dialog', { name: 'Review lease activation' });
   await d
     .getByLabel('Reason for lease change', { exact: true })
     .fill('Synthetic browser activation');
@@ -131,7 +131,7 @@ async function activate(p: Page) {
   await d.getByRole('button', { name: 'Confirm lease activation', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(
-    region(p).getByText('Lease activated. Occupancy commitment recorded.', { exact: true }),
+    sheet(p).getByText('Lease activated. Occupancy commitment recorded.', { exact: true }),
   ).toBeVisible();
 }
 test('LEASE-001 LEASE-006 PROP-009 DEP-001 LP-21 LP-22 LP-24: browser creates and activates a real lease with calendar and expected deposit', async ({
@@ -140,15 +140,15 @@ test('LEASE-001 LEASE-006 PROP-009 DEP-001 LP-21 LP-22 LP-24: browser creates an
   await login(page);
   await newDraft(page);
   await activate(page);
-  await expect(region(page).getByText('UGX 600,000', { exact: true }).first()).toBeVisible();
-  await region(page).getByRole('tab', { name: /^Rent schedule/ }).click();
+  await expect(sheet(page).getByText('UGX 600,000', { exact: true }).first()).toBeVisible();
+  await sheet(page).getByRole('tab', { name: /^Rent schedule/ }).click();
   await expect(
-    region(page).getByRole('heading', { name: 'Rent schedule preview', exact: true }),
+    sheet(page).getByRole('heading', { name: 'Rent schedule preview', exact: true }),
   ).toBeVisible();
   await expect(
-    region(page).getByRole('button', { name: 'Edit draft terms', exact: true }),
+    sheet(page).getByRole('button', { name: 'Edit draft terms', exact: true }),
   ).toHaveCount(0);
-  await region(page).screenshot({ path: '../../.cache/phase5-lease-desktop.png' });
+  await sheet(page).screenshot({ path: '../../.cache/phase5-lease-desktop.png' });
 });
 test('LEASE-014 LEASE-016 REN-002 LP-23: browser appends future terms and creates a linked renewal preserving the predecessor', async ({
   page,
@@ -156,8 +156,8 @@ test('LEASE-014 LEASE-016 REN-002 LP-23: browser appends future terms and create
   await login(page);
   const lease = await newDraft(page);
   await activate(page);
-  await region(page).getByRole('button', { name: 'Amend future terms', exact: true }).click();
-  let d = page.getByRole('dialog');
+  await sheet(page).getByRole('button', { name: 'Amend future terms', exact: true }).click();
+  let d = page.getByRole('dialog', { name: 'Amend future lease terms' });
   await d.getByLabel('Amendment effective date', { exact: true }).fill(months(lease.start, 1));
   await d.getByLabel('Rent per billing period', { exact: true }).fill('400000');
   await d
@@ -167,10 +167,10 @@ test('LEASE-014 LEASE-016 REN-002 LP-23: browser appends future terms and create
   await d.getByRole('button', { name: 'Save future amendment', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(
-    region(page).getByText('Prospective terms amendment recorded.', { exact: true }),
+    sheet(page).getByText('Prospective terms amendment recorded.', { exact: true }),
   ).toBeVisible();
-  await region(page).getByRole('button', { name: 'Create linked renewal', exact: true }).click();
-  d = page.getByRole('dialog');
+  await sheet(page).getByRole('button', { name: 'Create linked renewal', exact: true }).click();
+  d = page.getByRole('dialog', { name: 'Create linked lease renewal' });
   await expect(d.getByLabel('Lease start date', { exact: true })).toHaveValue(lease.end);
   await d.getByLabel('Lease end date (exclusive)', { exact: true }).fill(months(lease.end, 6));
   await d.getByLabel('Rent per billing period', { exact: true }).fill('450000');
@@ -180,8 +180,8 @@ test('LEASE-014 LEASE-016 REN-002 LP-23: browser appends future terms and create
   await d.getByRole('checkbox').check();
   await d.getByRole('button', { name: 'Save renewal draft', exact: true }).click();
   await expect(d).toBeHidden();
-  await expect(region(page).getByText('Linked predecessor', { exact: true })).toBeVisible();
-  await expect(region(page).getByText(lease.unitName, { exact: false }).first()).toBeVisible();
+  await expect(sheet(page).getByText('Linked predecessor', { exact: true })).toBeVisible();
+  await expect(sheet(page).getByText(lease.unitName, { exact: false }).first()).toBeVisible();
   await activate(page);
 });
 test('TEN-009 TEN-012 LEASE-001 FILE-003 LP-21 LP-23: actual tenant portal shows own lease terms and attached documents on mobile', async ({
@@ -190,7 +190,7 @@ test('TEN-009 TEN-012 LEASE-001 FILE-003 LP-21 LP-23: actual tenant portal shows
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, fixture.tenant.email, fixture.tenant.password, 'tenant');
   await open(page, fixture.leaseId, true);
-  const r = region(page, true);
+  const r = sheet(page);
   await expect(r.getByRole('button', { name: 'Create lease', exact: true })).toHaveCount(0);
   await expect(r.getByRole('button', { name: 'Activate lease', exact: true })).toHaveCount(0);
   await r.getByRole('tab', { name: /^Documents/ }).click();
@@ -198,18 +198,18 @@ test('TEN-009 TEN-012 LEASE-001 FILE-003 LP-21 LP-23: actual tenant portal shows
   await expect(
     r.getByRole('button', { name: 'Download lease document', exact: true }),
   ).toBeVisible();
-  expect((await new AxeBuilder({ page }).include('.lease-workspace').analyze()).violations).toEqual(
+  expect((await new AxeBuilder({ page }).include('.lease-detail-sheet').analyze()).violations).toEqual(
     [],
   );
-  await region(page, true).screenshot({ path: '../../.cache/phase5-lease-portal-mobile.png' });
+  await sheet(page).screenshot({ path: '../../.cache/phase5-lease-portal-mobile.png' });
 });
 test('MOVE-001 MOVE-002 MOVE-008 LP-24: browser records operational move-out evidence while financial closure remains blocked', async ({
   page,
 }) => {
   await login(page);
   await open(page);
-  await region(page).getByRole('button', { name: 'Record move-out review', exact: true }).click();
-  const d = page.getByRole('dialog');
+  await sheet(page).getByRole('button', { name: 'Record move-out review', exact: true }).click();
+  const d = page.getByRole('dialog', { name: 'Record move-out review' });
   await d.getByLabel('Notice date', { exact: true }).fill(day());
   await d.getByLabel('Intended vacating date', { exact: true }).fill(day());
   await d.getByLabel('Actual vacating date', { exact: true }).fill(day());
@@ -219,14 +219,14 @@ test('MOVE-001 MOVE-002 MOVE-008 LP-24: browser records operational move-out evi
   await d.getByRole('checkbox', { name: 'I confirm these lease details.', exact: true }).check();
   await d.getByRole('button', { name: 'Save move-out review', exact: true }).click();
   await expect(d).toBeHidden();
-  await region(page).getByRole('tab', { name: /^Move-out/ }).click();
+  await sheet(page).getByRole('tab', { name: /^Move-out/ }).click();
   await expect(
-    region(page).getByRole('heading', { name: 'Move-out review', exact: true }),
+    sheet(page).getByRole('heading', { name: 'Move-out review', exact: true }),
   ).toBeVisible();
   await expect(
-    region(page).getByText('Financial completion is unavailable', { exact: false }),
+    sheet(page).getByText('Financial completion is unavailable', { exact: false }),
   ).toBeVisible();
-  expect((await new AxeBuilder({ page }).include('.lease-workspace').analyze()).violations).toEqual(
+  expect((await new AxeBuilder({ page }).include('.lease-detail-sheet').analyze()).violations).toEqual(
     [],
   );
 });
@@ -235,7 +235,7 @@ test('LEASE-013 FILE-001 FILE-003 LP-23: native browser upload remains quarantin
 }) => {
   await login(page);
   await open(page);
-  const r = region(page);
+  const r = sheet(page);
   await r.getByRole('tab', { name: /^Documents/ }).click();
   await r.getByLabel('Private lease document', { exact: true }).setInputFiles({
     name: 'synthetic-phase5-browser.pdf',
@@ -257,18 +257,18 @@ test('AUTH-004 LEASE-013 LP-21 LP-23: document-only staff can view its granted l
 }) => {
   await login(page, base.users.staff.email, base.users.staff.password, 'assistant');
   await open(page);
-  await expect(region(page).getByRole('button', { name: 'Create lease', exact: true })).toHaveCount(
+  await expect(sheet(page).getByRole('button', { name: 'Create lease', exact: true })).toHaveCount(
     0,
   );
   await expect(
-    region(page).getByRole('button', { name: 'Activate lease', exact: true }),
+    sheet(page).getByRole('button', { name: 'Activate lease', exact: true }),
   ).toHaveCount(0);
   await expect(
-    region(page).getByRole('button', { name: 'Record move-out review', exact: true }),
+    sheet(page).getByRole('button', { name: 'Record move-out review', exact: true }),
   ).toHaveCount(0);
-  await region(page).getByRole('tab', { name: /^Documents/ }).click();
+  await sheet(page).getByRole('tab', { name: /^Documents/ }).click();
   await expect(
-    region(page).getByRole('heading', { name: 'Lease documents', exact: true }),
+    sheet(page).getByRole('heading', { name: 'Lease documents', exact: true }),
   ).toBeVisible();
 });
 test('AUTH-007 ACC-006 LEASE-001 LP-21: a delayed real lease response cannot appear after staff switches account', async ({
@@ -300,6 +300,7 @@ test('AUTH-007 ACC-006 LEASE-001 LP-21: a delayed real lease response cannot app
   await r.getByRole('button', { name: 'Open lease', exact: true }).first().click();
   await seen;
   try {
+    await sheet(page).getByRole('button', { name: 'Close lease details' }).click();
     const select = page.getByRole('combobox', { name: 'Authorized landlord account', exact: true }),
       current = await select.inputValue(),
       values = await select
@@ -310,7 +311,7 @@ test('AUTH-007 ACC-006 LEASE-001 LP-21: a delayed real lease response cannot app
     await select.selectOption(next!);
     await expect(select).toBeEnabled();
     release();
-    await expect(page.getByRole('heading', { name: 'Lease details', exact: true })).toHaveCount(0);
+    await expect(sheet(page)).toHaveCount(0);
   } finally {
     release();
   }

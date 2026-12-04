@@ -23,9 +23,11 @@ export function AlertDialog({
 export function AlertDialogContent({
   children,
   className = '',
+  onCloseAutoFocus,
 }: {
   children: ReactNode;
   className?: string;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <Dialog.Portal>
@@ -33,6 +35,7 @@ export function AlertDialogContent({
       <Dialog.Content
         role="alertdialog"
         className={'alert-dialog-content ' + className}
+        onCloseAutoFocus={onCloseAutoFocus}
         onPointerDownOutside={(event) => event.preventDefault()}
       >
         {children}

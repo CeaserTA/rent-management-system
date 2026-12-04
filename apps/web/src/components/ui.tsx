@@ -118,6 +118,7 @@ export function ActionMenu({
   iconOnly = false,
   align = 'right',
   portal = false,
+  keyboardFocus = false,
 }: {
   label?: string;
   ariaLabel?: string;
@@ -128,6 +129,7 @@ export function ActionMenu({
   iconOnly?: boolean;
   align?: 'left' | 'right';
   portal?: boolean;
+  keyboardFocus?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -169,10 +171,10 @@ export function ActionMenu({
     return () => {window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true);};
   }, [open, portal, items.length]);
   useEffect(() => {
-    if (!open || !portal) return;
+    if (!open || (!portal && !keyboardFocus)) return;
     const frame = requestAnimationFrame(() => itemRefs.current.find(item => item && !item.disabled)?.focus({preventScroll: true}));
     return () => cancelAnimationFrame(frame);
-  }, [open, portal]);
+  }, [open, portal, keyboardFocus]);
 
   function onMenuKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
     const enabledIndices = items
@@ -213,6 +215,7 @@ export function ActionMenu({
               className={'app-action-item ' + (item.tone === 'danger' ? 'danger' : '')}
               onClick={() => {
                 setOpen(false);
+                if (keyboardFocus) wrapRef.current?.querySelector('button')?.focus({ preventScroll: true });
                 item.onSelect();
               }}
             >
@@ -237,6 +240,12 @@ export function ActionMenu({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
+        onKeyDown={(event) => {
+          if (keyboardFocus && event.key === 'ArrowDown') {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
       >
         {iconOnly ? (
           (icon ?? <MoreHorizontal size={17} aria-hidden="true" />)
@@ -620,12 +629,16 @@ export function Form({
   children,
   onSubmit,
   submit = 'Save changes',
+  submitVariant = 'primary',
+  cancelLabel = 'Cancel',
   onCancel,
   confirm,
 }: {
   children: ReactNode;
   onSubmit: (f: FormData) => Promise<void> | void;
   submit?: string;
+  submitVariant?: 'primary' | 'danger';
+  cancelLabel?: string;
   onCancel: () => void;
   confirm?: string;
 }) {
@@ -658,9 +671,9 @@ export function Form({
         {error && <Alert tone="error">{error}</Alert>}
         <div className="form-actions">
           <Button type="button" variant="secondary" onClick={onCancel}>
-            Cancel
+            {cancelLabel}
           </Button>
-          <Button type="submit">{busy ? 'Saving…' : submit}</Button>
+          <Button type="submit" variant={submitVariant}>{busy ? 'Saving…' : submit}</Button>
         </div>
       </fieldset>
     </form>

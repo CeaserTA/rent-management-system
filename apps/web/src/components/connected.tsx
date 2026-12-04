@@ -28,6 +28,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   ApiFailure,
@@ -42,6 +43,7 @@ import { formatDateTime, formatEnumLabel } from '@/lib/display';
 type Foundation = Awaited<ReturnType<typeof foundationClient.foundation>>;
 export function ConnectedWorkspace() {
   const [plan,setPlan]=useState<AccountPlan|null>(null);
+  const [dismissedTrial, setDismissedTrial] = useState<string | null>(null);
   const router = useRouter(),
     sequence = useRef(0),
     activeContextRef = useRef<string | null>(null);
@@ -55,7 +57,8 @@ export function ConnectedWorkspace() {
   useEffect(() => {
     const changed = () => {
       const value = window.location.hash.slice(1);
-      setSection(landlordNavigation.some((item) => item.id === value) ? value as LandlordSection : 'overview');
+      const fallback = !value && new URLSearchParams(window.location.search).has('lease') ? 'leases' : 'overview';
+      setSection(landlordNavigation.some((item) => item.id === value) ? value as LandlordSection : fallback);
     };
     changed();
     window.addEventListener('hashchange', changed);
@@ -660,11 +663,19 @@ export function ConnectedWorkspace() {
           </>
         )}
   </>);
+  const trialNoticeId = plan?.state === 'trial' ? `${active?.accountId}:${plan.endsAt}` : null;
   if (isLandlord && user) return <LandlordLayout user={user} contexts={contexts} active={active}
     allowedSections={plan?landlordNavigation.filter(item=>allowed(item.id)).map(item=>item.id):['settings']}
     section={section} busy={busy} onSelect={select} onNavigate={navigate} onSignOut={signOut}
     onPlatform={platformPermissions.includes('accounts.provision') ? () => setPlatformView(true) : undefined}>
-    {plan?.state==='trial'&&<Alert>{plan.planName} free trial ends {formatDateTime(plan.endsAt!)}. A platform administrator can activate a plan; no payment is collected automatically.</Alert>}
+    {plan?.state === 'trial' && dismissedTrial !== trialNoticeId && (
+      <div className="lease-trial-banner">
+        <p>{plan.planName} free trial ends {formatDateTime(plan.endsAt)}. A platform administrator can activate a plan. No payment is collected automatically.</p>
+        <button type="button" className="icon-button" aria-label="Dismiss trial banner" onClick={() => setDismissedTrial(trialNoticeId)}>
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
+    )}
     {plan?.state==='expired'&&<Alert>Your {plan.planName} access ended {formatDateTime(plan.endsAt!)}. {plan.readOnly?'Your records are available to view; changes require plan activation.':plan.blocked?'Contact the platform administrator to activate a plan.':'Your administrator has enabled continued access while a plan is arranged.'}</Alert>}
     {plan&&section==='settings'&&<Card title="Your plan"><p>{plan.planName} · {formatEnumLabel(plan.state)}{plan.endsAt?` · ends ${formatDateTime(plan.endsAt)}`:''}</p><p>Contact the platform administrator to activate or change plan access. This does not charge automatically.</p></Card>}
     {plan&&!allowed(section)?<Card><p>This feature is not available under your current plan. Contact the platform administrator or open Settings to review plan access.</p><Button onClick={()=>navigate('settings')}>View plan access</Button></Card>:content}
