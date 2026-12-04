@@ -88,6 +88,16 @@ mariaTest('First administrator can sign in on MariaDB and bootstrap cannot run t
     const me = await auth.me(await auth.authenticate(login.data.accessToken));
     assert.deepEqual(me.platformPermissions, ['accounts.provision']);
     assert.deepEqual(me.contexts, []);
+    const refreshed = await auth.refresh(login.raw, randomUUID());
+    assert.ok(refreshed.raw && refreshed.raw !== login.raw);
+    const meAfterRefresh = await auth.me(await auth.authenticate(refreshed.data.accessToken));
+    assert.equal(meAfterRefresh.user.id, me.user.id);
+    assert.deepEqual(meAfterRefresh.platformPermissions, ['accounts.provision']);
+    const refreshedAgain = await auth.refresh(refreshed.raw, randomUUID());
+    assert.ok(refreshedAgain.raw && refreshedAgain.raw !== refreshed.raw);
+    // Reusing an already rotated refresh token revokes the session family.
+    await assert.rejects(auth.refresh(login.raw, randomUUID()), /Sign in again to continue/);
+    await assert.rejects(auth.refresh(refreshedAgain.raw, randomUUID()), /Sign in again to continue/);
     throw rollback;
   }), (error) => error === rollback);
 });

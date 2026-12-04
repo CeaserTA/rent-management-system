@@ -139,11 +139,22 @@ export function mariaDbBindings(sql: string, values: readonly unknown[] = []) {
       continue;
     }
 
-    // MariaDB locks all matching joined rows for a shared read.
+    // MariaDB locks all matching joined rows for a shared read or update lock;
+    // PostgreSQL's `OF <table_list>` qualifier is not supported in MariaDB 10.6.
     const sharedLock = /^FOR\s+SHARE(?:\s+OF\s+\w+(?:\s*,\s*\w+)*)?\s*$/i;
     if ((char === 'F' || char === 'f') && sharedLock.test(sql.slice(i))) {
       output += 'LOCK IN SHARE MODE';
       break;
+    }
+    const updateLock =
+      (i === 0 || !/[A-Za-z0-9_$]/.test(sql[i - 1])) &&
+      (char === 'F' || char === 'f')
+        ? sql.slice(i).match(/^FOR\s+UPDATE\s+OF\s+\w+(?:\s*,\s*\w+)*(?=\s*(?:$|;|NOWAIT\b|SKIP\s+LOCKED\b|\)))/i)
+        : null;
+    if (updateLock) {
+      output += 'FOR UPDATE';
+      i += updateLock[0].length;
+      continue;
     }
     const deleteGuard = sql.slice(i).match(/^SELECT\s+set_config\s*\(\s*'app\.deleting_unused_property'\s*,\s*'true'\s*,\s*true\s*\)/i);
     if (deleteGuard) {

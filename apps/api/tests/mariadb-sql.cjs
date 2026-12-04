@@ -55,6 +55,22 @@ test('MariaDB query binding maps transaction-local account and guarded-delete co
   assert.equal(literal.sql, "SELECT 'SELECT set_config(''app.account_id'',$1,true)'");
 });
 
+test('MariaDB query binding strips PostgreSQL FOR UPDATE OF table qualifiers', () => {
+  const refresh = mariaDbBindings(
+    'SELECT r.id FROM refresh_sessions r JOIN session_families f ON f.id=r.family_id WHERE r.token_hash=$1 FOR UPDATE OF r,f,u',
+    ['hash-1'],
+  );
+  assert.equal(
+    refresh.sql,
+    'SELECT r.id FROM refresh_sessions r JOIN session_families f ON f.id=r.family_id WHERE r.token_hash=? FOR UPDATE',
+  );
+  assert.deepEqual(refresh.values, ['hash-1']);
+  const single = mariaDbBindings('SELECT id FROM properties p WHERE p.id=$1 FOR UPDATE OF p', ['p1']);
+  assert.equal(single.sql, 'SELECT id FROM properties p WHERE p.id=? FOR UPDATE');
+  const literal = mariaDbBindings("SELECT 'FOR UPDATE OF r,f,u'");
+  assert.equal(literal.sql, "SELECT 'FOR UPDATE OF r,f,u'");
+});
+
 test('MariaDB client binds converted SQL and normalizes rows and affected row counts', async () => {
   const calls = [];
   let released = false;
