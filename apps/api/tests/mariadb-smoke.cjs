@@ -87,6 +87,15 @@ smokeTest('MariaDB adapter commits and rolls back InnoDB transactions', async ()
   assert.equal(committed.rowCount, 1);
 });
 
+smokeTest('PROP-004 LP-16: rental currencies retain their configured precision', async () => {
+  const { rows } = await database.query(
+    "SELECT code, minor_units FROM currencies WHERE code IN ('RWF', 'UGX', 'USD') ORDER BY code",
+  );
+  assert.deepEqual(rows.map(({ code, minor_units }) => [code, minor_units]), [
+    ['RWF', 0], ['UGX', 0], ['USD', 2],
+  ]);
+});
+
 smokeTest('MariaDB 10.6 schema includes building capacity, tenant portal, delivery and lease lifecycle fields', async () => {
   for (const sql of [
     'SELECT total_floors,total_parking_slots FROM properties LIMIT 0',

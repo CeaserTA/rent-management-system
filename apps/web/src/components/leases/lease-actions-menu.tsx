@@ -16,7 +16,7 @@ export function LeaseActionsMenu({
   const active = !tenantView && lease.storedState === 'active';
   const renewalHint = lease.endExclusive ? undefined : 'Open-ended leases need an end date before you can create a linked renewal.';
   const items: ActionMenuItem[] = [
-    { label: 'Technical details', icon: <Info size={15} aria-hidden="true" />, onSelect: () => onAction('technical') },
+    { label: 'Other details', icon: <Info size={15} aria-hidden="true" />, onSelect: () => onAction('technical') },
   ];
   if (draft && lease.permissions.manage) {
     items.push({ label: 'Cancel draft', icon: <Trash2 size={15} aria-hidden="true" />, tone: 'danger', disabled: busy, onSelect: () => onAction('cancel') });

@@ -41,6 +41,7 @@ import {
   RefreshButton,
   Select,
 } from './ui';
+import { SideAlert } from './ui/side-alert';
 
 type Mode =
   | 'property'
@@ -119,6 +120,7 @@ export function PropertyWorkspace({
     [upgradePrompt, setUpgradePrompt] = useState<{ message: string; upgrade: CapacityUpgrade } | null>(null);
   const [error, setError] = useState(''),
     [message, setMessage] = useState(''),
+    [showActivationSuccess, setShowActivationSuccess] = useState(false),
     [busy, setBusy] = useState(false),
     [filter, setFilter] = useState({
       location: '',
@@ -233,7 +235,7 @@ export function PropertyWorkspace({
     void loadRows({});
   }
 
-  async function done(text: string, preferred = selectedId) {
+  async function done(text = '', preferred = selectedId) {
     setMode(null);
     setMessage(text);
     await loadRows(applied, preferred);
@@ -293,6 +295,11 @@ export function PropertyWorkspace({
     <section className="property-workspace" aria-label="Building portfolio">
       {error && <Alert tone="error">{error}</Alert>}
       {message && <Alert tone="success">{message}</Alert>}
+      {showActivationSuccess && (
+        <SideAlert onClose={() => setShowActivationSuccess(false)}>
+          Building successfully activated.
+        </SideAlert>
+      )}
 
       <Card
         title="Buildings & units"
@@ -540,7 +547,10 @@ export function PropertyWorkspace({
                             onClick={() =>
                               void propertiesClient
                                 .activate(accountId, selected)
-                                .then(() => done('Building activated.'))
+                                .then(() => {
+                                  setShowActivationSuccess(true);
+                                  return done();
+                                })
                                 .catch((e) => setError(e.message))
                             }
                           >
@@ -949,7 +959,7 @@ export function PropertyWorkspace({
                     />
 
                     <details className="invoice-tech-details">
-                      <summary>Technical details</summary>
+                      <summary>Other details</summary>
                       <dl className="invoice-calc-dl technical">
                         <div>
                           <dt>Total floors</dt>
@@ -1231,6 +1241,7 @@ export function PropertyWorkspace({
 function PropertyForm({
   property,
   currency,
+  currencies,
   timezone,
   onCancel,
   onSave,
@@ -1259,7 +1270,7 @@ function PropertyForm({
             city: String(f.get('city')),
             district: String(f.get('district')),
             countryCode: property?.countryCode ?? 'UG',
-            currency: property?.currency ?? currency,
+            currency: property?.currency ?? String(f.get('currency') ?? currency),
             timezone: property?.timezone ?? timezone,
             totalFloors: f.get('totalFloors') ? Number(f.get('totalFloors')) : null,
             totalParkingSlots: f.get('totalParkingSlots') ? Number(f.get('totalParkingSlots')) : null,
@@ -1286,6 +1297,13 @@ function PropertyForm({
             <option value="other">Other</option>
           </Select>
         </Field>
+        {!property && currencies.length > 0 && (
+          <Field label="Building currency">
+            <Select name="currency" defaultValue={currency} required>
+              {currencies.map(({ code }) => <option key={code} value={code}>{code}</option>)}
+            </Select>
+          </Field>
+        )}
         <Field label="Street address">
           <Input name="address" required maxLength={255} defaultValue={property?.addressLine1} />
         </Field>

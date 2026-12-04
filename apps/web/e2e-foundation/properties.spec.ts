@@ -49,10 +49,11 @@ async function createProperty(page: Page, name: string) {
   await d.getByLabel('Total parking slots', { exact: true }).fill('12');
   await d.getByLabel('Street address', { exact: true }).fill('Synthetic Browser Street');
   await d.getByLabel('City', { exact: true }).fill('Jinja');
-  await d.getByLabel('Country code', { exact: true }).fill('UG');
+  await d.getByLabel('Building currency', { exact: true }).selectOption('RWF');
   await d.getByRole('button', { name: 'Save building', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(portfolio(page).getByRole('heading', { name, exact: true })).toBeVisible();
+  await expect(portfolio(page).getByText('RWF', { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(portfolio(page).getByText(/Floors: 4 .*Parking slots: 12/)).toBeVisible();
   await portfolio(page).getByRole('tab', { name: /^Ownership/ }).click();
   await expect(
@@ -78,7 +79,9 @@ async function sole(page: Page) {
   await d.getByRole('button', { name: 'Confirm ownership activation', exact: true }).click();
   await expect(d).toBeHidden();
   await portfolio(page).getByRole('button', { name: 'Activate building', exact: true }).click();
-  await expect(portfolio(page).getByText('Building activated.', { exact: true })).toBeVisible();
+  const notification = page.getByRole('status').filter({ hasText: 'Building successfully activated.' });
+  await expect(notification).toBeVisible();
+  await expect(notification).toBeHidden({ timeout: 7000 });
 }
 async function unit(page: Page, name = 'Browser Unit') {
   await portfolio(page).getByRole('tab', { name: /^Rental units/ }).click();
@@ -91,7 +94,7 @@ async function unit(page: Page, name = 'Browser Unit') {
   await expect(d).toBeHidden();
   await expect(portfolio(page).getByRole('row').filter({ hasText: name })).toBeVisible();
 }
-test('PROP-001 PROP-005 PROP-009 OWN-009 LP-16/17: connected sole building, unit and reservation cancellation', async ({
+test('PROP-001 PROP-004 PROP-005 PROP-009 OWN-009 LP-16/17: connected sole building, unit and reservation cancellation', async ({
   page,
 }) => {
   await login(page);

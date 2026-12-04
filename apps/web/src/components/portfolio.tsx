@@ -133,6 +133,7 @@ export function Dashboard() {
         >
           <option>UGX</option>
           <option>USD</option>
+          <option>RWF</option>
         </Select>
         {canFinance(session!.role) && (
           <Button onClick={() => open({ kind: 'payment' })}>

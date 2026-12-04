@@ -61,7 +61,7 @@ test('BILL-002 BILL-005 BILL-010 LP-26 LP-27: browser reviews real issued calcul
   const r = region(page);
   await r.getByRole('tab', { name: /^Calculation/ }).click();
   await expect(r.getByText('UGX 500,000', { exact: true }).first()).toBeVisible();
-  await r.locator('summary', { hasText: 'Technical details' }).click();
+  await r.locator('summary', { hasText: 'Other details' }).click();
   await expect(r.getByText('Original anchor', { exact: true })).toBeVisible();
   await r.getByRole('button', { name: 'Run this lease billing', exact: true }).click();
   const d = page.getByRole('dialog');

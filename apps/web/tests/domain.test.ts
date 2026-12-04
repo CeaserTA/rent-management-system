@@ -372,6 +372,11 @@ test('EXP-002 SHR-002 LP-36: property currency precision and finite amounts', ()
   const saved = execute(s, landlord, { type: 'expense', value: expense });
   assert.equal(saved.expenses[0].amount, 100);
   assert.equal(expense.amount, 100.49);
+  s.properties[0].currency = 'RWF';
+  assert.equal(
+    execute(s, landlord, { type: 'expense', value: expense }).expenses[0].amount,
+    100,
+  );
   s.properties[0].currency = 'USD';
   assert.equal(
     execute(s, landlord, { type: 'expense', value: { ...expense, amount: 10.125 } }).expenses[0]

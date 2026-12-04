@@ -249,6 +249,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
                 >
                   <option>UGX</option>
                   <option>USD</option>
+                  <option>RWF</option>
                 </Select>
               </Field>
             </div>

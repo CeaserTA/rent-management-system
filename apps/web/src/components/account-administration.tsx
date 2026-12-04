@@ -200,7 +200,7 @@ export function AccountAdministration({
             Default currency: {profile.defaultCurrency}
           </p>
           <details className="invoice-tech-details" style={{ margin: '0 23px 20px' }}>
-            <summary>Technical details</summary>
+            <summary>Other details</summary>
             <dl className="invoice-calc-dl technical">
               <div><dt>Calendar / timezone</dt><dd>{profile.timezone}</dd></div>
               <div><dt>Locale</dt><dd>{profile.locale}</dd></div>
@@ -571,6 +571,7 @@ function AccountDefaults({ profile }: { profile?: AccountProfile }) {
         <Select name="currency" defaultValue={profile?.defaultCurrency ?? 'UGX'}>
           <option value="UGX">UGX</option>
           <option value="USD">USD</option>
+          <option value="RWF">RWF</option>
         </Select>
       </Field>
       <Field label="Timezone">

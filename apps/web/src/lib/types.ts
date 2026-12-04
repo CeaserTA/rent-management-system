@@ -1,6 +1,6 @@
 export type Role =
   'Landlord' | 'Accountant' | 'Assistant' | 'Tenant' | 'Platform admin' | 'Co-owner';
-export type Currency = 'UGX' | 'USD';
+export type Currency = 'UGX' | 'USD' | 'RWF';
 export type Cycle = 'Weekly' | 'Monthly' | 'Quarterly' | 'Semiannual' | 'Annual';
 export type Section =
   | 'dashboard'

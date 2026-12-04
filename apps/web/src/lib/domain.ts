@@ -1,3 +1,4 @@
+import { currencyDefaultDecimals } from './display';
 import type {
   Currency,
   Cycle,
@@ -10,7 +11,7 @@ import type {
   State,
 } from './types';
 export const DEMO_DATE = '2026-11-21';
-export const precision = (c: Currency) => (c === 'UGX' ? 0 : 2);
+export const precision = (c: Currency) => currencyDefaultDecimals(c);
 export function money(value: number, c: Currency = 'UGX') {
   return new Intl.NumberFormat('en-UG', {
     style: 'currency',

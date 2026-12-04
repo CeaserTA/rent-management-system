@@ -950,7 +950,7 @@ export function LeaseWorkspace({
       )}
 
       {selected && mode === 'technical' && (
-        <Drawer title="Technical details" description="Lease reference and billing calendar." onClose={() => setMode(null)}>
+        <Drawer title="Other details" description="Lease reference and billing calendar." onClose={() => setMode(null)}>
           <dl className="invoice-calc-dl technical">
             <div><dt>Calendar / timezone</dt><dd>{selected.timezone}</dd></div>
             <div>

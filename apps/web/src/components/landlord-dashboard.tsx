@@ -5,6 +5,7 @@ import { reportsClient, type DashboardReport, type RentalSummary } from '@/lib/r
 import { propertiesClient, type Property } from '@/lib/properties-client';
 import { financeClient, type ConnectedPayment } from '@/lib/finance-client';
 import { invoicesClient, type Invoice } from '@/lib/invoices-client';
+import { currencyDefaultDecimals } from '@/lib/display';
 import type { LandlordSection } from './landlord-layout';
 import { Alert, Badge, Button, Card, DataTable, Empty, Field, Input, Metric, PageHeading, Select } from './ui';
 
@@ -15,7 +16,7 @@ function dateInZone(timezone: string, value = new Date()) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 const money = (amount: number, currency: string) => new Intl.NumberFormat('en-UG', {
-  style: 'currency', currency, maximumFractionDigits: currency === 'UGX' ? 0 : 2,
+  style: 'currency', currency, maximumFractionDigits: currencyDefaultDecimals(currency),
 }).format(amount);
 
 export function LandlordDashboard({ accountId, name, defaultCurrency, timezone, refreshVersion, onNavigate, onProperty }: {

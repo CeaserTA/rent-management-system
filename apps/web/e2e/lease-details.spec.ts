@@ -100,7 +100,7 @@ test('LEASE-001 LP-21 LP-22: lease sheet layout, deep link and draft actions', a
   const more = sheet.getByRole('button', { name: 'More lease actions' });
   await more.focus();
   await page.keyboard.press('ArrowDown');
-  await expect(sheet.getByRole('menuitem', { name: 'Technical details' })).toBeFocused();
+  await expect(sheet.getByRole('menuitem', { name: 'Other details' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(more).toBeFocused();
   await expect(sheet).toBeVisible();

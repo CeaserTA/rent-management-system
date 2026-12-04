@@ -256,6 +256,7 @@ export function Reports() {
           >
             <option>UGX</option>
             <option>USD</option>
+            <option>RWF</option>
           </Select>
         </Field>
         <Field label="Building">
@@ -960,6 +961,7 @@ export function Accounts() {
               <Select name="currency" defaultValue={edit?.currency ?? 'UGX'}>
                 <option>UGX</option>
                 <option>USD</option>
+                <option>RWF</option>
               </Select>
             </Field>
             <Field label="Timezone">

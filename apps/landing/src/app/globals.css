@@ -198,6 +198,24 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 .account-dialog .plan-preference{margin-bottom:16px}
 .account-dialog .plan-preference > label{margin-bottom:7px}
 .account-dialog .plan-preference-note{font-size:12px;line-height:1.6;color:var(--muted);margin:6px 0 0}
+.account-password { margin-bottom: 16px; }
+.account-dialog .account-password label { margin-bottom: 7px; }
+.account-password-input { position: relative; }
+.account-dialog .account-password-input input { padding-inline-end: 48px; }
+.account-password-input input::-ms-reveal { display: none; }
+.account-password-input button {
+  position: absolute;
+  inset-block: 1px;
+  inset-inline-end: 1px;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.account-password-input button:focus-visible { outline-offset: -3px; }
 .closing-signup{position:relative;z-index:1;flex:0 0 250px}
 .closing-signup > .button{width:100%}
 

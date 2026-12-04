@@ -110,6 +110,31 @@ input::placeholder,
 textarea::placeholder {
   color: #556a75;
 }
+.password-input {
+  display: block;
+  position: relative;
+}
+.password-input input {
+  padding-inline-end: 48px;
+}
+.password-input input::-ms-reveal {
+  display: none;
+}
+.password-input button {
+  position: absolute;
+  inset-block: 1px;
+  inset-inline-end: 1px;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.password-input button:focus-visible {
+  outline-offset: -3px;
+}
 input:focus,
 textarea:focus,
 select:focus {

@@ -1,7 +1,7 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
-import {CheckCircle2, Info, X} from 'lucide-react';
+import {CheckCircle2, Eye, EyeOff, Info, X} from 'lucide-react';
 import {useEffect, useId, useRef, useState, type FormEvent} from 'react';
 import {accountAccess} from '@/lib/account-access';
 import {pricing, signupPreview, type BillingCycle, type PlanId} from '@/lib/site-content';
@@ -14,6 +14,7 @@ export function AccountDialog({mode, plan, cycle, onClose, onReturnFocus}: {
 }) {
   const id = useId();
   const [busy, setBusy] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<FormError | null>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -76,7 +77,15 @@ export function AccountDialog({mode, plan, cycle, onClose, onReturnFocus}: {
                 <label htmlFor={id + '-phone'}>Phone number<input id={id + '-phone'} name="phone" type="tel" autoComplete="tel" required minLength={7} maxLength={32} placeholder="Your phone number" aria-invalid={error?.field === 'phone' || undefined} aria-describedby={error?.field === 'phone' ? id + '-phone-error' : undefined} /></label>
                 {error?.field === 'phone' && <p className="form-error" role="alert" id={id + '-phone-error'}>{error.message}</p>}
                 <div className="plan-preference"><label htmlFor={id + '-plan'}>Draft plan preference</label><select id={id + '-plan'} name="plan" defaultValue={plan} aria-describedby={id + '-plan-note'}>{pricing.plans.map(item => <option value={item.id} key={item.id}>{item.name} (draft)</option>)}</select><p className="plan-preference-note" id={id + '-plan-note'}>{cycle === 'monthly' ? 'Monthly' : 'Annual'} billing preference · preview only. Prices and plan differences are not confirmed.</p></div>
-              </> : <label htmlFor={id + '-password'}>Password<input id={id + '-password'} name="password" type="password" autoComplete="current-password" required maxLength={256} placeholder="Your password" /></label>}
+              </> : <div className="account-password">
+                <label htmlFor={id + '-password'}>Password</label>
+                <div className="account-password-input">
+                  <input id={id + '-password'} name="password" type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" required maxLength={256} placeholder="Your password" />
+                  <button type="button" aria-label={passwordVisible ? 'Hide password' : 'Show password'} aria-controls={id + '-password'} onClick={() => setPasswordVisible(current => !current)}>
+                    {passwordVisible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>}
               {error?.field === null && <p className="form-error" role="alert">{error.message}</p>}
               <button className="button primary full" type="submit" disabled={busy} title={busy ? 'Checking your details' : undefined}>{busy ? 'Checking details…' : signup ? signupPreview.submitLabel : 'Preview sign-in'}</button>
             </fieldset>

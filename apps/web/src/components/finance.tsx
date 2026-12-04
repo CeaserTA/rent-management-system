@@ -264,6 +264,7 @@ export function Invoices({ detail }: { detail?: string }) {
                   >
                     <option>UGX</option>
                     <option>USD</option>
+                    <option>RWF</option>
                   </Select>
                   <Select
                     aria-label="Invoice status"
@@ -525,6 +526,7 @@ export function Payments({ detail }: { detail?: string }) {
                 >
                   <option>UGX</option>
                   <option>USD</option>
+                  <option>RWF</option>
                 </Select>
               }
               placeholder="Search receipt, tenant or reference…"
@@ -860,6 +862,7 @@ export function Expenses() {
               >
                 <option>UGX</option>
                 <option>USD</option>
+                <option>RWF</option>
               </Select>
               <Select
                 aria-label="Expense status"

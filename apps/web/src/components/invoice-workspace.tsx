@@ -1106,7 +1106,7 @@ export function InvoiceWorkspace({
                           )}
 
                           <details className="invoice-tech-details">
-                            <summary>Technical details</summary>
+                            <summary>Other details</summary>
                             <dl className="invoice-calc-dl technical">
                               <div>
                                 <dt>Calendar / timezone</dt>

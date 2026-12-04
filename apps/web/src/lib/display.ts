@@ -63,7 +63,7 @@ function addThousandsSeparators(digits: string): string {
 /**
  * Unified display-only money formatter across the app:
  * - Always renders "<CURRENCY> <1,000,000>" (or "-<CURRENCY> <1,000>" when negative).
- * - Uses currency's normal decimals (UGX: 0, USD: 2).
+ * - Uses currency's normal decimals (UGX and RWF: 0, USD: 2).
  * - Strips trailing ".0000" when whole, while keeping any real fractional digits.
  * - Never performs floating-point arithmetic on stored string values.
  */
