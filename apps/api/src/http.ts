@@ -249,7 +249,17 @@ class Errors implements ExceptionFilter {
       res
         .status(status)
         .setHeader('Cache-Control', 'no-store')
-        .json({ error: { code, message, ...(error instanceof CapacityDenied ? { upgrade:error.upgrade } : {}) }, meta: { requestId: req.requestId } });
+        .json({
+          error: {
+            code,
+            message,
+            ...(error instanceof Problem && error.fields && Object.keys(error.fields).length
+              ? { fields: error.fields }
+              : {}),
+            ...(error instanceof CapacityDenied ? { upgrade: error.upgrade } : {}),
+          },
+          meta: { requestId: req.requestId },
+        });
   }
 }
 @ApiTags('Identity')
@@ -387,15 +397,39 @@ class FoundationController {
     @Param('accountId') accountId: string,
   ) {
     uuid(accountId);
-    const result = await this.svc.db.query(
-      'SELECT id,name,default_currency AS currency,timezone,locale FROM landlord_accounts WHERE id=$1',
-      [req.context.accountId],
-    );
+    const [result, navResult] = await Promise.all([
+      this.svc.db.query(
+        'SELECT id,name,default_currency AS currency,timezone,locale FROM landlord_accounts WHERE id=$1',
+        [req.context.accountId],
+      ),
+      this.svc.db.query(
+        `SELECT
+           EXISTS(
+             SELECT 1 FROM properties p
+             WHERE p.account_id=$1 AND p.state <> 'archived' AND COALESCE(p.total_parking_slots, 0) > 0
+           ) AS has_parking_slots,
+           EXISTS(
+             SELECT 1 FROM memberships m
+             WHERE m.account_id=$1 AND m.role_code IN ('accountant','assistant') AND m.state IN ('active','invited')
+           ) AS has_staff,
+           (
+             EXISTS(SELECT 1 FROM property_expenses e WHERE e.account_id=$1 AND e.status='pending_approval')
+             OR EXISTS(SELECT 1 FROM invoice_correction_requests r WHERE r.account_id=$1 AND r.state='pending')
+           ) AS has_pending_approvals`,
+        [req.context.accountId],
+      ),
+    ]);
+    const nav = navResult.rows[0] ?? {};
     return {
       account: result.rows[0],
       role: req.context.role,
       backendStage: 'foundation',
       domainModulesConnected: false,
+      navigation: {
+        hasParkingSlots: Boolean(nav.has_parking_slots),
+        hasStaff: Boolean(nav.has_staff),
+        hasPendingApprovals: Boolean(nav.has_pending_approvals),
+      },
       services: {
         database: true,
         queue: await this.svc.queue.ready(),

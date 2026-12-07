@@ -74,7 +74,7 @@ export function LeaseLabel({ lease }: { lease: Lease }) {
   return (
     <span>
       {p?.name}
-      <small>Unit {u?.name}</small>
+      <small>Room {u?.name}</small>
     </span>
   );
 }
@@ -156,9 +156,9 @@ export function Dashboard() {
               icon={<Building2 size={20} />}
             />
             <Metric
-              label="Occupied units"
+              label="Occupied rooms"
               value={occupied}
-              detail={'Of ' + units.length + ' granted units'}
+              detail={'Of ' + units.length + ' granted rooms'}
               icon={<Home size={20} />}
             />
             <Metric
@@ -219,7 +219,7 @@ export function Dashboard() {
             <Metric
               label="Occupancy"
               value={units.length ? Math.round((occupied / units.length) * 100) + '%' : '—'}
-              detail={occupied + ' of ' + units.length + ' units occupied'}
+              detail={occupied + ' of ' + units.length + ' rooms occupied'}
               icon={<Building2 size={20} />}
             />
             <Metric
@@ -246,7 +246,7 @@ export function Dashboard() {
                     <Badge>Active lease</Badge>
                     <h2>{propertyForLease(s, l).name}</h2>
                     <p>
-                      {propertyForLease(s, l).address} · Unit{' '}
+                      {propertyForLease(s, l).address} · Room{' '}
                       {s.units.find((u) => u.id === l.unitId)?.name}
                     </p>
                     <KV
@@ -299,7 +299,7 @@ export function Dashboard() {
                   <strong>
                     {occupied} / {units.length}
                   </strong>
-                  <p>units currently occupied</p>
+                  <p>rooms currently occupied</p>
                   <span>Financial records require an explicit financial grant.</span>
                 </div>
               ) : (
@@ -561,7 +561,7 @@ export function Properties({ detail }: { detail?: string }) {
   const { state: s, session } = useStore();
   const { open, node } = useEditor();
   const [query, setQuery] = useState(''),
-    [tab, setTab] = useState('Units'),
+    [tab, setTab] = useState('Rooms'),
     [occupancy, setOccupancy] = useState('All'),
     [archive, setArchive] = useState('Active');
   const filteredProperties = s.properties
@@ -622,7 +622,7 @@ export function Properties({ detail }: { detail?: string }) {
                 </Button>
                 <Button onClick={() => open({ kind: 'unit', parentId: p.id })}>
                   <Plus size={16} />
-                  Add unit
+                  Add room
                 </Button>
               </>
             )}
@@ -645,23 +645,23 @@ export function Properties({ detail }: { detail?: string }) {
                       ? 'Sole ownership'
                       : 'Joint ownership',
                 ],
-                ['Total units', s.units.filter((u) => u.propertyId === p.id).length],
+                ['Total rooms', s.units.filter((u) => u.propertyId === p.id).length],
               ]}
             />
           </div>
           <div className="tabs">
-            {['Units', 'Ownership history'].map((t) => (
+            {['Rooms', 'Ownership history'].map((t) => (
               <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
                 {t}
               </button>
             ))}
           </div>
-          {tab === 'Units' ? (
+          {tab === 'Rooms' ? (
             <Card>
               <DataTable
                 rows={s.units.filter((u) => u.propertyId === p.id)}
                 columns={[
-                  { label: 'Unit', value: (u) => u.name, render: (u) => <strong>{u.name}</strong> },
+                  { label: 'Room', value: (u) => u.name, render: (u) => <strong>{u.name}</strong> },
                   {
                     label: 'Bedrooms',
                     render: (u) => (
@@ -784,7 +784,7 @@ export function Properties({ detail }: { detail?: string }) {
           <PageHeading
             eyebrow="YOUR RENTAL PORTFOLIO"
             title="Buildings"
-            description="A clear picture of every building, unit and ownership arrangement."
+            description="A clear picture of every building, room and ownership arrangement."
           >
             {editable && (
               <Button onClick={() => open({ kind: 'property' })}>
@@ -795,7 +795,7 @@ export function Properties({ detail }: { detail?: string }) {
           </PageHeading>
           <div className="property-overview">
             <strong>{s.properties.length} buildings</strong>
-            <span>{s.units.length} total units</span>
+            <span>{s.units.length} total rooms</span>
             <span>
               {
                 s.units.filter((u) =>
@@ -854,7 +854,7 @@ export function Properties({ detail }: { detail?: string }) {
                     <div className="property-card-stats">
                       <div>
                         <strong>{units.length}</strong>
-                        <span>Total units</span>
+                        <span>Total rooms</span>
                       </div>
                       <div>
                         <strong>{oc}</strong>
@@ -1146,7 +1146,7 @@ export function Leases({ detail }: { detail?: string }) {
               (s.tenants.find((t) => t.id === l.tenantId)?.name ?? 'Your lease') +
               ' · ' +
               propertyForLease(s, l).name +
-              ' · Unit ' +
+              ' · Room ' +
               s.units.find((u) => u.id === l.unitId)?.name
             }
           >
@@ -1359,7 +1359,7 @@ export function Leases({ detail }: { detail?: string }) {
                     </Link>
                   ),
                 },
-                { label: 'Building / unit', render: (l) => <LeaseLabel lease={l} /> },
+                { label: 'Building / room', render: (l) => <LeaseLabel lease={l} /> },
                 {
                   label: 'Rent / cycle',
                   render: (l) => (

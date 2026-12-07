@@ -60,8 +60,8 @@ test('LP-16/17 OWN-009: create building, reject invalid shares and persist unit'
   await dialog.getByRole('button', { name: 'Add building', exact: true }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('heading', { name: 'Frontend Test House' }).click();
-  await page.getByRole('button', { name: 'Add unit' }).click();
-  await page.getByLabel('Unit name', { exact: true }).fill('T-01');
+  await page.getByRole('button', { name: 'Add room' }).click();
+  await page.getByLabel('Room name', { exact: true }).fill('T-01');
   await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('cell', { name: 'T-01', exact: true })).toBeVisible();
   await page.reload();

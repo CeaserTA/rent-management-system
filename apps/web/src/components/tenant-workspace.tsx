@@ -1,31 +1,33 @@
 'use client';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import {
-  ArrowRight,
-  Building2,
-  Mail,
-  Plus,
-  RotateCcw,
-  Search,
-} from 'lucide-react';
+
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Download, Eye, Mail, Plus, ShieldCheck, UserPlus } from 'lucide-react';
 import {
   tenantsClient,
-  type Contacts,
-  type Tenant,
-  type TenantInput,
-  type TenantDetail,
-  type IdentityFile,
   type Access,
+  type Contacts,
+  type IdentityFile,
+  type IdentityHistory,
+  type PortalStatus,
+  type Tenant,
+  type TenantDetail,
+  type TenantIdentifiers,
+  type TenantInput,
 } from '@/lib/tenants-client';
+import { foundationClient } from '@/lib/foundation-client';
+import { leasesClient, type Lease } from '@/lib/leases-client';
+import { invoicesClient, type Invoice } from '@/lib/invoices-client';
+import { financeClient, type ConnectedPayment } from '@/lib/finance-client';
 import {
-  formatChannel,
   formatDate,
   formatEnumLabel,
   formatLanguage,
+  formatMoney,
   formatTenantStatus,
 } from '@/lib/display';
-import { foundationClient } from '@/lib/foundation-client';
+import { RecordPaymentDrawer } from './record-payment';
 import {
+  ActionMenu,
   Alert,
   Badge,
   Button,
@@ -35,462 +37,610 @@ import {
   Drawer,
   Empty,
   Field,
+  FilterBar,
   Form,
   Input,
   RefreshButton,
   Select,
+  type ActionMenuItem,
 } from './ui';
-function initials(name: string) {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .map((part) => part[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase() || 'T'
-  );
-}
-type Mode =
-  | 'profile'
-  | 'state'
-  | 'archive'
-  | 'revoke-portal'
-  | null;
-type TenantTab = 'overview' | 'portal';
-const STATUS_CHIPS: { value: string; label: string }[] = [
-  { value: '', label: 'All' },
-  { value: 'prospect', label: 'Prospect' },
-  { value: 'active', label: 'Active' },
-  { value: 'notice_given', label: 'Notice given' },
-  { value: 'past', label: 'Past' },
-  { value: 'blacklisted', label: 'Blacklisted' },
-];
-const TAB_ITEMS: { id: TenantTab; label: string }[] = [
+
+type TenantMode = null | 'profile' | 'state' | 'archive' | 'revoke-portal';
+type TenantTab = 'overview' | 'leases' | 'payments' | 'portal' | 'history';
+
+const PAGE_SIZE = 10;
+const MAX_ID_FILE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_ID_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+
+const TENANT_TABS: { id: TenantTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'portal', label: 'Portal access' },
+  { id: 'leases', label: 'Lease and room' },
+  { id: 'payments', label: 'Payments' },
+  { id: 'portal', label: 'Portal' },
+  { id: 'history', label: 'History' },
 ];
+
+function formatPortalStatusLabel(status: PortalStatus | undefined): string {
+  if (status === 'active') return 'Active';
+  if (status === 'invited') return 'Invited';
+  if (status === 'revoked') return 'Revoked';
+  if (status === 'not_invited') return 'Not invited';
+  return '—';
+}
+
+function formatTenantBalances(tenant: Tenant): string {
+  const list = tenant.balances ?? [];
+  if (!list.length) return 'No balance due';
+  return list.map((b) => formatMoney(b.amountDue, b.currency)).join(' · ');
+}
+
 export function TenantWorkspace({
   accountId,
-  accountName,
+  accountName: _accountName,
+  openSetupForm = false,
+  onSetupOpened,
   onNavigate,
+  onOpenLease,
+  timezone = 'Africa/Kampala',
+  canRecordPayment = false,
+  readOnly = false,
   onChanged,
 }: {
   accountId: string;
-  accountName?: string;
-  onNavigate?: (section: 'leases' | 'invoices') => void;
-  onChanged: () => void;
+  accountName: string;
+  openSetupForm?: boolean;
+  onSetupOpened?: () => void;
+  onNavigate?: (section: 'leases' | 'invoices' | 'rooms') => void;
+  onOpenLease?: (leaseId: string) => void;
+  timezone?: string;
+  canRecordPayment?: boolean;
+  readOnly?: boolean;
+  onChanged?: () => void;
 }) {
-  const [rows, setRows] = useState<Tenant[]>([]),
-    [detail, setDetail] = useState<TenantDetail | null>(null),
-    [cap, setCap] = useState<{ readTenants: boolean; createTenant: boolean; captureIdentifiers: boolean } | null>(null),
-    [files, setFiles] = useState<IdentityFile[]>([]),
-    [access, setAccess] = useState<Access>({ links: [], invitations: [] });
-  const [mode, setMode] = useState<Mode>(null),
-    [activeTab, setActiveTab] = useState<TenantTab>('overview'),
-    [editing, setEditing] = useState<Tenant | null>(null),
-    [revealed, setRevealed] = useState<{nin:string;tin:string} | null>(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [message, setMessage] = useState(''),
-    [filters, setFilters] = useState({ search: '', state: '', includeArchived: 'false' }),
-    [applied, setApplied] = useState<Record<string, string>>({});
-  const listSeq = useRef(0),
-    detailSeq = useRef(0),
-    searchTimer = useRef<number | null>(null),
-    tabRefs = useRef<Record<TenantTab, HTMLButtonElement | null>>({
-      overview: null,
-      portal: null,
-    });
-  const searchInputId = useId();
-  async function open(id: string) {
-    const seq = ++detailSeq.current;
-    setDetail(null);
-    setRevealed(null);
-    setFiles([]);
-    setAccess({ links: [], invitations: [] });
+  const [cap, setCap] = useState<{
+    readTenants: boolean;
+    createTenant: boolean;
+    captureIdentifiers: boolean;
+  } | null>(null);
+  const [rows, setRows] = useState<Tenant[]>([]);
+  const [page, setPage] = useState(1);
+
+  const [detail, setDetail] = useState<TenantDetail | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<TenantTab>('overview');
+  const [history, setHistory] = useState<IdentityHistory>({
+    documents: [],
+    verifications: [],
+    exceptions: [],
+  });
+  const [files, setFiles] = useState<IdentityFile[]>([]);
+  const [access, setAccess] = useState<Access>({ links: [], invitations: [] });
+  const [identifiers, setIdentifiers] = useState<TenantIdentifiers | null>(null);
+  const [tenantLeases, setTenantLeases] = useState<Lease[]>([]);
+  const [tenantInvoices, setTenantInvoices] = useState<Invoice[]>([]);
+  const [tenantPayments, setTenantPayments] = useState<ConnectedPayment[]>([]);
+
+  const [mode, setMode] = useState<TenantMode>(null);
+  const [editing, setEditing] = useState<Tenant | null>(null);
+  const [paymentLeaseId, setPaymentLeaseId] = useState<string | null>(null);
+
+  const [filters, setFilters] = useState({ search: '', state: '', includeArchived: 'false' });
+  const [applied, setApplied] = useState({ search: '', state: '', includeArchived: 'false' });
+  const [busy, setBusy] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const seq = useRef(0);
+  const searchTimer = useRef<number | null>(null);
+  const tabRefs = useRef<Record<TenantTab, HTMLButtonElement | null>>({
+    overview: null,
+    leases: null,
+    payments: null,
+    portal: null,
+    history: null,
+  });
+
+  async function openDetail(id: string, tab: TenantTab = 'overview') {
+    const n = ++seq.current;
+    setDetailOpen(true);
+    setActiveTab(tab);
+    setDetailLoading(true);
     setError('');
+    setIdentifiers(null);
     try {
       const d = await tenantsClient.detail(accountId, id);
-      if (seq !== detailSeq.current) return;
-      setDetail(d);
-      const [f, a] = await Promise.all([
-        d.permissions.identity ? tenantsClient.files(accountId, id) : Promise.resolve([]),
+      const [h, f, a, lList, invList, payList] = await Promise.all([
+        d.permissions.identity
+          ? tenantsClient.history(accountId, id).catch(() => ({
+              documents: [],
+              verifications: [],
+              exceptions: [],
+            }))
+          : Promise.resolve({ documents: [], verifications: [], exceptions: [] }),
+        d.permissions.identity
+          ? tenantsClient.files(accountId, id).catch(() => [])
+          : Promise.resolve([]),
         d.permissions.invite
-          ? tenantsClient.access(accountId, id)
+          ? tenantsClient.access(accountId, id).catch(() => ({ links: [], invitations: [] }))
           : Promise.resolve({ links: [], invitations: [] }),
+        leasesClient.list(accountId).catch(() => [] as Lease[]),
+        invoicesClient.list(accountId).catch(() => [] as Invoice[]),
+        financeClient.listPayments(accountId).catch(() => [] as ConnectedPayment[]),
       ]);
-      if (seq !== detailSeq.current) return;
+      if (n !== seq.current) return;
+      setDetail(d);
+      setHistory(h);
       setFiles(f);
       setAccess(a);
+      setTenantLeases(lList.filter((l: Lease) => l.tenantId === id));
+      setTenantInvoices(invList.filter((inv: Invoice) => inv.tenantId === id));
+      setTenantPayments(payList.filter((p: ConnectedPayment) => p.tenantId === id));
     } catch (e) {
-      if (seq === detailSeq.current) setError((e as Error).message);
+      if (n === seq.current) setError((e as Error).message);
+    } finally {
+      if (n === seq.current) setDetailLoading(false);
     }
   }
-  async function load(f: Record<string, string> = applied, preferred = detail?.id) {
-    const seq = ++listSeq.current;
+
+  async function load(f: Record<string, string> = applied, refreshDetailId?: string) {
+    const n = ++seq.current;
     setBusy(true);
     setError('');
     try {
       const c = await tenantsClient.capabilities(accountId);
-      if (seq !== listSeq.current) return;
+      if (n !== seq.current) return;
       setCap(c);
-      const list = c.readTenants ? await tenantsClient.list(accountId, f) : [];
-      if (seq !== listSeq.current) return;
-      setRows(list);
-      const selected = list.find((t) => t.id === preferred) ?? list[0];
-      if (selected) await open(selected.id);
-      else {
-        detailSeq.current++;
+      if (!c.readTenants) {
+        setRows([]);
         setDetail(null);
-        setRevealed(null);
+        return;
+      }
+      const list = await tenantsClient.list(accountId, f);
+      if (n !== seq.current) return;
+      setRows(list);
+      setPage(1);
+      if (refreshDetailId && detailOpen) {
+        await openDetail(refreshDetailId, activeTab);
       }
     } catch (e) {
-      if (seq === listSeq.current) setError((e as Error).message);
+      if (n === seq.current) setError((e as Error).message);
     } finally {
-      if (seq === listSeq.current) setBusy(false);
+      if (n === seq.current) setBusy(false);
     }
   }
+
   useEffect(() => {
     void load();
     return () => {
-      listSeq.current++;
-      detailSeq.current++;
-      if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+      seq.current++;
+      if (searchTimer.current) window.clearTimeout(searchTimer.current);
     };
   }, [accountId]);
+
+  useEffect(() => {
+    if (!openSetupForm || !cap?.createTenant || busy || readOnly) return;
+    onSetupOpened?.();
+    setEditing(null);
+    setMode('profile');
+  }, [busy, cap, onSetupOpened, openSetupForm, readOnly]);
+
   function applyFiltersNow(next: { search: string; state: string; includeArchived: string }) {
-    if (searchTimer.current !== null) {
-      window.clearTimeout(searchTimer.current);
-      searchTimer.current = null;
-    }
+    if (searchTimer.current) window.clearTimeout(searchTimer.current);
     setFilters(next);
     setApplied(next);
     void load(next);
   }
+
   function handleSearchChange(value: string) {
     const next = { ...filters, search: value };
     setFilters(next);
-    if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+    if (searchTimer.current) window.clearTimeout(searchTimer.current);
     searchTimer.current = window.setTimeout(() => {
-      searchTimer.current = null;
       setApplied(next);
       void load(next);
-    }, 200);
+    }, 250);
   }
+
+  function clearFilters() {
+    applyFiltersNow({ search: '', state: '', includeArchived: 'false' });
+  }
+
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let nextIndex = index;
-    if (event.key === 'ArrowRight') nextIndex = (index + 1) % TAB_ITEMS.length;
-    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + TAB_ITEMS.length) % TAB_ITEMS.length;
-    else if (event.key === 'Home') nextIndex = 0;
-    else if (event.key === 'End') nextIndex = TAB_ITEMS.length - 1;
-    else return;
+    const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
+    if (!keys.includes(event.key)) return;
     event.preventDefault();
-    const nextTab = TAB_ITEMS[nextIndex].id;
+    const nextIndex =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? TENANT_TABS.length - 1
+          : (index + (event.key === 'ArrowRight' ? 1 : -1) + TENANT_TABS.length) %
+            TENANT_TABS.length;
+    const nextTab = TENANT_TABS[nextIndex].id;
     setActiveTab(nextTab);
     tabRefs.current[nextTab]?.focus();
   }
-  function goToSection(section: 'leases' | 'invoices') {
-    if (onNavigate) onNavigate(section);
-    else window.location.hash = section;
-  }
+
   async function done(text: string, id = detail?.id) {
     setMode(null);
     setMessage(text);
-    setRevealed(null);
-    await load(applied, id);
-    onChanged();
+    await load(applied, detailOpen ? id : undefined);
+    onChanged?.();
   }
-  const hasActiveFilter = Boolean(
+
+  const hasActiveFilters = Boolean(
     filters.search.trim() || filters.state || filters.includeArchived === 'true',
   );
-  const canInviteNew =
-    Boolean(detail && !detail.archivedAt && !access.links.some((l) => l.state === 'active'));
-  const hasPortalLinks = access.links.length > 0;
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageRows = useMemo(
+    () => rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [rows, safePage],
+  );
+
+  const canInviteNew = Boolean(
+    detail && !detail.archivedAt && !readOnly && !access.links.some((l) => l.state === 'active'),
+  );
+  const hasActivePortalLink = access.links.some((l) => l.state === 'active');
+  const activeLeaseForDetail = tenantLeases.find((l) => l.storedState === 'active') ?? null;
+
+  function buildRowMenuItems(t: Tenant): ActionMenuItem[] {
+    const items: ActionMenuItem[] = [
+      {
+        label: 'View / Edit',
+        description: 'Open tenant details, leases, payments, and portal access',
+        onSelect: () => void openDetail(t.id, 'overview'),
+      },
+    ];
+    const isArchived = Boolean(t.archivedAt);
+    if (!isArchived && !readOnly && t.canManage) {
+      items.push({
+        label: 'Change status',
+        description: 'Update prospect, active, notice given, past, or blacklisted status',
+        onSelect: () => {
+          void openDetail(t.id, 'overview').then(() => setMode('state'));
+        },
+      });
+    }
+    if (!isArchived && !readOnly && t.currentLeaseId && t.canRecordPayment && canRecordPayment) {
+      items.push({
+        label: 'Record payment',
+        description: `Record rent payment for ${t.currentPropertyName ?? 'active lease'}`,
+        onSelect: () => setPaymentLeaseId(t.currentLeaseId!),
+      });
+    }
+    if (!isArchived && !readOnly && t.canInvite) {
+      if (t.portalStatus === 'active') {
+        items.push({
+          label: 'Revoke portal access',
+          description: 'Disable tenant portal sign-in with a reason',
+          tone: 'danger',
+          onSelect: () => {
+            void openDetail(t.id, 'portal').then(() => setMode('revoke-portal'));
+          },
+        });
+      } else {
+        items.push({
+          label: 'Invite to tenant portal',
+          description: t.email
+            ? `Send portal invitation to ${t.email}`
+            : 'Add an email address before inviting',
+          disabled: !t.email,
+          onSelect: () => {
+            void tenantsClient
+              .invite(accountId, t)
+              .then(() => done('Tenant portal invitation created.', t.id))
+              .catch((e) => setError((e as Error).message));
+          },
+        });
+      }
+    }
+    if (!isArchived && !readOnly && t.canManage) {
+      items.push({
+        label: 'Archive',
+        description: 'Archive this tenant while keeping history',
+        tone: 'danger',
+        onSelect: () => {
+          void openDetail(t.id, 'overview').then(() => setMode('archive'));
+        },
+      });
+    }
+    return items;
+  }
+
+  if (cap && !cap.readTenants) return null;
 
   return (
-    <section className="tenant-workspace" aria-label="Tenant records">
+    <section aria-label="Tenant management" className="tenant-workspace">
       {error && <Alert tone="error">{error}</Alert>}
       {message && <Alert tone="success">{message}</Alert>}
-      <div className="tenant-master-detail">
-        <aside className="tenant-list-column" aria-label="Tenant list">
-          <div className="card tenant-list-card">
-            <div className="tenant-list-header">
-              <div>
-                <h2>Tenants</h2>
-                <p className="tenant-list-count">
-                  {rows.length} {rows.length === 1 ? 'tenant' : 'tenants'}
-                </p>
-              </div>
-              <div className="tenant-list-actions">
-                <RefreshButton
-                  label="Refresh tenants"
-                  busy={busy}
-                  onClick={() => void load()}
-                />
-                {cap?.createTenant && (
+
+      <Card
+        title="Tenants"
+        subtitle={
+          rows.length === 1 ? '1 tenant shown' : `${rows.length.toLocaleString()} tenants shown`
+        }
+        action={
+          <div className="inline-actions">
+            <RefreshButton label="Refresh tenants" busy={busy} onClick={() => void load()} />
+            {!readOnly && cap?.createTenant && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  setMode('profile');
+                }}
+              >
+                <Plus size={15} aria-hidden="true" />
+                Add tenant
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <FilterBar hasActiveFilters={hasActiveFilters} onClearFilters={clearFilters}>
+          <Field label="Search tenants">
+            <Input
+              value={filters.search}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              placeholder="Search name, phone, or email…"
+            />
+          </Field>
+          <Field label="Status">
+            <Select
+              value={filters.state}
+              onChange={(e) => applyFiltersNow({ ...filters, state: e.target.value })}
+            >
+              <option value="">All statuses</option>
+              <option value="prospect">Prospect</option>
+              <option value="active">Active</option>
+              <option value="notice_given">Notice given</option>
+              <option value="past">Past</option>
+              <option value="blacklisted">Blacklisted</option>
+            </Select>
+          </Field>
+          <label className="confirm" style={{ alignSelf: 'flex-end', minHeight: 40 }}>
+            <input
+              type="checkbox"
+              checked={filters.includeArchived === 'true'}
+              onChange={(e) =>
+                applyFiltersNow({ ...filters, includeArchived: String(e.target.checked) })
+              }
+            />
+            Show archived
+          </label>
+        </FilterBar>
+
+        {pageRows.length === 0 ? (
+          <Empty
+            title={hasActiveFilters ? 'No tenants match your filters' : 'No tenants added yet'}
+            description={
+              hasActiveFilters
+                ? 'Clear or adjust your filters to see other tenants.'
+                : 'Add your first tenant with a phone number or email address.'
+            }
+            action={
+              hasActiveFilters ? (
+                <Button type="button" variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : !readOnly && cap?.createTenant ? (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setEditing(null);
+                    setMode('profile');
+                  }}
+                >
+                  Add tenant
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            <div className="table-scroll tenants-table-wrap">
+              <table className="data-table tenants-table">
+                <thead>
+                  <tr>
+                    <th>Tenant name</th>
+                    <th>Contact person</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th>Status</th>
+                    <th>Building and Room</th>
+                    <th className="numeric">Balance due</th>
+                    <th>Portal access</th>
+                    <th className="numeric">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((t) => {
+                    const statusLabel = formatTenantStatus(t.state, t.archivedAt);
+                    const location =
+                      t.currentPropertyName && t.currentUnitName
+                        ? `${t.currentPropertyName} · ${t.currentUnitName}`
+                        : null;
+                    const rowItems = buildRowMenuItems(t);
+                    return (
+                      <tr key={t.id}>
+                        <td data-label="Tenant name">
+                          <button
+                            type="button"
+                            className="tenant-name-link"
+                            onClick={() => void openDetail(t.id, 'overview')}
+                          >
+                            <strong>{t.fullName}</strong>
+                          </button>
+                        </td>
+                        <td data-label="Contact person">
+                          {t.contactPersonName ? (
+                            t.contactPersonName
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                        <td data-label="Phone">
+                          {t.phone || <span className="muted">—</span>}
+                        </td>
+                        <td data-label="Email">
+                          {t.email || <span className="muted">—</span>}
+                        </td>
+                        <td data-label="Status">
+                          <Badge>{statusLabel}</Badge>
+                        </td>
+                        <td data-label="Building and Room">
+                          {location ?? <span className="muted">—</span>}
+                        </td>
+                        <td data-label="Balance due" className="numeric">
+                          {t.balances && t.balances.length > 0 ? (
+                            <strong>{formatTenantBalances(t)}</strong>
+                          ) : (
+                            <span className="muted">No balance due</span>
+                          )}
+                        </td>
+                        <td data-label="Portal access">
+                          {t.portalStatus ? (
+                            <Badge>{formatPortalStatusLabel(t.portalStatus)}</Badge>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                        <td data-label="Actions" className="numeric">
+                          <div className="rooms-row-actions">
+                            <Button
+                              type="button"
+                              className="btn-compact"
+                              variant="secondary"
+                              onClick={() => void openDetail(t.id, 'overview')}
+                            >
+                              View / Edit
+                            </Button>
+                            <ActionMenu
+                              iconOnly
+                              portal
+                              ariaLabel={`Actions for ${t.fullName}`}
+                              items={rowItems}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="between rooms-pagination" style={{ marginTop: 12 }}>
+                <span className="muted">
+                  Page {safePage} of {totalPages} ({rows.length} tenants)
+                </span>
+                <div className="inline-actions">
                   <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+
+      {/* Tenant Detail Drawer with 5 Tabs */}
+      {detailOpen && (
+        <Drawer
+          wide
+          title={detail ? detail.fullName : 'Tenant details'}
+          description={
+            detail
+              ? `${formatTenantStatus(detail.state, detail.archivedAt)}${
+                  detail.phone ? ` · ${detail.phone}` : ''
+                }${detail.email ? ` · ${detail.email}` : ''}`
+              : 'Loading tenant profile…'
+          }
+          onClose={() => setDetailOpen(false)}
+        >
+          {detailLoading && !detail && <p className="muted">Loading tenant profile…</p>}
+          {detail && (
+            <div className="tenant-detail-sheet">
+              {detail.permissions.manage && !detail.archivedAt && !readOnly && (
+                <div className="inline-actions" style={{ marginBottom: 12 }}>
+                  <Button
+                    type="button"
+                    variant="secondary"
                     onClick={() => {
-                      setEditing(null);
+                      setEditing(detail);
                       setMode('profile');
                     }}
                   >
-                    <Plus size={16} aria-hidden="true" />
-                    Add tenant
+                    Edit tenant
                   </Button>
-                )}
-              </div>
-            </div>
-            {cap && !cap.readTenants ? (
-              <Empty
-                title="Tenant access restricted"
-                description="Tenant profile access has not been granted to this membership."
-              />
-            ) : (
-              <>
-                <form
-                  className="tenant-sidebar-filters"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    applyFiltersNow(filters);
-                  }}
-                >
-                  <div className="field">
-                    <label htmlFor={searchInputId}>Tenant search</label>
-                    <div className="tenant-search-wrap">
-                      <Search size={16} aria-hidden="true" />
-                      <Input
-                        id={searchInputId}
-                        value={filters.search}
-                        onChange={(e) => handleSearchChange(e.target.value)}
-                        placeholder="Name, phone or email"
-                      />
-                    </div>
-                  </div>
-                  <div className="tenant-status-chips" role="group" aria-label="Status">
-                    {STATUS_CHIPS.map((chip) => {
-                      const selected = filters.state === chip.value;
-                      return (
-                        <button
-                          key={chip.value || 'all'}
-                          type="button"
-                          className={'tenant-chip' + (selected ? ' active' : '')}
-                          aria-pressed={selected}
-                          onClick={() => applyFiltersNow({ ...filters, state: chip.value })}
-                        >
-                          {chip.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="between">
-                    <label className="tenant-archived-check">
-                      <input
-                        type="checkbox"
-                        checked={filters.includeArchived === 'true'}
-                        onChange={(e) =>
-                          applyFiltersNow({
-                            ...filters,
-                            includeArchived: String(e.target.checked),
-                          })
-                        }
-                      />
-                      Show archived
-                    </label>
-                    {hasActiveFilter && (
-                      <button
-                        type="button"
-                        className="text-link app-filter-clear-btn"
-                        disabled={busy}
-                        onClick={() =>
-                          applyFiltersNow({ search: '', state: '', includeArchived: 'false' })
-                        }
-                      >
-                        <RotateCcw size={14} aria-hidden="true" />
-                        Clear filters
-                      </button>
-                    )}
-                  </div>
-                </form>
-                {busy && <p className="tenant-loading-note">Loading tenants…</p>}
-                <div className="tenant-list-scroll" role="list">
-                  {rows.length === 0 ? (
-                    <Empty
-                      title={
-                        filters.search.trim()
-                          ? `No results for '${filters.search.trim()}'`
-                          : hasActiveFilter
-                            ? 'No matching tenants'
-                            : 'No tenants added yet'
-                      }
-                      description={
-                        hasActiveFilter
-                          ? 'Clear your search or status filter to view all authorized tenants.'
-                          : 'Add a tenant to record contact details, TIN and NIN.'
-                      }
-                      action={
-                        hasActiveFilter ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() =>
-                              applyFiltersNow({ search: '', state: '', includeArchived: 'false' })
-                            }
-                          >
-                            {filters.search.trim() ? 'Clear search' : 'Clear filters'}
-                          </Button>
-                        ) : cap?.createTenant ? (
-                          <Button
-                            type="button"
-                            onClick={() => {
-                              setEditing(null);
-                              setMode('profile');
-                            }}
-                          >
-                            Add tenant
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  ) : (
-                    rows.map((t) => {
-                      const isSelected = detail?.id === t.id;
-                      const statusLabel = formatTenantStatus(t.state, t.archivedAt);
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          role="listitem"
-                          className={'tenant-list-item' + (isSelected ? ' selected' : '')}
-                          aria-current={isSelected ? 'true' : undefined}
-                          onClick={() => void open(t.id)}
-                        >
-                          <span
-                            className={'tenant-avatar' + (isSelected ? ' selected' : '')}
-                            aria-hidden="true"
-                          >
-                            {initials(t.fullName)}
-                          </span>
-                          <span className="tenant-list-item-body">
-                            <span className="tenant-list-item-top">
-                              <strong>{t.fullName}</strong>
-                              <Badge>{statusLabel}</Badge>
-                            </span>
-                            <small>{t.phone || t.email || 'No contact details'}</small>
-                          </span>
-                        </button>
-                      );
-                    })
-                  )}
+                  <Button type="button" variant="secondary" onClick={() => setMode('state')}>
+                    Change status
+                  </Button>
+                  <Button type="button" variant="danger" onClick={() => setMode('archive')}>
+                    Archive tenant
+                  </Button>
                 </div>
-              </>
-            )}
-          </div>
-        </aside>
+              )}
 
-        <div className="tenant-detail-column">
-          {!detail ? (
-            <div className="card tenant-empty-detail">
-              <div className="tenant-empty-state">
-                <strong>{busy ? 'Loading tenant details…' : 'Select a tenant'}</strong>
-                <p>
-                  {busy
-                    ? 'Fetching profile, documents, and portal access.'
-                    : 'Choose a tenant from the list on the left to view their profile, documents, and portal access.'}
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="tenant-detail-stack">
-              <div className="card tenant-header-card">
-                <div className="tenant-header-main">
-                  <span className="tenant-avatar large" aria-hidden="true">
-                    {initials(detail.fullName)}
-                  </span>
-                  <div className="tenant-header-identity">
-                    <div className="tenant-header-title-row">
-                      <h2>{detail.fullName}</h2>
-                      <Badge>{formatTenantStatus(detail.state, detail.archivedAt)}</Badge>
-                    </div>
-                    <p className="tenant-header-workspace">
-                      <Building2 size={14} aria-hidden="true" />
-                      <span>{accountName ?? 'Landlord workspace'}</span>
-                    </p>
-                  </div>
-                </div>
-                {detail.permissions.manage && !detail.archivedAt && (
-                  <div className="tenant-header-actions">
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setEditing(detail);
-                        setMode('profile');
-                      }}
-                    >
-                      Edit tenant
-                    </Button>
-                    <Button variant="secondary" onClick={() => setMode('state')}>
-                      Change tenant status
-                    </Button>
-                    <Button variant="danger" onClick={() => setMode('archive')}>
-                      Archive tenant
-                    </Button>
-                  </div>
-                )}
-              </div>
-
-              <div className="tenant-tabs" role="tablist" aria-label="Tenant sections">
-                {TAB_ITEMS.map((tab, index) => {
-                  const selected = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      ref={(node) => {
-                        tabRefs.current[tab.id] = node;
-                      }}
-                      type="button"
-                      role="tab"
-                      id={`tenant-tab-${tab.id}`}
-                      aria-selected={selected}
-                      aria-controls={`tenant-panel-${tab.id}`}
-                      tabIndex={selected ? 0 : -1}
-                      className={'tenant-tab' + (selected ? ' active' : '')}
-                      onClick={() => setActiveTab(tab.id)}
-                      onKeyDown={(event) => handleTabKeyDown(event, index)}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
+              <div className="app-tabs" role="tablist" aria-label="Tenant details tabs">
+                {TENANT_TABS.map((tab, index) => (
+                  <button
+                    key={tab.id}
+                    ref={(el) => {
+                      tabRefs.current[tab.id] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`tenant-tab-${tab.id}`}
+                    aria-selected={activeTab === tab.id}
+                    aria-controls={`tenant-tabpanel-${tab.id}`}
+                    tabIndex={activeTab === tab.id ? 0 : -1}
+                    className={`app-tab${activeTab === tab.id ? ' active' : ''}`}
+                    onClick={() => setActiveTab(tab.id)}
+                    onKeyDown={(e) => handleTabKeyDown(e, index)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
               </div>
 
               {activeTab === 'overview' && (
                 <div
+                  id="tenant-tabpanel-overview"
                   role="tabpanel"
-                  id="tenant-panel-overview"
                   aria-labelledby="tenant-tab-overview"
-                  className="tenant-tab-panel"
+                  className="app-tab-body"
+                  style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: 12 }}
                 >
-
-                  <Card title="Contact details" subtitle="Primary contact information and preferences.">
-                    <dl className="tenant-kv-list">
-                      <div className="tenant-kv-row">
+                  <Card title="Contact details" subtitle="Primary contact information.">
+                    <dl className="invoice-calc-dl">
+                      <div>
                         <dt>Phone</dt>
                         <dd>{detail.phone || 'Not provided'}</dd>
                       </div>
-                      <div className="tenant-kv-row">
+                      <div>
                         <dt>Email</dt>
                         <dd>{detail.email || 'Not provided'}</dd>
                       </div>
-                      <div className="tenant-kv-row">
-                        <dt>Preferred contact</dt>
-                        <dd>{formatChannel(detail.preferredChannel)}</dd>
-                      </div>
-                      <div className="tenant-kv-row">
-                        <dt>Language</dt>
-                        <dd>{formatLanguage(detail.language)}</dd>
-                      </div>
-                      <div className="tenant-kv-row">
+                      <div>
                         <dt>Status</dt>
                         <dd>
                           <Badge>{formatTenantStatus(detail.state, detail.archivedAt)}</Badge>
@@ -499,203 +649,347 @@ export function TenantWorkspace({
                     </dl>
                   </Card>
 
+                  <Card
+                    title="Contact person"
+                    subtitle="Optional emergency or alternate contact for this tenant."
+                  >
+                    {detail.contactPersonName || detail.contactPersonPhone || detail.contactPersonEmail ? (
+                      <dl className="invoice-calc-dl">
+                        <div>
+                          <dt>Name</dt>
+                          <dd>{detail.contactPersonName || 'Not provided'}</dd>
+                        </div>
+                        <div>
+                          <dt>Phone</dt>
+                          <dd>{detail.contactPersonPhone || 'Not provided'}</dd>
+                        </div>
+                        <div>
+                          <dt>Email</dt>
+                          <dd>{detail.contactPersonEmail || 'Not provided'}</dd>
+                        </div>
+                      </dl>
+                    ) : (
+                      <p className="muted">No contact person recorded yet.</p>
+                    )}
+                  </Card>
+
                   {detail.permissions.identity && (
-                    <Card title="TIN and NIN" subtitle="Private tenant details.">
-                      <div className="tenant-section-body">
-                      {revealed ? <>
-                        <dl className="tenant-kv-list">
-                          <div className="tenant-kv-row"><dt>NIN</dt><dd>{revealed.nin || 'Not provided'}</dd></div>
-                          <div className="tenant-kv-row"><dt>TIN</dt><dd>{revealed.tin || 'Not provided'}</dd></div>
+                    <Card title="TIN and NIN" subtitle="Private tenant identifiers.">
+                      {identifiers ? (
+                        <dl className="invoice-calc-dl">
+                          <div>
+                            <dt>NIN</dt>
+                            <dd>{identifiers.nin || 'Not recorded'}</dd>
+                          </div>
+                          <div>
+                            <dt>TIN</dt>
+                            <dd>{identifiers.tin || 'Not recorded'}</dd>
+                          </div>
                         </dl>
-                        <Button variant="ghost" onClick={() => setRevealed(null)}>Hide TIN and NIN</Button>
-                      </> : <Button variant="secondary" onClick={async () => {
-                        const seq = detailSeq.current;
-                        try { const values = await tenantsClient.identifiers(accountId, detail.id); if(seq === detailSeq.current) setRevealed(values); }
-                        catch(e) { if(seq === detailSeq.current) setError((e as Error).message); }
-                      }}>Show TIN and NIN</Button>}
-                      </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() =>
+                            void tenantsClient
+                              .identifiers(accountId, detail.id)
+                              .then(setIdentifiers)
+                              .catch((e) => setError((e as Error).message))
+                          }
+                        >
+                          <Eye size={15} aria-hidden="true" />
+                          Reveal TIN and NIN
+                        </Button>
+                      )}
                     </Card>
                   )}
-                  {detail.permissions.identity && files.length > 0 && (
-                    <Card
-                      title="National ID documents"
-                      subtitle="Saved copies. Use Edit tenant to upload a national ID copy."
-                    >
+
+                  {detail.permissions.identity && (
+                    <Card title="National ID copy" subtitle="Uploaded identity files and scan status.">
+                      {files.length === 0 ? (
+                        <p className="muted">
+                          No national ID copy uploaded. Use Edit tenant to upload an optional PDF, JPG, or PNG copy.
+                        </p>
+                      ) : (
                         <DataTable
                           search={false}
                           rows={files}
                           columns={[
-                            { label: 'Copy', render: (f) => f.filename },
+                            { label: 'File', render: (f) => f.filename },
                             {
-                              label: 'Scan state',
+                              label: 'Scan status',
                               render: (f) => <Badge>{formatEnumLabel(f.scanState)}</Badge>,
                             },
                             {
-                              label: 'Action',
+                              label: 'Download',
                               render: (f) => (
-                                <div className="inline-actions">
-                                  {f.scanState !== 'clean' && !detail.archivedAt && (
-                                    <Button variant="secondary" onClick={async () => {
-                                      try { await foundationClient.retryScan(accountId, f); await done('National ID scan retried.'); }
-                                      catch(e) { setError((e as Error).message); }
-                                    }}>Retry scan</Button>
-                                  )}
-                                  {f.scanState === 'clean' && (
-                                    <Button
-                                      variant="ghost"
-                                      onClick={() =>
-                                        void foundationClient
-                                          .download(accountId, f)
-                                          .catch((e) => setError(e.message))
-                                      }
-                                    >
-                                      Download national ID copy
-                                    </Button>
-                                  )}
-
-                                </div>
+                                <Button
+                                  type="button"
+                                  className="btn-compact"
+                                  variant="secondary"
+                                  disabled={f.scanState !== 'clean'}
+                                  disabledReason={
+                                    f.scanState !== 'clean'
+                                      ? `File is ${formatEnumLabel(f.scanState).toLowerCase()} and cannot be downloaded.`
+                                      : undefined
+                                  }
+                                  onClick={() =>
+                                    void foundationClient
+                                      .download(accountId, { id: f.id, filename: f.filename })
+                                      .catch((e) => setError((e as Error).message))
+                                  }
+                                >
+                                  <Download size={14} aria-hidden="true" />
+                                  Download
+                                </Button>
                               ),
                             },
                           ]}
                         />
+                      )}
                     </Card>
                   )}
+                </div>
+              )}
 
-                  <Card title="Next step" subtitle="Continue managing this tenancy from the workspace.">
-                    <div className="tenant-next-step">
-                      <div className="tenant-next-step-copy">
-                        <strong>Ready for a lease? Go to Leases to create one.</strong>
-                        <p>
-                          Leases and invoices are managed from the{' '}
-                          <a
-                            className="text-link"
-                            href="/connected#leases"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              goToSection('leases');
-                            }}
-                          >
-                            Leases
-                          </a>{' '}
-                          and{' '}
-                          <a
-                            className="text-link"
-                            href="/connected#invoices"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              goToSection('invoices');
-                            }}
-                          >
-                            Invoices
-                          </a>{' '}
-                          pages in the sidebar.
-                        </p>
-                      </div>
-                      <Button onClick={() => goToSection('leases')}>
-                        Go to Leases
-                        <ArrowRight size={16} aria-hidden="true" />
-                      </Button>
-                    </div>
+              {activeTab === 'leases' && (
+                <div
+                  id="tenant-tabpanel-leases"
+                  role="tabpanel"
+                  aria-labelledby="tenant-tab-leases"
+                  className="app-tab-body"
+                  style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: 12 }}
+                >
+                  <Card
+                    title="Current and past leases"
+                    subtitle="Leases associated with this tenant."
+                    action={
+                      !activeLeaseForDetail && !detail.archivedAt && !readOnly && onNavigate ? (
+                        <Button type="button" onClick={() => onNavigate('rooms')}>
+                          Assign room
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {tenantLeases.length === 0 ? (
+                      <Empty
+                        title="No leases recorded"
+                        description="Assign a room to create a lease for this tenant."
+                        action={
+                          !detail.archivedAt && !readOnly && onNavigate ? (
+                            <Button type="button" onClick={() => onNavigate('rooms')}>
+                              Assign room
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                    ) : (
+                      <DataTable
+                        search={false}
+                        rows={tenantLeases}
+                        columns={[
+                          {
+                            label: 'Building and Room',
+                            render: (l) => `${l.propertyName} · ${l.unitName}`,
+                          },
+                          {
+                            label: 'Start date',
+                            render: (l) => formatDate(l.startOn),
+                          },
+                          {
+                            label: 'Status',
+                            render: (l) => <Badge>{formatEnumLabel(l.storedState)}</Badge>,
+                          },
+                          {
+                            label: 'Actions',
+                            render: (l) => (
+                              <div className="inline-actions">
+                                <Button
+                                  type="button"
+                                  className="btn-compact"
+                                  variant="secondary"
+                                  onClick={() => {
+                                    setDetailOpen(false);
+                                    if (onOpenLease) onOpenLease(l.id);
+                                    else onNavigate?.('leases');
+                                  }}
+                                >
+                                  Open lease
+                                </Button>
+                                {l.storedState === 'active' && (
+                                  <Button
+                                    type="button"
+                                    className="btn-compact"
+                                    variant="secondary"
+                                    onClick={() => {
+                                      setDetailOpen(false);
+                                      if (onOpenLease) onOpenLease(l.id);
+                                      else onNavigate?.('leases');
+                                    }}
+                                  >
+                                    Amend / Renew
+                                  </Button>
+                                )}
+                              </div>
+                            ),
+                          },
+                        ]}
+                      />
+                    )}
+                  </Card>
+                </div>
+              )}
+
+              {activeTab === 'payments' && (
+                <div
+                  id="tenant-tabpanel-payments"
+                  role="tabpanel"
+                  aria-labelledby="tenant-tab-payments"
+                  className="app-tab-body"
+                  style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: 12 }}
+                >
+                  <Card
+                    title="Invoices"
+                    subtitle="Issued invoices and amounts due for this tenant."
+                    action={
+                      activeLeaseForDetail && !detail.archivedAt && !readOnly && canRecordPayment ? (
+                        <Button
+                          type="button"
+                          onClick={() => setPaymentLeaseId(activeLeaseForDetail.id)}
+                        >
+                          Record payment
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {tenantInvoices.length === 0 ? (
+                      <p className="muted">No invoices recorded for this tenant.</p>
+                    ) : (
+                      <DataTable
+                        search={false}
+                        rows={tenantInvoices}
+                        columns={[
+                          { label: 'Invoice', render: (inv) => inv.invoiceNumber },
+                          { label: 'Due date', render: (inv) => formatDate(inv.dueOn) },
+                          {
+                            label: 'Status',
+                            render: (inv) => <Badge>{formatEnumLabel(inv.paymentState)}</Badge>,
+                          },
+                          {
+                            label: 'Amount due',
+                            render: (inv) => formatMoney(inv.balanceDue, inv.currency),
+                          },
+                        ]}
+                      />
+                    )}
+                  </Card>
+
+                  <Card title="Payment receipts" subtitle="Recorded rent receipts for this tenant.">
+                    {tenantPayments.length === 0 ? (
+                      <p className="muted">No payment receipts recorded yet.</p>
+                    ) : (
+                      <DataTable
+                        search={false}
+                        rows={tenantPayments}
+                        columns={[
+                          { label: 'Receipt', render: (p) => p.receiptNumber },
+                          { label: 'Date', render: (p) => formatDate(p.receivedAt) },
+                          {
+                            label: 'Amount',
+                            render: (p) => formatMoney(p.amountReceived, p.currency),
+                          },
+                          { label: 'Status', render: (p) => <Badge>{formatEnumLabel(p.state)}</Badge> },
+                          {
+                            label: 'Receipt PDF',
+                            render: (p) => (
+                              <Button
+                                type="button"
+                                className="btn-compact"
+                                variant="secondary"
+                                onClick={() =>
+                                  void financeClient
+                                    .downloadReceiptPdf(accountId, p.id, p.receiptNumber)
+                                    .catch((e) => setError((e as Error).message))
+                                }
+                              >
+                                <Download size={14} aria-hidden="true" />
+                                PDF
+                              </Button>
+                            ),
+                          },
+                        ]}
+                      />
+                    )}
                   </Card>
                 </div>
               )}
 
               {activeTab === 'portal' && (
                 <div
+                  id="tenant-tabpanel-portal"
                   role="tabpanel"
-                  id="tenant-panel-portal"
                   aria-labelledby="tenant-tab-portal"
-                  className="tenant-tab-panel"
+                  className="app-tab-body"
+                  style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: 12 }}
                 >
                   {!detail.permissions.invite ? (
-                    <Card title="Tenant portal access">
-                      <div className="tenant-empty-state">
-                        <strong>Portal access management is restricted.</strong>
-                        <p>
-                          Your current membership does not have permission to manage tenant portal
-                          invitations.
-                        </p>
-                      </div>
-                    </Card>
+                    <Alert tone="info">
+                      You do not have permission to manage tenant portal access for this tenant.
+                    </Alert>
                   ) : (
-                    <>
-                      <Card
-                        title="Tenant portal access"
-                        subtitle="The recipient must accept the invitation using their invited email address."
-                        action={
-                          !detail.archivedAt && hasPortalLinks ? (
-                            <div className="inline-actions">
-                              {canInviteNew && (
-                                <DisabledActionHint
-                                  disabled={!detail.email}
-                                  reason="Add an email address to the tenant’s profile before sending an invitation."
-                                >
-                                  <Button
-                                    disabled={!detail.email}
-                                    disabledReason="Add an email address to the tenant’s profile before sending an invitation."
-                                    onClick={() =>
-                                      void tenantsClient
-                                        .invite(accountId, detail)
-                                        .then(() => done('Tenant portal invitation created.'))
-                                        .catch((e) => setError(e.message))
-                                    }
-                                  >
-                                    {access.links.some((l) => l.state === 'invited')
-                                      ? 'Reissue tenant invitation'
-                                      : 'Invite to tenant portal'}
-                                  </Button>
-                                </DisabledActionHint>
-                              )}
-                              {access.links.some((l) => ['active', 'invited'].includes(l.state)) && (
-                                <Button variant="danger" onClick={() => setMode('revoke-portal')}>
-                                  Revoke tenant portal access
-                                </Button>
-                              )}
-                            </div>
-                          ) : undefined
-                        }
-                      >
-                        <div className="tenant-portal-callout">
-                          <Mail size={16} aria-hidden="true" />
-                          <div>
-                            <strong>
-                              Contact recipient: {detail.email ?? 'Add an email before inviting.'}
-                            </strong>
-                            <p>
-                              Changing a contact email does not change an existing login identity.
-                            </p>
-                          </div>
+                    <Card
+                      title="Tenant portal access"
+                      subtitle="Invite the tenant to view their lease, invoices, and receipts, or revoke active access."
+                      action={
+                        <div className="inline-actions">
+                          {canInviteNew && (
+                            <DisabledActionHint
+                              disabled={!detail.email}
+                              reason="Add an email address to the tenant’s profile before sending an invitation."
+                            >
+                              <Button
+                                type="button"
+                                disabled={!detail.email}
+                                disabledReason="Add an email address to the tenant’s profile before sending an invitation."
+                                onClick={() =>
+                                  void tenantsClient
+                                    .invite(accountId, detail)
+                                    .then(() => done('Tenant portal invitation created.'))
+                                    .catch((e) => setError((e as Error).message))
+                                }
+                              >
+                                <UserPlus size={15} aria-hidden="true" />
+                                Invite to tenant portal
+                              </Button>
+                            </DisabledActionHint>
+                          )}
+                          {hasActivePortalLink && !detail.archivedAt && !readOnly && (
+                            <Button
+                              type="button"
+                              variant="danger"
+                              onClick={() => setMode('revoke-portal')}
+                            >
+                              Revoke portal access
+                            </Button>
+                          )}
                         </div>
-                        {access.links.length === 0 ? (
-                          <div className="tenant-empty-state">
-                            <strong>No portal access yet.</strong>
-                            <p>
-                              Invite the tenant to give them access to view their lease, shared
-                              documents and invoices.
-                            </p>
-                            {canInviteNew && (
-                              <div className="tenant-empty-action">
-                                <DisabledActionHint
-                                  disabled={!detail.email}
-                                  reason="Add an email address to the tenant’s profile before sending an invitation."
-                                >
-                                  <Button
-                                    disabled={!detail.email}
-                                    disabledReason="Add an email address to the tenant’s profile before sending an invitation."
-                                    onClick={() =>
-                                      void tenantsClient
-                                        .invite(accountId, detail)
-                                        .then(() => done('Tenant portal invitation created.'))
-                                        .catch((e) => setError(e.message))
-                                    }
-                                  >
-                                    Invite to tenant portal
-                                  </Button>
-                                </DisabledActionHint>
-                              </div>
-                            )}
-                          </div>
-                        ) : (
+                      }
+                    >
+                      <div className="tenant-portal-callout" style={{ marginBottom: 12 }}>
+                        <Mail size={16} aria-hidden="true" />
+                        <div>
+                          <strong>
+                            Invitation email: {detail.email || 'Add an email before inviting.'}
+                          </strong>
+                          <p className="muted">
+                            Changing a contact email does not change an existing login identity.
+                          </p>
+                        </div>
+                      </div>
+
+                      {access.links.length > 0 ? (
+                        <div style={{ marginBottom: 16 }}>
+                          <h4 style={{ margin: '0 0 8px' }}>Active and past portal links</h4>
                           <DataTable
                             search={false}
                             rows={access.links}
@@ -707,116 +1001,139 @@ export function TenantWorkspace({
                               },
                             ]}
                           />
-                        )}
-                      </Card>
+                        </div>
+                      ) : (
+                        <p className="muted" style={{ marginBottom: 16 }}>
+                          No active portal login yet.
+                        </p>
+                      )}
 
-                      <Card
-                        title="Invitations"
-                        subtitle="History of portal invitations sent to this tenant."
-                      >
-                        {access.invitations.length === 0 ? (
-                          <div className="tenant-empty-state">
-                            <strong>No portal invitations sent yet.</strong>
-                            <p>
-                              Invitations appear here once you invite this tenant to the portal.
-                            </p>
-                          </div>
-                        ) : (
+                      <h4 style={{ margin: '0 0 8px' }}>Invitation history</h4>
+                      {access.invitations.length === 0 ? (
+                        <p className="muted">No portal invitations sent yet.</p>
+                      ) : (
+                        <DataTable
+                          search={false}
+                          rows={access.invitations}
+                          columns={[
+                            {
+                              label: 'Invitation state',
+                              render: (i) => (
+                                <Badge>
+                                  {formatEnumLabel(
+                                    i.state === 'pending' &&
+                                      new Date(i.expiresAt).getTime() <= Date.now()
+                                      ? 'expired'
+                                      : i.state,
+                                  )}
+                                </Badge>
+                              ),
+                            },
+                            {
+                              label: 'Expires',
+                              render: (i) => formatDate(i.expiresAt, true),
+                            },
+                          ]}
+                        />
+                      )}
+                    </Card>
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'history' && (
+                <div
+                  id="tenant-tabpanel-history"
+                  role="tabpanel"
+                  aria-labelledby="tenant-tab-history"
+                  className="app-tab-body"
+                  style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: 12 }}
+                >
+                  <Card title="Identity and verification history" subtitle="Saved identity documents and verification records.">
+                    {history.documents.length === 0 && history.verifications.length === 0 ? (
+                      <p className="muted">No identity or verification history recorded for this tenant.</p>
+                    ) : (
+                      <>
+                        {history.documents.length > 0 && (
                           <DataTable
                             search={false}
-                            rows={access.invitations}
+                            rows={history.documents}
                             columns={[
-                              {
-                                label: 'Invitation state',
-                                render: (i) => (
-                                  <Badge>
-                                    {formatEnumLabel(
-                                      i.state === 'pending' &&
-                                        new Date(i.expiresAt).getTime() <= Date.now()
-                                        ? 'expired'
-                                        : i.state,
-                                    )}
-                                  </Badge>
-                                ),
-                              },
-                              {
-                                label: 'Expires',
-                                render: (i) => formatDate(i.expiresAt, true),
-                              },
+                              { label: 'Document type', render: (d) => formatEnumLabel(d.documentType) },
+                              { label: 'Country', render: (d) => d.issuingCountry },
+                              { label: 'Recorded', render: (d) => formatDate(d.recordedAt, true) },
                             ]}
                           />
                         )}
-                      </Card>
-                    </>
-                  )}
+                        {history.verifications.length > 0 && (
+                          <DataTable
+                            search={false}
+                            rows={history.verifications}
+                            columns={[
+                              { label: 'Result', render: (v) => <Badge>{formatEnumLabel(v.result)}</Badge> },
+                              { label: 'Verified', render: (v) => formatDate(v.verifiedAt, true) },
+                              { label: 'Notes', render: (v) => v.notes || '—' },
+                            ]}
+                          />
+                        )}
+                      </>
+                    )}
+                  </Card>
                 </div>
               )}
             </div>
           )}
-        </div>
-      </div>
+        </Drawer>
+      )}
+
       {mode === 'profile' && (
         <TenantProfileForm
           tenant={editing}
-          canEditIdentifiers={editing ? Boolean(detail?.permissions.identity) : Boolean(cap?.captureIdentifiers)}
+          canEditIdentifiers={
+            editing ? Boolean(detail?.permissions.identity) : Boolean(cap?.captureIdentifiers)
+          }
           onCancel={() => setMode(null)}
           onSave={async (input, nationalIdCopy) => {
             const result = editing
               ? await tenantsClient.edit(accountId, editing, input)
               : await tenantsClient.create(accountId, input);
             let notice = 'Tenant profile saved.';
-            if(nationalIdCopy) {
-              try { const uploaded = await foundationClient.upload(accountId, result.id, nationalIdCopy, 'identity');
-                notice += uploaded.scanState === 'clean' ? ' National ID copy uploaded.' : ' National ID copy is awaiting a successful scan.';
-              } catch { notice += ' The national ID copy did not finish processing. Check its scan status or use Edit tenant to retry the upload.'; }
+            if (nationalIdCopy) {
+              try {
+                const uploaded = await foundationClient.upload(
+                  accountId,
+                  result.id,
+                  nationalIdCopy,
+                  'identity',
+                );
+                notice +=
+                  uploaded.scanState === 'clean'
+                    ? ' National ID copy uploaded.'
+                    : ' National ID copy is awaiting a successful scan.';
+              } catch {
+                notice +=
+                  ' The national ID copy did not finish processing. Check its scan status or use Edit tenant to retry the upload.';
+              }
             }
             await done(notice, result.id);
           }}
         />
       )}
+
       {detail && mode === 'state' && (
-        <Drawer
-          title="Change tenant status"
-          description="Choose the tenant status and record a reason for the change."
-          onClose={() => setMode(null)}
-        >
-          <Form
-            submit="Confirm tenant status"
-            onCancel={() => setMode(null)}
-            onSubmit={async (f) => {
-              await tenantsClient.state(
-                accountId,
-                detail,
-                String(f.get('state')),
-                String(f.get('reason')),
-              );
-              await done('Tenant status updated.');
-            }}
-          >
-            <Field label="New tenant status">
-              <Select
-                name="state"
-                defaultValue={detail.state === 'prospect' ? 'active' : detail.state}
-              >
-                {['prospect', 'active', 'notice_given', 'past', 'blacklisted'].map((v) => (
-                  <option key={v} value={v}>
-                    {formatEnumLabel(v)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <ReasonField />
-            <Confirm />
-          </Form>
-        </Drawer>
+        <TenantStatusDrawer
+          detail={detail}
+          onCancel={() => setMode(null)}
+          onSave={async (nextState, reason) => {
+            await tenantsClient.state(accountId, detail, nextState, reason);
+            await done(`Tenant status updated to ${formatEnumLabel(nextState)}.`);
+          }}
+        />
       )}
+
       {detail && ['archive', 'revoke-portal'].includes(mode ?? '') && (
         <Drawer
-          title={
-            mode === 'archive'
-              ? 'Archive tenant'
-              : 'Revoke tenant portal access'
-          }
+          title={mode === 'archive' ? 'Archive tenant' : 'Revoke portal access'}
           description="Confirm this change with a reason. Existing history is preserved."
           onClose={() => setMode(null)}
         >
@@ -835,36 +1152,147 @@ export function TenantWorkspace({
           </Form>
         </Drawer>
       )}
+
+      {paymentLeaseId && (
+        <RecordPaymentDrawer
+          accountId={accountId}
+          timezone={timezone}
+          target={{ leaseId: paymentLeaseId }}
+          canWrite={canRecordPayment && !readOnly}
+          onCancel={() => setPaymentLeaseId(null)}
+          onRecorded={(msg) => {
+            setPaymentLeaseId(null);
+            void done(msg);
+          }}
+          onCreditApplied={() => {
+            void load(applied, detailOpen ? detail?.id : undefined);
+            onChanged?.();
+          }}
+        />
+      )}
     </section>
   );
 }
-export function ContactFields({ value }: { value: Partial<Contacts> }) {
+
+export function validateTenantContacts(
+  f: FormData,
+  mode: 'add' | 'edit' = 'edit',
+): Record<string, string> | null {
+  const phone = String(f.get('phone') ?? '').trim();
+  const email = String(f.get('email') ?? '').trim();
+  const errors: Record<string, string> = {};
+
+  if (phone && !/^\+[1-9]\d{6,14}$/.test(phone.replace(/[ ()-]/g, ''))) {
+    errors.phone =
+      'Enter a valid international phone number starting with + (for example, +256700000001).';
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.email = 'Enter a valid email address.';
+  }
+
+  if (mode === 'add') {
+    if (!phone && !email) {
+      errors.phone = 'Enter a phone number or an email';
+      errors.email = 'Enter a phone number or an email';
+    }
+  } else {
+    const channel = String(f.get('channel') ?? 'sms');
+    if (channel === 'sms' && !phone) {
+      errors.phone = 'Enter a phone number to use SMS as the preferred contact channel.';
+    }
+    if (channel === 'email' && !email) {
+      errors.email = 'Enter an email address to use Email as the preferred contact channel.';
+    }
+  }
+
+  const contactPhone = String(f.get('contactPersonPhone') ?? '').trim();
+  const contactEmail = String(f.get('contactPersonEmail') ?? '').trim();
+  if (contactPhone && !/^\+[1-9]\d{6,14}$/.test(contactPhone.replace(/[ ()-]/g, ''))) {
+    errors.contactPersonPhone =
+      'Enter a valid international phone number starting with + (for example, +256700000001).';
+  }
+  if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+    errors.contactPersonEmail = 'Enter a valid email address.';
+  }
+
+  const file = f.get('nationalIdCopy');
+  if (file instanceof File && file.size > 0) {
+    if (file.type && !ALLOWED_ID_TYPES.has(file.type)) {
+      errors.nationalIdCopy = 'Upload a PDF, JPG, or PNG file.';
+    } else if (file.size > MAX_ID_FILE_BYTES) {
+      errors.nationalIdCopy = 'National ID copy must be 10 MB or smaller.';
+    }
+  }
+
+  return Object.keys(errors).length ? errors : null;
+}
+
+export function ContactFields({
+  value,
+  mode = 'edit',
+}: {
+  value: Partial<Contacts>;
+  mode?: 'add' | 'edit';
+}) {
+  const [channel, setChannel] = useState<'sms' | 'email'>(value.preferredChannel ?? 'sms');
   return (
     <>
       <input type="hidden" name="language" value={value.language ?? 'en'} />
-      <Field label="Tenant phone" hint="Use an international number beginning with +.">
+      {mode === 'add' ? (
+        <p className="muted" style={{ fontSize: 13, margin: '0 0 4px' }}>
+          Enter a phone number or an email. SMS is selected automatically when a phone number is
+          provided; otherwise Email is used.
+        </p>
+      ) : null}
+      <Field
+        label="Tenant phone"
+        hint="Use an international number beginning with + (for example, +256700000001)."
+      >
         <Input name="phone" type="tel" maxLength={30} defaultValue={value.phone ?? ''} />
       </Field>
       <Field label="Tenant email">
         <Input name="email" type="email" maxLength={254} defaultValue={value.email ?? ''} />
       </Field>
-      <Field label="Preferred contact channel">
-        <Select name="channel" defaultValue={value.preferredChannel ?? 'sms'}>
-          <option value="sms">SMS</option>
-          <option value="email">Email</option>
-        </Select>
-      </Field>
+      {mode === 'edit' && (
+        <fieldset className="tenant-notif-prefs">
+          <legend>Notification preferences</legend>
+          <p className="muted" style={{ fontSize: 13, margin: '0 0 8px' }}>
+            A phone number is required when Preferred contact channel is SMS. An email address is
+            required when Email is selected.
+          </p>
+          <Field label="Preferred contact channel">
+            <Select
+              name="channel"
+              value={channel}
+              onChange={(e) => setChannel(e.target.value as 'sms' | 'email')}
+            >
+              <option value="sms">SMS</option>
+              <option value="email">Email</option>
+            </Select>
+          </Field>
+        </fieldset>
+      )}
     </>
   );
 }
-export function readContacts(f: FormData): Contacts {
+
+export function readContacts(f: FormData, mode: 'add' | 'edit' = 'edit'): Contacts {
+  const phone = String(f.get('phone') ?? '').trim();
+  const email = String(f.get('email') ?? '').trim();
+  const preferredChannel: 'sms' | 'email' =
+    mode === 'add'
+      ? phone
+        ? 'sms'
+        : 'email'
+      : (String(f.get('channel') ?? 'sms') as 'sms' | 'email');
   return {
-    phone: String(f.get('phone')),
-    email: String(f.get('email')),
-    preferredChannel: String(f.get('channel')) as 'sms' | 'email',
+    phone,
+    email,
+    preferredChannel,
     language: String(f.get('language') ?? '').trim() || 'en',
   };
 }
+
 function TenantProfileForm({
   tenant,
   onCancel,
@@ -876,43 +1304,175 @@ function TenantProfileForm({
   onCancel: () => void;
   onSave: (input: TenantInput, nationalIdCopy: File | null) => Promise<void>;
 }) {
+  const formMode: 'add' | 'edit' = tenant ? 'edit' : 'add';
   return (
     <Drawer
       title={tenant ? 'Edit tenant profile' : 'Add tenant'}
-      description="Record contact details, TIN and NIN. A national ID copy is optional."
+      description={
+        tenant
+          ? 'Update contact details, notification preferences, TIN/NIN, or upload a national ID copy.'
+          : 'Enter the tenant’s full name and at least one contact (phone number or email).'
+      }
       onClose={onCancel}
     >
       <Form
         submit="Save tenant profile"
+        validate={(f) => validateTenantContacts(f, formMode)}
         onCancel={onCancel}
         onSubmit={async (f) => {
-          const identifiers = canEditIdentifiers ? {
-            ...(!tenant || String(f.get('nin') ?? '').trim() ? {nin: String(f.get('nin') ?? '').trim()} : {}),
-            ...(!tenant || String(f.get('tin') ?? '').trim() ? {tin: String(f.get('tin') ?? '').trim()} : {}),
-          } : {};
+          const identifiers = canEditIdentifiers
+            ? {
+                ...(!tenant || String(f.get('nin') ?? '').trim()
+                  ? { nin: String(f.get('nin') ?? '').trim() }
+                  : {}),
+                ...(!tenant || String(f.get('tin') ?? '').trim()
+                  ? { tin: String(f.get('tin') ?? '').trim() }
+                  : {}),
+              }
+            : {};
           const file = f.get('nationalIdCopy');
-          await onSave({ fullName: String(f.get('name')), ...readContacts(f), ...identifiers }, file instanceof File && file.size ? file : null);
+          const contactPersonName = String(f.get('contactPersonName') ?? '').trim() || null;
+          const contactPersonPhone = String(f.get('contactPersonPhone') ?? '').trim() || null;
+          const contactPersonEmail = String(f.get('contactPersonEmail') ?? '').trim() || null;
+          await onSave(
+            {
+              fullName: String(f.get('name')),
+              ...readContacts(f, formMode),
+              contactPersonName,
+              contactPersonPhone,
+              contactPersonEmail,
+              ...identifiers,
+            },
+            file instanceof File && file.size ? file : null,
+          );
         }}
       >
         <Field label="Tenant full name">
           <Input name="name" required maxLength={200} defaultValue={tenant?.fullName} />
         </Field>
-        <ContactFields value={tenant ?? {}} />
-        {canEditIdentifiers && <>
-          <Field label="NIN (optional)" hint={tenant ? 'Leave blank to keep the saved NIN.' : 'National Identification Number.'}>
-            <Input name="nin" maxLength={100} autoComplete="off" />
+        <ContactFields value={tenant ?? {}} mode={formMode} />
+        <fieldset className="tenant-notif-prefs">
+          <legend>Contact person (optional)</legend>
+          <p className="muted" style={{ fontSize: 13, margin: '0 0 8px' }}>
+            Optional emergency or alternate contact. Notifications continue to go to the tenant’s own contact.
+          </p>
+          <Field label="Contact person name">
+            <Input
+              name="contactPersonName"
+              maxLength={200}
+              defaultValue={tenant?.contactPersonName ?? ''}
+            />
           </Field>
-          <Field label="TIN (optional)" hint={tenant ? 'Leave blank to keep the saved TIN.' : 'Taxpayer Identification Number.'}>
-            <Input name="tin" maxLength={100} autoComplete="off" />
+          <Field
+            label="Contact person phone"
+            hint="Use an international number beginning with + (for example, +256700000001)."
+          >
+            <Input
+              name="contactPersonPhone"
+              type="tel"
+              maxLength={30}
+              defaultValue={tenant?.contactPersonPhone ?? ''}
+            />
           </Field>
-          <Field label="National ID copy (optional)" hint="PDF, JPG or PNG, up to 10 MB. You can also upload a copy after saving.">
-            <Input name="nationalIdCopy" type="file" accept="application/pdf,image/jpeg,image/png" />
+          <Field label="Contact person email">
+            <Input
+              name="contactPersonEmail"
+              type="email"
+              maxLength={254}
+              defaultValue={tenant?.contactPersonEmail ?? ''}
+            />
           </Field>
-        </>}
+        </fieldset>
+        {canEditIdentifiers && (
+          <>
+            <Field
+              label="NIN (optional)"
+              hint={tenant ? 'Leave blank to keep the saved NIN.' : 'National Identification Number.'}
+            >
+              <Input name="nin" maxLength={100} autoComplete="off" />
+            </Field>
+            <Field
+              label="TIN (optional)"
+              hint={tenant ? 'Leave blank to keep the saved TIN.' : 'Taxpayer Identification Number.'}
+            >
+              <Input name="tin" maxLength={100} autoComplete="off" />
+            </Field>
+            <Field
+              label="National ID copy (optional)"
+              hint="PDF, JPG or PNG, up to 10 MB. You can also upload a copy after saving."
+            >
+              <Input
+                name="nationalIdCopy"
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+              />
+            </Field>
+          </>
+        )}
       </Form>
     </Drawer>
   );
 }
+
+function TenantStatusDrawer({
+  detail,
+  onCancel,
+  onSave,
+}: {
+  detail: TenantDetail;
+  onCancel: () => void;
+  onSave: (nextState: string, reason: string) => Promise<void>;
+}) {
+  const [nextState, setNextState] = useState(
+    detail.state === 'prospect' ? 'active' : detail.state,
+  );
+  const sensitive = nextState === 'blacklisted';
+  return (
+    <Drawer
+      title="Change tenant status"
+      description={
+        sensitive
+          ? 'Blacklisting a tenant requires a reason and confirmation.'
+          : 'Choose the updated tenant status.'
+      }
+      onClose={onCancel}
+    >
+      <Form
+        submit={sensitive ? 'Confirm blacklist' : 'Save status'}
+        onCancel={onCancel}
+        onSubmit={async (f) => {
+          const stateValue = String(f.get('state'));
+          const reason =
+            stateValue === 'blacklisted'
+              ? String(f.get('reason'))
+              : `Tenant status changed to ${formatEnumLabel(stateValue)}`;
+          await onSave(stateValue, reason);
+        }}
+      >
+        <Field label="New tenant status">
+          <Select
+            name="state"
+            value={nextState}
+            onChange={(e) => setNextState(e.target.value)}
+          >
+            {['prospect', 'active', 'notice_given', 'past', 'blacklisted'].map((v) => (
+              <option key={v} value={v}>
+                {formatEnumLabel(v)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {sensitive && (
+          <>
+            <ReasonField />
+            <Confirm />
+          </>
+        )}
+      </Form>
+    </Drawer>
+  );
+}
+
 function ReasonField() {
   return (
     <Field label="Reason for change">
@@ -920,6 +1480,7 @@ function ReasonField() {
     </Field>
   );
 }
+
 function Confirm() {
   return (
     <label className="confirm">

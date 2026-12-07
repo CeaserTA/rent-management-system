@@ -9,7 +9,9 @@ export interface SmsConfig {
   apiEndpoint: string | null;
   testAllowlist: string[];
   isActive: boolean;
-  updatedAt: string;
+  automaticRemindersEnabled?: boolean;
+  lastReminderRunAt?: string | null;
+  updatedAt?: string;
 }
 
 export interface ConnectedNotification {
@@ -61,7 +63,7 @@ export const notificationsClient = {
 
   async sendManual(
     accountId: string,
-    payload: { recipientPhone: string; messageBody: string; tenantId?: string },
+    payload: { recipientPhone: string; messageBody: string; tenantId?: string; leaseId?: string; invoiceId?: string },
   ) {
     return foundationClient.request<ConnectedNotification>(
       `/accounts/${accountId}/notifications/manual`,

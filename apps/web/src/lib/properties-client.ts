@@ -19,6 +19,8 @@ export type Property = {
   manage: boolean;
   manageOwnership: boolean;
   ownershipReady: boolean;
+  ownershipMode?: 'sole' | 'joint' | null;
+  deleteBlocker?: 'records' | 'ownership' | null;
   units: number;
   vacant: number;
   reserved: number;
@@ -37,11 +39,13 @@ export type PropertyInput = Pick<
   | 'totalFloors'
   | 'totalParkingSlots'
 >;
+export type RoomType = 'apartment' | 'shop' | 'office';
 export type Unit = {
   id: string;
   propertyId: string;
   name: string;
   floorWing: string;
+  roomType?: RoomType;
   bedrooms: number | null;
   bathrooms: string | null;
   baseRent: string;
@@ -51,10 +55,28 @@ export type Unit = {
   version: number;
   occupancy: string;
 };
+export type RoomRecord = Unit & {
+  roomType: RoomType;
+  propertyName: string;
+  propertyState: string;
+  propertyTimezone: string;
+  manage: boolean;
+  canAssignLease: boolean;
+  canMoveOut: boolean;
+  currentTenantName: string | null;
+  activeLeaseId: string | null;
+  activeLeaseEndExclusive: string | null;
+  moveOutStarted: boolean;
+  leaseExpiredOccupied: boolean;
+  draftLeaseId: string | null;
+};
 export type UnitInput = Pick<
   Unit,
-  'name' | 'floorWing' | 'bedrooms' | 'bathrooms' | 'baseRent' | 'defaultDeposit'
->;
+  'name' | 'floorWing' | 'roomType' | 'baseRent' | 'defaultDeposit'
+> & {
+  bedrooms?: number | null;
+  bathrooms?: string | null;
+};
 export type Share = { partyId: string; percentage: string; legalName?: string };
 export type Arrangement = {
   id: string;
@@ -89,6 +111,7 @@ export const propertiesClient = {
     foundationClient.request<{
       readProperties: boolean;
       createProperty: boolean;
+      canAutoActivateSoleOwner?: boolean;
       landlordPartyId: string | null;
       currencies: { code: string; minorUnits: number }[];
       ownershipParties: { id: string; legalName: string }[];
@@ -109,7 +132,11 @@ export const propertiesClient = {
     } while (after);
     return result.sort((a, b) => a.name.localeCompare(b.name));
   },
-  create: (a: string, input: PropertyInput) => command<Property>(root(a), input),
+  create: (a: string, input: PropertyInput, autoActivateSoleOwner = false) =>
+    command<Property & { activationWarning?: string }>(root(a), {
+      ...input,
+      ...(autoActivateSoleOwner ? { autoActivateSoleOwner } : {}),
+    }),
   edit: (a: string, p: Property, input: PropertyInput) =>
     command<Property>(root(a) + '/' + p.id, input, p.version),
   activate: (a: string, p: Property) => command(root(a) + '/' + p.id + '/activate', {}, p.version),
@@ -117,6 +144,13 @@ export const propertiesClient = {
     command(root(a) + '/' + p.id + '/archive', { reason }, p.version),
   deleteProperty: (a: string, p: Property, reason: string) =>
     command(root(a) + '/' + p.id + '/delete', { reason }, p.version),
+  rooms: (account: string, filters: Record<string, string> = {}) => {
+    const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== ''));
+    const qs = query.toString();
+    return foundationClient
+      .request<{ items: RoomRecord[] }>(root(account) + '/rooms' + (qs ? '?' + qs : ''))
+      .then((res) => res.items ?? []);
+  },
   units: (a: string, p: string, asOf?: string) =>
     foundationClient.request<Unit[]>(root(a) + '/' + p + '/units' + (asOf ? '?asOf=' + asOf : '')),
   unit: (a: string, p: string, u: Unit | null, input: UnitInput) =>

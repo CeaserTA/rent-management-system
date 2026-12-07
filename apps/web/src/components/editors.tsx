@@ -60,7 +60,7 @@ export function Editor(props: EditorProps) {
   const titles: Record<EditorKind, string> = {
     property: props.targetId ? 'Edit building' : 'Add building',
     ownership: 'New ownership arrangement',
-    unit: props.targetId ? 'Edit unit' : 'Add unit',
+    unit: props.targetId ? 'Edit room' : 'Add room',
     tenant: props.targetId ? 'Edit tenant' : 'Add tenant',
     lease: 'Create lease',
     renewal: 'Create linked renewal',
@@ -410,7 +410,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
             ))}
           </Select>
         </Field>
-        <Field label="Unit name">
+        <Field label="Room name">
           <Input name="name" required defaultValue={u?.name} placeholder="e.g. A-03" />
         </Field>
         <div className="form-grid">
@@ -454,7 +454,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
         </div>
         <label className="confirm">
           <input type="checkbox" name="reserved" defaultChecked={u?.reserved} />
-          <span>Reserve this unit</span>
+          <span>Reserve this room</span>
         </label>
       </Form>
     );
@@ -539,7 +539,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
               ))}
             </Select>
           </Field>
-          <Field label="Building / unit">
+          <Field label="Building / room">
             <Select
               required
               value={lease.unitId}
@@ -553,7 +553,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
                 });
               }}
             >
-              <option value="">Select unit</option>
+              <option value="">Select room</option>
               {s.units.map((u) => (
                 <option key={u.id} value={u.id}>
                   {s.properties.find((p) => p.id === u.propertyId)?.name} · {u.name}
@@ -1296,7 +1296,7 @@ function EditorBody({ kind, targetId, parentId, onClose }: EditorProps) {
         </div>
         <label className="confirm">
           <input type="checkbox" name="hold" defaultChecked={move?.holdForInspection} />
-          <span>Hold the unit as reserved for further inspection after closure</span>
+          <span>Hold the room as reserved for further inspection after closure</span>
         </label>
         <FilePicker onChange={setFiles} label="Move-out evidence preview" />
         <h3>Financial review</h3>

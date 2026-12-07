@@ -10,6 +10,7 @@ import { bad, denied, missing, conflict, Problem, dependency } from './errors.js
 import { moneyUnits } from './billing-calculator.js';
 import { decimal } from './lease-schedule.js';
 import { buildCsv, buildPdfReport } from './reports-calculator.js';
+import { paymentMethodLabel } from './payment-methods.js';
 import {
   recordCashInput,
   refundInput,
@@ -120,6 +121,112 @@ export class PaymentsService {
     return `REC-${prefix}-${String(num).padStart(5, '0')}`;
   }
 
+  // Use the same account-wide recording authority as the existing cash command.
+  async recordOptions(ctx: Context) {
+    return this.db.tx(async (tx) => {
+      await this.scope(tx, ctx);
+      if (ctx.contextType !== 'membership' || ctx.role === 'coowner') {
+        return { canRecord: false, leases: [], filterLeases: [] };
+      }
+      const canRecord = await this.can(tx, ctx, ['payments.record']);
+      const { rows } = await tx.query(
+        `SELECT l.id, t.full_name AS "tenantName", p.name AS "propertyName", u.name AS "unitName",
+                l.currency, l.start_on::text AS "startOn", l.state
+         FROM leases l
+         JOIN tenants t ON t.account_id=l.account_id AND t.id=l.tenant_id
+         JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id
+         JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id
+         WHERE l.account_id=$1 AND ($2 OR EXISTS(
+           SELECT 1 FROM membership_grants g WHERE g.account_id=l.account_id AND g.membership_id=$3
+             AND g.permission_code=ANY($4::text[]) AND (g.resource_id IS NULL OR g.resource_id=l.id OR g.resource_id=l.property_id)
+         ))
+         ORDER BY CASE WHEN l.state='active' THEN 0 ELSE 1 END,
+           t.full_name, p.name, u.name, l.start_on DESC, l.id`,
+        [ctx.accountId, canRecord, ctx.contextId, paymentExportCodes],
+      );
+      return {
+        canRecord,
+        leases: canRecord ? rows.filter((row) => ['active', 'closed'].includes(row.state)) : [],
+        filterLeases: rows,
+      };
+    }, ctx.accountId);
+  }
+
+  private async invoiceOutcome(tx: SqlClient, accountId: string, leaseId: string, invoiceId: string) {
+    const { rows } = await tx.query(
+      `SELECT i.id, i.invoice_number AS "invoiceNumber", i.due_on::text AS "dueOn",
+              v.balance::text AS "balanceDue",
+              CASE WHEN v.net_charges=0 THEN 'settled' WHEN v.net_allocated=0 THEN 'unpaid'
+                   WHEN v.balance=0 THEN 'paid' ELSE 'part_paid' END AS "paymentState"
+       FROM rent_invoices i
+       JOIN invoice_balance_projection v ON v.account_id=i.account_id AND v.invoice_id=i.id
+       WHERE i.account_id=$1 AND i.lease_id=$2 AND i.id=$3 AND i.document_state='issued'`,
+      [accountId, leaseId, invoiceId],
+    );
+    return rows[0] ?? null;
+  }
+
+  // PAY-004/007/008 LP-28/29. Read collectible amounts and ordinary credit without posting anything.
+  async recordContext(ctx: Context, leaseId: string, invoiceId?: string) {
+    return this.db.tx(async (tx) => {
+      await this.scope(tx, ctx);
+      await this.allow(tx, ctx, ['payments.record']);
+      const accountId = ctx.accountId!;
+      const { rows: [lease] } = await tx.query(
+        "SELECT tenant_id, property_id, currency FROM leases WHERE account_id=$1 AND id=$2 AND state IN ('active','closed')",
+        [accountId, leaseId],
+      );
+      if (!lease) throw missing();
+      const [accountResult, balanceResult, oldestResult, creditResult] = await this.recordContextValues(tx, accountId, leaseId, lease);
+      const invoice = invoiceId ? await this.invoiceOutcome(tx, accountId, leaseId, invoiceId) : null;
+      if (invoiceId && !invoice) throw missing();
+      return {
+        today: localDate(accountResult.rows[0].timezone),
+        currency: lease.currency,
+        totalDue: balanceResult.rows[0].totalDue,
+        oldestInvoice: oldestResult.rows[0] ?? null,
+        invoice,
+        creditAvailable: creditResult.rows[0].creditAvailable,
+      };
+    }, ctx.accountId);
+  }
+
+  private async recordContextValues(tx: SqlClient, accountId: string, leaseId: string, lease: {
+    tenant_id: string; property_id: string; currency: string;
+  }) {
+    const account = await tx.query('SELECT timezone FROM landlord_accounts WHERE id=$1', [accountId]);
+    const balance = await tx.query(
+      `SELECT COALESCE(SUM(v.balance),0)::text AS "totalDue"
+       FROM rent_invoices i
+       JOIN invoice_balance_projection v ON v.account_id=i.account_id AND v.invoice_id=i.id
+       WHERE i.account_id=$1 AND i.lease_id=$2 AND i.document_state='issued' AND v.balance>0`,
+      [accountId, leaseId],
+    );
+    const oldest = await tx.query(
+      `SELECT i.id, i.invoice_number AS "invoiceNumber", i.due_on::text AS "dueOn",
+              v.balance::text AS "balanceDue"
+       FROM rent_invoices i
+       JOIN billing_periods b ON b.account_id=i.account_id AND b.id=i.billing_period_id
+       JOIN invoice_balance_projection v ON v.account_id=i.account_id AND v.invoice_id=i.id
+       WHERE i.account_id=$1 AND i.lease_id=$2 AND i.document_state='issued' AND v.balance>0
+       ORDER BY b.period_start, i.due_on, i.id LIMIT 1`,
+      [accountId, leaseId],
+    );
+    const credit = await tx.query(
+      `SELECT COALESCE(SUM(GREATEST(0, pf.original_amount
+           - COALESCE((SELECT SUM(pa.amount * pa.direction) FROM payment_allocations pa
+                       WHERE pa.account_id=pf.account_id AND pa.fund_id=pf.id),0)
+           - COALESCE((SELECT SUM(pr.amount) FROM payment_refunds pr
+                       WHERE pr.account_id=pf.account_id AND pr.fund_id=pf.id AND pr.state='posted'),0))),0)::text AS "creditAvailable"
+       FROM payment_funds pf
+       JOIN payments p ON p.account_id=pf.account_id AND p.id=pf.payment_id
+       WHERE pf.account_id=$1 AND pf.tenant_id=$2 AND pf.property_id=$3 AND pf.currency=$4
+         AND pf.purpose='ordinary' AND p.state='posted'`,
+      [accountId, lease.tenant_id, lease.property_id, lease.currency],
+    );
+    return [account, balance, oldest, credit] as const;
+  }
+
   // LP-28 & LP-29: Record cash payments, create funds and allocate
   async recordCash(
     ctx: Context,
@@ -127,21 +234,25 @@ export class PaymentsService {
     key: string = randomUUID(),
     requestId: string = randomUUID(),
   ) {
+    const { method, ...request } = input;
+    // Old requests omitted the method, so explicit Cash shares the original replay key.
+    const commandInput = method && method !== 'cash' ? input : request;
     return this.commands.run(
       ctx,
       requestId,
       'payments.record',
       key,
-      input,
+      commandInput,
       async (tx: SqlClient) => {
         await this.scope(tx, ctx, true);
         await this.allow(tx, ctx, ['payments.record']);
       },
       async (tx: SqlClient) => {
         const leaseRes = await tx.query(
-          `SELECT l.id, l.tenant_id, l.property_id, l.currency, l.state, p.timezone
+          `SELECT l.id, l.tenant_id, l.property_id, l.currency, l.state, p.timezone, t.full_name AS "tenantName"
            FROM leases l
            JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id
+           JOIN tenants t ON t.account_id=l.account_id AND t.id=l.tenant_id
            WHERE l.account_id=$1 AND l.id=$2`,
           [ctx.accountId, input.leaseId],
         );
@@ -149,6 +260,12 @@ export class PaymentsService {
         if (!lease) throw missing();
         if (lease.state !== 'active' && lease.state !== 'closed') {
           throw conflict('Payments can only be recorded on active or closed billable leases.');
+        }
+        if (input.invoiceId) {
+          const invoice = await this.invoiceOutcome(tx, ctx.accountId!, lease.id, input.invoiceId);
+          if (!invoice || Number(invoice.balanceDue) <= 0) {
+            throw conflict('This invoice no longer has an amount due.');
+          }
         }
 
         const precision = await this.precision(tx, lease.currency);
@@ -163,7 +280,7 @@ export class PaymentsService {
             id, account_id, tenant_id, lease_id, property_id,
             amount_received, currency, received_at, method,
             receipt_number, reference, notes, recorded_by
-           ) VALUES($1, $2, $3, $4, $5, $6, $7, $8, 'cash', $9, $10, $11, $12)
+           ) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
            RETURNING id, receipt_number, amount_received::text AS "amountReceived", currency, state, version`,
           [
             paymentId,
@@ -174,6 +291,7 @@ export class PaymentsService {
             decimal(amountUnits, precision),
             lease.currency,
             input.receivedAt,
+            method ?? 'cash',
             receiptNumber,
             input.reference ?? null,
             input.notes ?? '',
@@ -385,7 +503,7 @@ export class PaymentsService {
           amountReceived: payment.amountReceived,
           currency: lease.currency,
           receivedAt: input.receivedAt,
-          method: 'cash',
+          method: method ?? 'cash',
           reference: input.reference ?? null,
           purpose: input.purpose,
           allocations: allocationsOut,
@@ -397,6 +515,25 @@ export class PaymentsService {
            VALUES($1, $2, $3, $4)`,
           [ctx.accountId, receiptNumber, paymentId, JSON.stringify(snapshot)],
         );
+
+        const promoted = await tx.query(
+          `UPDATE tenants SET state='active', version=version+1, updated_at=${nowSql(tx)}
+           WHERE account_id=$1 AND id=$2 AND state='prospect' AND archived_at IS NULL`,
+          [ctx.accountId, lease.tenant_id],
+        );
+        if (promoted.rowCount) {
+          await tx.query(
+            `INSERT INTO audit_events(account_id, actor_user_id, action_code, target_type, target_id, request_id, reason, safe_change)
+             VALUES($1, $2, 'tenant.status_auto_activated', 'tenant', $3, $4, 'Tenant automatically activated on rent payment', $5)`,
+            [
+              ctx.accountId,
+              ctx.userId,
+              lease.tenant_id,
+              requestId,
+              JSON.stringify({ paymentId, leaseId: lease.id, previousState: 'prospect', nextState: 'active' }),
+            ],
+          );
+        }
 
         if (this.notifications) {
           await this.notifications.dispatchPaymentReceipt(
@@ -412,13 +549,23 @@ export class PaymentsService {
           );
         }
 
+        const allocatedInvoiceId = allocationsOut[0]?.invoiceId;
+        const outcomeId = input.invoiceId ?? allocatedInvoiceId;
+        const invoice = outcomeId ? await this.invoiceOutcome(tx, ctx.accountId!, lease.id, outcomeId) : null;
+        const firstAllocatedInvoice = allocatedInvoiceId && allocatedInvoiceId !== outcomeId
+          ? await this.invoiceOutcome(tx, ctx.accountId!, lease.id, allocatedInvoiceId)
+          : null;
         return {
           data: {
+            tenantName: lease.tenantName,
+            invoice,
+            firstAllocatedInvoice,
             payment: {
               id: paymentId,
               receiptNumber,
               amount: payment.amountReceived,
               currency: lease.currency,
+              method: method ?? 'cash',
               receivedAt: input.receivedAt,
               purpose: input.purpose,
               state: 'posted',
@@ -429,7 +576,7 @@ export class PaymentsService {
           action: 'payment_recorded',
           targetId: paymentId,
           targetType: 'payment',
-          safeChange: { receiptNumber, amount: payment.amountReceived, allocationsCount: allocationsOut.length },
+          safeChange: { receiptNumber, amount: payment.amountReceived, method: method ?? 'cash', allocationsCount: allocationsOut.length },
         };
       },
       201,
@@ -1060,7 +1207,7 @@ export class PaymentsService {
 
       const mRes = await client.query(
         `SELECT m.id, m.lease_id, m.state, m.actual_vacating_on, m.inspection_state, m.keys_returned,
-                l.unit_id, l.currency
+                l.unit_id, l.tenant_id, l.currency
          FROM move_outs m
          JOIN leases l ON l.account_id=m.account_id AND l.id=m.lease_id
          WHERE m.account_id=$1 AND m.lease_id=$2
@@ -1074,7 +1221,7 @@ export class PaymentsService {
         throw conflict('Actual vacating date must be recorded before move-out completion.');
       }
       if (m.inspection_state !== 'ready' || !m.keys_returned) {
-        throw conflict('Unit inspection must be ready and keys returned before move-out completion.');
+        throw conflict('Room inspection must be ready and keys returned before move-out completion.');
       }
 
       // Verify all 7 checks are reviewed
@@ -1133,6 +1280,33 @@ export class PaymentsService {
         `DELETE FROM occupancy_blocks WHERE account_id=$1 AND lease_id=$2`,
         [ctx.accountId, leaseId],
       );
+
+      // Automatically mark tenant as 'past' if they have no other active leases
+      const remainingActive = await client.query(
+        `SELECT 1 FROM leases WHERE account_id=$1 AND tenant_id=$2 AND state='active' LIMIT 1`,
+        [ctx.accountId, m.tenant_id],
+      );
+      if (!remainingActive.rowCount) {
+        const demoted = await client.query(
+          `UPDATE tenants SET state='past', version=version+1, updated_at=${nowSql(client)}
+           WHERE account_id=$1 AND id=$2 AND state IN('active','notice_given') AND archived_at IS NULL`,
+          [ctx.accountId, m.tenant_id],
+        );
+        if (demoted.rowCount) {
+          await client.query(
+            `INSERT INTO audit_events(
+              account_id, actor_user_id, action_code, target_type, target_id, request_id, reason, safe_change
+             ) VALUES($1, $2, 'tenant.status_auto_past', 'tenant', $3, $4, 'Tenant automatically marked past on move-out completion', $5)`,
+            [
+              ctx.accountId,
+              ctx.userId,
+              m.tenant_id,
+              randomUUID(),
+              JSON.stringify({ leaseId, nextState: 'past' }),
+            ],
+          );
+        }
+      }
 
       await client.query(
         `INSERT INTO audit_events(
@@ -1523,7 +1697,7 @@ export class PaymentsService {
       const title = `PAYMENT RECEIPT - ${payment.receiptNumber}`;
       const subtitleLines = [
         `Landlord Account: ${payment.accountName} | Status: ${String(payment.state).toUpperCase()}`,
-        `Property: ${payment.propertyName} | Unit: ${payment.unitName}`,
+        `Building: ${payment.propertyName} | Room: ${payment.unitName}`,
         `Tenant: ${payment.tenantName}`,
         `Receipt Number: ${payment.receiptNumber} | Payment ID: ${payment.id}`,
       ];
@@ -1538,7 +1712,7 @@ export class PaymentsService {
         `Lease ID: ${payment.leaseId} | Issued At: ${receipt?.issuedAt ?? payment.createdAt}`,
       );
       bodyLines.push(
-        `Received Date: ${String(payment.receivedAt).slice(0, 10)} | Method: ${payment.method} | Fund Purpose: ${fund?.purpose ?? 'ordinary'}`,
+        `Received Date: ${String(payment.receivedAt).slice(0, 10)} | Method: ${paymentMethodLabel(payment.method)} | Fund Purpose: ${fund?.purpose ?? 'ordinary'}`,
       );
       bodyLines.push(
         `Payment Reference: ${payment.reference || 'None'} | Notes: ${payment.notes || 'None'}`,
@@ -1788,7 +1962,7 @@ export class PaymentsService {
         'State',
         'Received Date',
         'Building',
-        'Unit',
+        'Room',
         'Tenant',
         'Lease ID',
         'Method',
@@ -1810,7 +1984,7 @@ export class PaymentsService {
         r.unitName,
         r.tenantName,
         r.leaseId,
-        r.method,
+        paymentMethodLabel(r.method),
         r.purpose,
         r.reference ?? '',
         r.currency,

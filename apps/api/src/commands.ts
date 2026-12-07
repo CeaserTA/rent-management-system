@@ -4,6 +4,14 @@ import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { bad, conflict } from './errors.js';
 import { canonical, digest } from './crypto.js';
+
+export type CommandAudit = {
+  action: string;
+  targetId: string;
+  targetType: string;
+  safeChange?: Record<string, unknown>;
+};
+
 export class Commands {
   constructor(readonly db: DatabaseAdapter) {}
   async replay(
@@ -37,12 +45,9 @@ export class Commands {
     key: string,
     input: unknown,
     authorize: (tx: SqlClient) => Promise<unknown>,
-    mutation: (tx: SqlClient) => Promise<{
+    mutation: (tx: SqlClient) => Promise<CommandAudit & {
       data: T;
-      action: string;
-      targetId: string;
-      targetType: string;
-      safeChange?: Record<string, unknown>;
+      additionalAudit?: CommandAudit[];
       event?: { type: string; payload: Record<string, unknown> };
     }>,
     status = 200,
@@ -53,18 +58,13 @@ export class Commands {
       const prior = await this.cached(tx, ctx, route, key, input);
       if (prior) return prior as T;
       const result = await mutation(tx);
-      await tx.query(
-        'INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [
-          ctx.accountId,
-          ctx.userId,
-          result.action,
-          result.targetType,
-          result.targetId,
-          requestId,
-          JSON.stringify(result.safeChange ?? {}),
-        ],
-      );
+      for (const entry of [result, ...(result.additionalAudit ?? [])]) {
+        await tx.query(
+          'INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,safe_change) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          [ctx.accountId, ctx.userId, entry.action, entry.targetType, entry.targetId,
+            requestId, JSON.stringify(entry.safeChange ?? {})],
+        );
+      }
       if (result.event)
         await tx.query(
           'INSERT INTO outbox_events(event_id,account_id,aggregate_type,aggregate_id,event_type,payload) VALUES($1,$2,$3,$4,$5,$6)',

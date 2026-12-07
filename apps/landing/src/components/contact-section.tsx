@@ -54,7 +54,7 @@ export function ContactSection() {
     }
     const parsedUnits = unitCount.trim() === '' ? null : Number(unitCount.trim());
     if (parsedUnits !== null && (!Number.isInteger(parsedUnits) || parsedUnits < 0 || parsedUnits > 1000000)) {
-      setError('Enter a valid number of units (0 or higher).');
+      setError('Enter a valid number of rooms (0 or higher).');
       return;
     }
 
@@ -108,7 +108,7 @@ export function ContactSection() {
           </h2>
           <p>
             {source === 'enterprise'
-              ? 'Managing more than 120 active units or need custom onboarding? Tell us about your portfolio and our team will follow up.'
+              ? 'Managing more than 120 active rooms or need custom onboarding? Tell us about your portfolio and our team will follow up.'
               : 'Tell us about your buildings and how you keep records today. We’ll help you work out whether the workspace fits.'}
           </p>
           <ul className="contact-points">
@@ -118,7 +118,7 @@ export function ContactSection() {
               </span>
               <div>
                 <h3>Plans, onboarding &amp; Enterprise</h3>
-                <p>Ask about unit limits, portfolio setup, tenants, leases, invoices, or cash records.</p>
+                <p>Ask about room limits, portfolio setup, tenants, leases, invoices, or cash records.</p>
               </div>
             </li>
             <li>
@@ -245,7 +245,7 @@ export function ContactSection() {
               </div>
 
               <label htmlFor={id + '-units'}>
-                Number of units (optional)
+                Number of rooms (optional)
                 <input
                   id={id + '-units'}
                   name="unitCount"

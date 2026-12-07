@@ -25,6 +25,7 @@ import {
   issuedReportListQuery,
   issueReportInput,
   reportPeriodQuery,
+  dashboardTasksQuery,
 } from './reports-contracts.js';
 
 type HttpRequest = Request & { requestId: string; context: Context };
@@ -133,6 +134,12 @@ export class ReportsController {
   ) {
     uuid(accountId);
     return this.svc.reports.dashboard(req.context, parse(reportPeriodQuery, query));
+  }
+
+  @Get('dashboard/tasks')
+  dashboardTasks(@Param('accountId') accountId: string, @Req() req: HttpRequest, @Query() query: unknown) {
+    uuid(accountId);
+    return this.svc.reports.dashboardTasks(req.context, parse(dashboardTasksQuery, query));
   }
 
   @Get('rental-summary')

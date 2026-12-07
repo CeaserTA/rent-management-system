@@ -7,12 +7,14 @@ import type { Services } from './http.js';
 import { parse, uuid, expectedVersion } from './contracts.js';
 import {
   propertyInput,
+  propertyCreateInput,
   unitInput,
   arrangementInput,
   activationInput,
   reasonInput,
   reservationInput,
   propertyFilter,
+  roomFilter,
   emptyInput,
   businessDate,
 } from './property-contracts.js';
@@ -29,7 +31,7 @@ function version(r: R) {
 const id = (value: string) => uuid(value).toLowerCase();
 const unitQuery = z.object({ asOf: businessDate.optional() }).strict();
 @ApiBearerAuth()
-@ApiTags('Buildings, units and ownership')
+@ApiTags('Buildings, rooms and ownership')
 @Controller('accounts/:accountId/properties')
 export class PropertiesController {
   constructor(@Inject('FOUNDATION') readonly svc: Services) {}
@@ -39,8 +41,11 @@ export class PropertiesController {
   @Get() list(@Req() r: R, @Query() query: unknown) {
     return this.svc.properties.list(r.context, parse(propertyFilter, query));
   }
+  @Get('rooms') rooms(@Req() r: R, @Query() query: unknown) {
+    return this.svc.properties.listRooms(r.context, parse(roomFilter, query));
+  }
   @Post() create(@Req() r: R, @Body() input: unknown) {
-    return this.svc.properties.create(r.context, parse(propertyInput, input), key(r), r.requestId);
+    return this.svc.properties.create(r.context, parse(propertyCreateInput, input), key(r), r.requestId);
   }
   @Get(':propertyId') detail(@Req() r: R, @Param('propertyId') p: string) {
     return this.svc.properties.detail(r.context, id(p));

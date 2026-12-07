@@ -180,7 +180,7 @@ export function PlatformEnquiries({
                   <small>
                     {e.email}
                     {e.company ? ` · ${e.company}` : ''}
-                    {e.unitCount !== null ? ` · ${e.unitCount} units` : ''}
+                    {e.unitCount !== null ? ` · ${e.unitCount} ${e.unitCount === 1 ? 'room' : 'rooms'}` : ''}
                   </small>
                 </span>
               ),
@@ -223,13 +223,13 @@ export function PlatformEnquiries({
               {selected.company && (
                 <>
                   <br />
-                  <strong>Company / Property:</strong> {selected.company}
+                  <strong>Company / Building:</strong> {selected.company}
                 </>
               )}
               {selected.unitCount !== null && (
                 <>
                   <br />
-                  <strong>Units:</strong> {selected.unitCount}
+                  <strong>Rooms:</strong> {selected.unitCount}
                 </>
               )}
               {selected.resolvedAt && (

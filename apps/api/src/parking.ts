@@ -5,6 +5,7 @@ import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { Policy } from './policy.js';
 import { bad, conflict, denied, missing, Problem } from './errors.js';
+import { paymentMethods } from './payment-methods.js';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD date format.');
 
@@ -50,7 +51,7 @@ export const recordParkingPaymentInput = z
     amount: z.number().positive().max(1000000000),
     paymentDate: isoDate,
     periodLabel: z.string().trim().min(1).max(40),
-    paymentMethod: z.enum(['cash', 'bank_transfer', 'mobile_money']).default('cash'),
+    paymentMethod: z.enum(paymentMethods).default('cash'),
     reference: z.string().trim().max(120).nullable().optional(),
     remarks: z.string().trim().max(500).nullable().optional(),
   })

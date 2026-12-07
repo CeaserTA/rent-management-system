@@ -86,6 +86,23 @@ export class PaymentsController {
     return this.payments.listPayments(req.context, filter);
   }
 
+  @Get('record-options')
+  recordOptions(@Param('accountId') accountId: string, @Req() req: HttpRequest) {
+    uuid(accountId);
+    return this.payments.recordOptions(req.context);
+  }
+
+  @Get('record-context/:leaseId')
+  recordContext(
+    @Param('accountId') accountId: string,
+    @Param('leaseId') leaseId: string,
+    @Query('invoiceId') invoiceId: string | undefined,
+    @Req() req: HttpRequest,
+  ) {
+    uuid(accountId);
+    return this.payments.recordContext(req.context, uuid(leaseId), invoiceId ? uuid(invoiceId) : undefined);
+  }
+
   @Get(':paymentId/receipt/pdf')
   async receiptPdf(
     @Param('accountId') accountId: string,

@@ -102,3 +102,21 @@ test('LP-09 request canonicalization is stable; stale versions require explicit 
   assert.equal(expectedVersion('"12"'), 12);
   assert.throws(() => expectedVersion(undefined));
 });
+test('TEN-001 Phase 5C: parse returns plain-language field-specific validation errors instead of generic request text', () => {
+  const { tenantInput } = require('../src/tenant-contracts');
+  try {
+    parse(tenantInput, { fullName: 'Amina', phone: '', email: '', preferredChannel: 'sms', language: 'en' });
+    assert.fail('Expected validation error');
+  } catch (err) {
+    assert.equal(err.code, 'INVALID_REQUEST');
+    assert.equal(err.fields?.phone, 'Enter a phone number to use SMS as the preferred contact channel.');
+    assert(!err.message.includes('Check request fields'));
+  }
+  try {
+    parse(tenantInput, { fullName: 'Amina', phone: '', email: '', preferredChannel: 'email', language: 'en' });
+    assert.fail('Expected validation error');
+  } catch (err) {
+    assert.equal(err.fields?.email, 'Enter an email address to use Email as the preferred contact channel.');
+    assert(!err.message.includes('Check request fields'));
+  }
+});

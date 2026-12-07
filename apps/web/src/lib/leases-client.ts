@@ -177,7 +177,7 @@ export const leasesClient = {
       if (!doneU) result.units.push(...page.units);
       if (!doneT) result.tenants.push(...page.tenants);
       if (!doneU) {
-        if (unit && page.nextUnit === unit) throw Error('Unit options did not advance.');
+        if (unit && page.nextUnit === unit) throw Error('Room options did not advance.');
         unit = page.nextUnit;
         doneU = !unit;
       }

@@ -153,7 +153,7 @@ export class ExpensesService {
             'SELECT 1 FROM units WHERE account_id=$1 AND id=$2 AND property_id=$3',
             [ctx.accountId, input.unitId, input.propertyId],
           );
-          if (!unitRes.rowCount) throw bad('Unit does not belong to the specified property.');
+          if (!unitRes.rowCount) throw bad('Room does not belong to the specified building.');
         }
 
         if (input.evidenceFileId) {
@@ -177,7 +177,7 @@ export class ExpensesService {
         const status = principal ? 'authorized' : 'pending_approval';
         const authorizedBy = principal ? ctx.userId : null;
         const authorizedAt = principal ? new Date().toISOString() : null;
-        const decisionReason = principal ? 'Landlord direct confirmation (R-04)' : null;
+        const decisionReason = principal ? 'Landlord direct confirmation' : null;
 
         const inserted = await tx.query(
           `INSERT INTO property_expenses (

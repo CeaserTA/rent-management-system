@@ -11,8 +11,8 @@ import {FinancePreview} from './finance-preview';
 import {ContactSection} from './contact-section';
 
 const features = [
-  {icon: Building2, title: 'Every building. Every unit.', text: 'Record floors, units and parking capacity for each building.'},
-  {icon: Users, title: 'Tenants and leases, together.', text: 'Keep contacts, lease terms and documents with the right unit.'},
+  {icon: Building2, title: 'Every building. Every room.', text: 'Record floors, rooms and parking capacity for each building.'},
+  {icon: Users, title: 'Tenants and leases, together.', text: 'Keep contacts, lease terms and documents with the right room.'},
   {icon: ReceiptText, title: 'A clear record of the rent.', text: 'Prepare rent invoices, record cash receipts and follow outstanding balances.'},
   {icon: Wallet, title: 'Keep the money in view.', text: 'Track building expenses and deposits, with deposits kept separate from rent.'},
   {icon: ShieldCheck, title: 'Work solo. Or share the work.', text: 'Record sole or joint ownership. Set access for an accountant or assistant.'},
@@ -71,7 +71,7 @@ export function LandingPage() {
             <div className="feature-topics">{featureGroups.map(({title, icon: Icon, items}, index) => <details className="feature-topic" name="system-features" open={index === 0} key={title}>
               <summary><Icon size={24} aria-hidden="true" /><h3>{title}</h3><ChevronDown className="feature-chevron" size={20} aria-hidden="true" /></summary>
               <div className="feature-topic-content">{index === 0 ? <>
-                <p className="feature-topic-intro">Keep building details, units and tenant records connected.</p>
+                <p className="feature-topic-intro">Keep building details, rooms and tenant records connected.</p>
                 <ul className="feature-points">{items.map(item => <li className="feature-description" key={item.title}><h4>{item.title}</h4><p>{item.text}</p></li>)}</ul>
               </> : items.map(item => <article className="feature-description" key={item.title}><h4>{item.title}</h4><p>{item.text}</p></article>)}</div>
             </details>)}</div>
@@ -86,8 +86,8 @@ export function LandingPage() {
 
       <section className="section how-section" id="how-it-works" aria-labelledby="how-title"><div className="container"><div className="section-heading centered"><h2 id="how-title">One rental. <br />A connected set of records.</h2><p id="workflow-disclosure">Illustrative example only. These fictional records show the workflow; this page creates no leases, invoices or payments.</p></div>
         <ol className="rental-workflow" aria-describedby="workflow-disclosure">
-          <li><div className="workflow-topline"><span className="workflow-badge"><Building2 size={22} aria-hidden="true" /></span><span className="workflow-step">Step 1<ArrowRight size={14} aria-hidden="true" /></span></div><div className="workflow-heading"><h3>Identify the rental</h3><p>Keep the building and unit together.</p></div><dl><div><dt>Building</dt><dd>Bukoto Court</dd></div><div><dt>Unit</dt><dd>A-01 in Bukoto Court</dd></div></dl></li>
-          <li><div className="workflow-topline"><span className="workflow-badge"><Users size={22} aria-hidden="true" /></span><span className="workflow-step">Step 2<ArrowRight size={14} aria-hidden="true" /></span></div><div className="workflow-heading"><h3>Connect tenant and lease</h3><p>Connect the tenant to the lease.</p></div><dl><div><dt>Tenant</dt><dd>Example tenant · Unit A-01</dd></div><div><dt>Lease</dt><dd>Unit A-01 · UGX 800,000 monthly rent</dd></div></dl></li>
+          <li><div className="workflow-topline"><span className="workflow-badge"><Building2 size={22} aria-hidden="true" /></span><span className="workflow-step">Step 1<ArrowRight size={14} aria-hidden="true" /></span></div><div className="workflow-heading"><h3>Identify the rental</h3><p>Keep the building and room together.</p></div><dl><div><dt>Building</dt><dd>Bukoto Court</dd></div><div><dt>Room</dt><dd>A-01 in Bukoto Court</dd></div></dl></li>
+          <li><div className="workflow-topline"><span className="workflow-badge"><Users size={22} aria-hidden="true" /></span><span className="workflow-step">Step 2<ArrowRight size={14} aria-hidden="true" /></span></div><div className="workflow-heading"><h3>Connect tenant and lease</h3><p>Connect the tenant to the lease.</p></div><dl><div><dt>Tenant</dt><dd>Example tenant · Room A-01</dd></div><div><dt>Lease</dt><dd>Room A-01 · UGX 800,000 monthly rent</dd></div></dl></li>
           <li><div className="workflow-topline"><span className="workflow-badge"><ReceiptText size={22} aria-hidden="true" /></span><span className="workflow-settled"><CheckCircle2 size={13} aria-hidden="true" />Settled</span></div><div className="workflow-heading"><h3>Record rent and receipt</h3><p>Link the payment to the rent invoice.</p></div><dl><div><dt>Rent invoice</dt><dd>UGX 800,000 for the lease</dd></div><div><dt>Cash payment</dt><dd>UGX 800,000 recorded against the invoice</dd></div><div><dt>Receipt / record</dt><dd>Payment receipt · invoice balance UGX 0</dd></div></dl></li>
         </ol>
       </div></section>

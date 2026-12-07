@@ -51,6 +51,7 @@ import {
   RefreshButton,
   Select,
 } from './ui';
+import { RecordPaymentDrawer, usePaymentOptions, type PaymentTarget } from './record-payment';
 
 type PageSectionTab = 'invoices' | 'runs';
 type DetailTab = 'summary' | 'lines' | 'calculation' | 'history';
@@ -72,11 +73,21 @@ export function InvoiceWorkspace({
   accountId,
   tenantView = false,
   refreshVersion = 0,
+  accountTimezone = 'UTC',
+  canWritePayments = false,
 }: {
   accountId: string;
   tenantView?: boolean;
   refreshVersion?: number;
+  accountTimezone?: string;
+  canWritePayments?: boolean;
 }) {
+  const [paymentTarget, setPaymentTarget] = useState<PaymentTarget | null>(null);
+  const paymentOptionsState = usePaymentOptions(accountId, canWritePayments && !tenantView);
+  const { options: paymentOptions } = paymentOptionsState;
+  const payableLeases = new Set(paymentOptions?.leases.map((lease) => lease.id) ?? []);
+  const canPay = (invoice: Invoice) => canWritePayments && !tenantView && paymentOptions?.canRecord
+    && payableLeases.has(invoice.leaseId) && invoice.documentState === 'issued' && Number(invoice.balanceDue) > 0;
   const [cap, setCap] = useState<{
       readInvoices: boolean;
       runBilling: boolean;
@@ -485,7 +496,7 @@ export function InvoiceWorkspace({
                   <option value="unpaid">Unpaid</option>
                   <option value="part_paid">Partly paid</option>
                   <option value="paid">Paid</option>
-                  <option value="settled">Settled (no payment)</option>
+                  <option value="settled">Nothing to pay</option>
                 </Select>
               </Field>
 
@@ -565,7 +576,7 @@ export function InvoiceWorkspace({
                 search={true}
                 searchOnlyWhenPaginated={true}
                 searchLabel="Search invoices"
-                placeholder="Search invoice #, tenant, building or unit…"
+                placeholder="Search invoice #, tenant, building or room…"
                 selectedId={selected?.id ?? null}
                 onRowClick={(i) => void open(i.id)}
                 hasActiveFilters={hasActiveFilters}
@@ -614,7 +625,7 @@ export function InvoiceWorkspace({
                     ),
                   },
                   {
-                    label: 'Collectible',
+                    label: 'Amount due',
                     className: 'numeric',
                     render: (i) => (
                       <strong className="invoice-cell-amount">
@@ -652,6 +663,11 @@ export function InvoiceWorkspace({
                           >
                             {isCurrent ? 'Viewing' : 'Open invoice'}
                           </Button>
+                          {canPay(i) && <Button type="button" variant="secondary" disabled={busy}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setPaymentTarget({ leaseId: i.leaseId, invoiceId: i.id });
+                            }}>Record payment</Button>}
                           {canExport && i.documentState === 'issued' && (
                             <Button
                               type="button"
@@ -697,6 +713,10 @@ export function InvoiceWorkspace({
 
                     {!tenantView && (
                       <div className="invoice-detail-actions">
+                        {canPay(selected) && <Button type="button" disabled={busy}
+                          onClick={() => setPaymentTarget({ leaseId: selected.leaseId, invoiceId: selected.id })}>
+                          Record payment
+                        </Button>}
                         {selected.permissions.manage && selected.documentState === 'issued' && (
                           <Button
                             type="button"
@@ -823,7 +843,7 @@ export function InvoiceWorkspace({
                       {/* Hero Collectible Balance + Breakdown Grid */}
                       <div className="invoice-summary-panel">
                         <div className="invoice-balance-hero">
-                          <span>Collectible balance</span>
+                          <span>Amount due</span>
                           <strong>{formatInvoiceMoney(selected.balanceDue, selected.currency)}</strong>
                           <small>
                             Net billed {formatInvoiceMoney(selected.netCharges, selected.currency)} minus recorded allocations{' '}
@@ -898,7 +918,7 @@ export function InvoiceWorkspace({
                           </>
                         ) : (
                           <>
-                            Record incoming payments in{' '}
+                            {!canPay(selected) && canWritePayments && <>Record other payments in{' '}
                             <Link
                               className="text-link"
                               href="/connected#payments"
@@ -908,7 +928,8 @@ export function InvoiceWorkspace({
                             >
                               Cash records
                             </Link>
-                            . Invoice waivers and adjustments reduce the collectible balance and do not
+                            .{' '}</>}
+                            Invoice waivers and adjustments reduce the collectible balance and do not
                             record a cash receipt.
                           </>
                         )}
@@ -926,7 +947,7 @@ export function InvoiceWorkspace({
                     >
                       <p className="invoice-section-note">
                         Original billed amounts stay in history. Approved adjustments update the current
-                        collectible amount{adjustedLinesCount > 0 ? ' (marked Adjusted below)' : ''}.
+                        amount due{adjustedLinesCount > 0 ? ' (marked Adjusted below)' : ''}.
                       </p>
                       <DataTable
                         search={false}
@@ -955,7 +976,7 @@ export function InvoiceWorkspace({
                             render: (l) => formatInvoiceMoney(l.amount, l.currency),
                           },
                           {
-                            label: 'Current collectible',
+                            label: 'Current amount due',
                             className: 'numeric',
                             render: (l) => {
                               const changed = amountsDiffer(l.amount, l.netAmount);
@@ -1318,7 +1339,7 @@ export function InvoiceWorkspace({
               }
               columns={[
                 {
-                  label: 'Tenancy / lease',
+                  label: 'Lease',
                   render: (r) => {
                     const info = leaseLookup.current.get(r.leaseId);
                     if (info) {
@@ -1404,16 +1425,17 @@ export function InvoiceWorkspace({
           onClose={() => setMode(null)}
         >
           <Form
-            submit="Confirm invoice charge"
+            submit="Add charge"
             onCancel={() => setMode(null)}
             onSubmit={async (f) => {
+              const description = String(f.get('description'));
               await invoicesClient.charge(
                 accountId,
                 selected,
-                String(f.get('description')),
+                description,
                 String(f.get('amount')),
               );
-              await done('Invoice charge recorded.');
+              await done(`Added charge "${description}" to ${selected.invoiceNumber}.`);
             }}
           >
             <Field label="Charge description">
@@ -1422,7 +1444,6 @@ export function InvoiceWorkspace({
             <Field label={'Charge amount in ' + selected.currency}>
               <Input name="amount" required inputMode="decimal" />
             </Field>
-            <Confirm />
           </Form>
         </Drawer>
       )}
@@ -1481,7 +1502,7 @@ export function InvoiceWorkspace({
           }}
         >
           <Form
-            submit="Confirm billing run"
+            submit="Run billing"
             onCancel={() => {
               setMode(null);
               setRetryLeaseId(null);
@@ -1497,7 +1518,9 @@ export function InvoiceWorkspace({
               const created = r.results.reduce((n, x) => n + x.created, 0),
                 fees = r.results.reduce((n, x) => n + x.fees, 0);
               await done(
-                'Billing run completed: ' + created + ' invoices and ' + fees + ' fee assessments.',
+                created === 0 && fees === 0
+                  ? 'Billing check complete: no new invoices or late fees were due.'
+                  : `Billing run completed: ${created} ${created === 1 ? 'invoice' : 'invoices'} and ${fees} late ${fees === 1 ? 'fee' : 'fees'} posted.`,
               );
             }}
           >
@@ -1515,10 +1538,18 @@ export function InvoiceWorkspace({
                 )}
               </>
             )}
-            <Confirm />
           </Form>
         </Drawer>
       )}
+      {paymentTarget && paymentOptions && <RecordPaymentDrawer accountId={accountId} timezone={accountTimezone}
+        target={paymentTarget} optionsState={paymentOptionsState} canWrite={canWritePayments}
+        onCancel={() => setPaymentTarget(null)}
+        onRecorded={(text) => {
+          setPaymentTarget(null);
+          setMessage(text);
+          void load();
+        }}
+        onCreditApplied={() => void load()} />}
     </section>
   );
 }
@@ -1562,7 +1593,7 @@ function CorrectionForm({
       >
         <Field label="Correction type">
           <Select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="adjustment">Adjust a collectible line</option>
+            <option value="adjustment">Adjust an amount due line</option>
             <option value="void">Void invoice</option>
             <option value="waive">Waive invoice balance</option>
             {invoice.feeAssessment && <option value="fee_waiver">Waive remaining late fee</option>}
@@ -1583,7 +1614,7 @@ function CorrectionForm({
             </Field>
             <Field
               label={'Signed adjustment in ' + invoice.currency}
-              hint="Use a minus sign for a reduction. The collectible line cannot become negative."
+              hint="Use a minus sign for a reduction. The amount due cannot become negative."
             >
               <Input name="amount" required inputMode="decimal" />
             </Field>

@@ -3,7 +3,7 @@ import {Problem,bad,dependency} from './errors.js';
 
 // Supported operations are code-defined; plan membership and labels are stored in the catalog.
 export const planFeatures=[
-  {key:'buildings',label:'Building and unit records'},
+  {key:'buildings',label:'Building and room records'},
   {key:'tenants',label:'Tenant contacts and documents'},
   {key:'leases',label:'Lease management'},
   {key:'invoices',label:'Rent invoices and outstanding balances'},
@@ -56,6 +56,8 @@ export async function getLimits(tx: SqlClient, accountId: string, currentRead = 
     nearLimit:effectiveLimit !== null && usage * 100 >= effectiveLimit * row.upgrade_warning_threshold_percent,
     // Keep the current dashboard response shape until the presentation stage.
     state:readOnly || blocked ? 'expired' : status, features:planFeatures.map(feature=>feature.key), readOnly, blocked,
+    trialBannerText: process.env.TRIAL_BANNER_TEXT?.trim() || null,
+    trialBannerContact: process.env.TRIAL_BANNER_CONTACT?.trim() || null,
   };
 }
 
@@ -102,8 +104,8 @@ export async function canAddUnit(tx: SqlClient, accountId: string) {
   const contact = !next || next.is_contact_only || next.unit_limit === null || price == null;
   const saving = !contact && access.priceAtSignup != null && access.currency === next.currency
     ? Math.max(0,Number((Number(access.priceAtSignup)/access.effectiveLimit - Number(price)/next.unit_limit).toFixed(2))) : null;
-  const message = `Your plan allows ${access.effectiveLimit} active units. ` + (contact ? 'Contact sales.' :
-    `${next.name} allows ${next.unit_limit} units for ${next.currency} ${Number(price).toLocaleString('en')} (${access.billingInterval}).`);
+  const message = `Your plan allows ${access.effectiveLimit} active ${access.effectiveLimit === 1 ? 'room' : 'rooms'}. ` + (contact ? 'Contact sales.' :
+    `${next.name} allows ${next.unit_limit} ${next.unit_limit === 1 ? 'room' : 'rooms'} for ${next.currency} ${Number(price).toLocaleString('en')} (${access.billingInterval}).`);
   throw new CapacityDenied(message, {usage:access.usage,limit:access.effectiveLimit,planId:next?.id ?? null,
     name:next?.name ?? null, price:contact ? null : price, currency:next?.currency ?? null, interval:access.billingInterval,
     savingPerIncludedUnit:saving, contactSales:Boolean(contact)});

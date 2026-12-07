@@ -9,6 +9,12 @@ const { accountPlan } = require('../dist/src/plan-features.js');
 const { createFirstAdmin } = require('../scripts/first-mariadb-admin.cjs');
 const { AuthService } = require('../dist/src/auth.js');
 const { BillingService } = require('../dist/src/billing.js');
+const { PropertiesService } = require('../dist/src/properties.js');
+const { ReportsService } = require('../dist/src/reports.js');
+const { PaymentsService } = require('../dist/src/payments.js');
+const { LeasesService } = require('../dist/src/leases.js');
+const { TenantsService } = require('../dist/src/tenants.js');
+const { recordCashInput } = require('../dist/src/payment-contracts.js');
 const { config } = require('../dist/src/config.js');
 
 const databaseUrl = process.env.MARIADB_TEST_URL;
@@ -73,6 +79,97 @@ before(async () => {
 
 after(async () => {
   await database.close();
+});
+
+mariaTest('PROP-004 OWN-009 LP-16/17: sole building setup is atomic, audited, and idempotent', async () => {
+  const rollback = new Error('roll back synthetic building fixture');
+  await assert.rejects(database.tx(async (tx) => {
+    const account = await createAccountFixture(tx, 'sole-building');
+    const partyId = randomUUID();
+    const familyId = randomUUID();
+    await tx.query("INSERT INTO ownership_parties(id,account_id,party_type,legal_name) VALUES($1,$2,'person','Sole owner')", [partyId, account.accountId]);
+    await tx.query('UPDATE landlord_accounts SET landlord_party_id=$2 WHERE id=$1', [account.accountId, partyId]);
+    await tx.query('INSERT INTO session_families(id,user_id,expires_at) VALUES($1,$2,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))', [familyId, account.userId]);
+
+    const ctx = { ...account, familyId, role: 'landlord', contextType: 'membership', contextId: account.membershipId, authVersion: 1, grantVersion: 1 };
+    const service = new PropertiesService({ tx: (run) => run(tx) });
+    const input = { name: 'New building', propertyType: 'apartment_building', addressLine1: 'Example street',
+      city: 'Kampala', district: '', countryCode: 'UG', currency: 'UGX', timezone: 'Africa/Kampala',
+      totalFloors: 1, totalParkingSlots: 0, autoActivateSoleOwner: true };
+    assert.equal((await service.capabilities(ctx)).canAutoActivateSoleOwner, true);
+    const key = randomUUID();
+    const saved = await service.create(ctx, input, key, randomUUID());
+    assert.equal(saved.state, 'active');
+    assert.equal(saved.version, 3);
+    assert.equal((await service.create(ctx, input, key, randomUUID())).id, saved.id);
+    const ownership = await service.ownership(ctx, saved.id);
+    assert.equal(ownership.length, 1);
+    assert.equal(ownership[0].state, 'active');
+    assert.equal(ownership[0].effectiveFrom, localDate(input.timezone));
+    assert.equal(ownership[0].effectiveTo, null);
+    assert.equal(ownership[0].shares[0].partyId, partyId);
+    assert.equal(Number(ownership[0].shares[0].percentage), 100);
+    const soleRow = (await service.list(ctx, {})).items.find((p) => p.id === saved.id);
+    assert.equal(soleRow.ownershipMode, 'sole');
+    assert.equal(soleRow.deleteBlocker, 'ownership');
+    const audited = (await tx.query('SELECT action_code,safe_change FROM audit_events WHERE account_id=$1 ORDER BY action_code', [account.accountId])).rows;
+    assert.deepEqual(audited.map((row) => row.action_code), ['ownership.activated','ownership.draft_saved','property.active','property.created']);
+    assert.ok(parseJson(audited[2].safe_change).reason);
+
+    const unitId = randomUUID();
+    const tenantId = randomUUID();
+    await tx.query("INSERT INTO units(id,account_id,property_id,name,base_rent,default_deposit,currency) VALUES($1,$2,$3,'Reservation unit',100,0,'UGX')", [unitId, account.accountId, saved.id]);
+    const occupiedPortfolio = await service.list(ctx, { occupancy: 'vacant' });
+    assert.equal(occupiedPortfolio.items.find((p) => p.id === saved.id).deleteBlocker, 'records');
+    await tx.query("INSERT INTO protected_resources(id,account_id,parent_kind,display_name,access_class) VALUES($1,$2,'tenant','Reservation tenant','staff')", [tenantId, account.accountId]);
+    await tx.query("INSERT INTO tenants(id,account_id,resource_id,full_name,email,preferred_channel,language) VALUES($1,$2,$1,'Reservation tenant','hold@example.invalid','email','en')", [tenantId, account.accountId]);
+    const expiresAt = new Date(Date.now() + 3600000).toISOString();
+    const reservation = await service.reserve(ctx, saved.id, unitId, {
+      tenantId, startOn: localDate(input.timezone), endExclusive: localDate(input.timezone, new Date(Date.now() + 86400000)),
+      expiresAt, reason: 'Synthetic hold for the initial lease',
+    }, randomUUID(), randomUUID());
+    const hold = (await tx.query('SELECT tenant_id,expires_at FROM unit_reservations WHERE id=$1', [reservation.id])).rows[0];
+    assert.equal(hold.tenant_id, tenantId);
+    assert.equal(new Date(String(hold.expires_at).replace(' ', 'T') + 'Z').toISOString(), expiresAt);
+
+    const manual = await service.create(ctx, { ...input, name: 'Review first', autoActivateSoleOwner: false }, randomUUID(), randomUUID());
+    assert.equal(manual.state, 'draft');
+    assert.deepEqual(await service.ownership(ctx, manual.id), []);
+    const unusedRow = (await service.list(ctx, {})).items.find((p) => p.id === manual.id);
+    assert.equal(unusedRow.ownershipMode, null);
+    assert.equal(unusedRow.deleteBlocker, null);
+
+    const failing = new PropertiesService({ tx: (run) => run({
+      dialect: tx.dialect, lock: tx.lock.bind(tx),
+      query(sql, params) {
+        if (sql.startsWith('UPDATE properties SET state=')) throw new Error('Test blocks final activation');
+        return tx.query(sql, params);
+      },
+    }) });
+    const failed = await failing.create(ctx, { ...input, name: 'Activation blocked' }, randomUUID(), randomUUID());
+    assert.equal(failed.state, 'draft');
+    assert.match(failed.activationWarning, /Automatic ownership setup could not be completed/);
+    assert.deepEqual(await service.ownership(ctx, failed.id), []);
+
+    const jointPartyId = randomUUID();
+    await tx.query("INSERT INTO ownership_parties(id,account_id,party_type,legal_name) VALUES($1,$2,'person','Joint owner')", [jointPartyId, account.accountId]);
+    assert.equal((await service.capabilities(ctx)).canAutoActivateSoleOwner, false);
+    const joint = await service.create(ctx, { ...input, name: 'Joint building' }, randomUUID(), randomUUID());
+    assert.equal(joint.state, 'draft');
+    assert.deepEqual(await service.ownership(ctx, joint.id), []);
+    const ownershipAudits = (await tx.query("SELECT action_code FROM audit_events WHERE account_id=$1 AND action_code IN ('ownership.draft_saved','ownership.activated','property.active')", [account.accountId])).rows;
+    assert.equal(ownershipAudits.length, 3);
+    const jointArrangementId = randomUUID();
+    const jointDraft = await service.draft(ctx, joint.id, jointArrangementId, {
+      effectiveFrom: localDate(input.timezone), effectiveTo: null,
+      shares: [{ partyId, percentage: '60' }, { partyId: jointPartyId, percentage: '40' }],
+    }, undefined, randomUUID(), randomUUID());
+    await service.activateOwnership(ctx, joint.id, jointArrangementId, {}, jointDraft.version, randomUUID(), randomUUID());
+    const jointRow = (await service.list(ctx, { ownerId: jointPartyId })).items.find((p) => p.id === joint.id);
+    assert.equal(jointRow.ownershipMode, 'joint');
+    assert.equal(jointRow.deleteBlocker, 'ownership');
+    throw rollback;
+  }), (error) => error === rollback);
 });
 
 mariaTest('First administrator can sign in on MariaDB and bootstrap cannot run twice', async () => {
@@ -640,6 +737,15 @@ mariaTest('Guarded lease lifecycle, invoice/payment projections, move-out closur
       assert.equal(plan.blocked, false);
       assert.ok(plan.features.includes('leases'));
       assert.ok(plan.startsAt && plan.endsAt);
+      const reports = new ReportsService({ tx: (run) => run(tx) });
+      const dashboardContext = { ...a, contextId: a.membershipId, contextType: 'membership', role: 'landlord', grantVersion: 1 };
+      const dashboard = (query = {}, day = '2026-12-03') =>
+        reports.dashboardTasks(dashboardContext, { offset: 0, ...query }, new Date(day + 'T12:00:00Z'));
+      const empty = await dashboard();
+      assert.deepEqual(empty.setup, { buildingId: null, unitAdded: false, tenantAdded: false, leaseId: null, paymentAdded: false });
+      assert.equal(empty.failedMessages, 0);
+      assert.deepEqual(empty.approvals, { expenses: 0, invoices: 0 });
+      await assert.rejects(reports.dashboardTasks({ ...dashboardContext, role: 'assistant' }, { offset: 0 }), (error) => error.status === 403);
 
       // Build active property with 100% sole ownership coverage
       await tx.query(
@@ -792,6 +898,72 @@ mariaTest('Guarded lease lifecycle, invoice/payment projections, move-out closur
       assert.equal(Number(invProj.net_allocated), 500000);
       assert.equal(Number(invProj.balance), 300000);
       assert.equal(Number(invProj.unpaid_rent), 300000);
+      const taskData = await dashboard();
+      assert.deepEqual(taskData.setup, { buildingId: propertyId, unitAdded: true, tenantAdded: true, leaseId, paymentAdded: true });
+      assert.equal(taskData.overdue.rows.length, 1);
+      assert.equal(taskData.overdue.rows[0].id, invoiceId);
+      assert.equal(taskData.overdue.rows[0].daysLate, 2);
+      assert.equal(taskData.overdue.rows[0].tenantName, 'Tenant One');
+      assert.equal(Number(taskData.overdue.rows[0].amount), 300000);
+      assert.equal(taskData.overdue.rows[0].canRemind, false);
+      assert.equal(taskData.dueSoon.rows.length, 0);
+      const upcoming = await dashboard({ list: 'dueSoon' }, '2026-11-28');
+      assert.equal(upcoming.dueSoon.rows[0].id, invoiceId);
+      assert.equal((await dashboard({ list: 'overdue', offset: 1 })).overdue.rows.length, 0);
+
+      // PAY-004/007/008 LP-28/29. Payment metadata uses the live projection and
+      // stays compatible with cash receipts and the existing posting command.
+      const familyId = randomUUID();
+      await tx.query('INSERT INTO session_families(id,user_id,expires_at) VALUES($1,$2,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))', [familyId, a.userId]);
+      const paymentContext = { ...dashboardContext, familyId, authVersion: 1 };
+      const boundDatabase = { tx: (run) => run(tx) };
+      const tenants = new TenantsService({}, { database: boundDatabase }, {});
+      const leases = new LeasesService(boundDatabase, tenants, new PropertiesService(boundDatabase));
+      const payments = new PaymentsService(boundDatabase, new BillingService(boundDatabase, leases));
+      const recordOptions = await payments.recordOptions(paymentContext);
+      assert.equal(recordOptions.canRecord, true);
+      assert.deepEqual(recordOptions.leases, [{ id: leaseId, tenantName: 'Tenant One', propertyName: 'Tower 1', unitName: 'Unit 101', currency: 'UGX', startOn: '2026-12-01', state: 'active' }]);
+      assert.deepEqual(recordOptions.filterLeases, recordOptions.leases);
+      assert.deepEqual(await payments.recordOptions({ ...paymentContext, role: 'assistant' }), { canRecord: false, leases: [], filterLeases: [] });
+      const initialPaymentView = await payments.recordContext(paymentContext, leaseId, invoiceId);
+      assert.equal(initialPaymentView.today, localDate('Africa/Kampala'));
+      assert.equal(initialPaymentView.oldestInvoice.id, invoiceId);
+      assert.equal(initialPaymentView.invoice.invoiceNumber, 'INV-000001');
+      assert.equal(Number(initialPaymentView.totalDue), 300000);
+      assert.equal(Number(initialPaymentView.creditAvailable), 0);
+      const input = { leaseId, invoiceId, amount: '100000', receivedAt: initialPaymentView.today, confirmed: true };
+      assert.equal(recordCashInput.safeParse({ ...input, method: 'crypto' }).success, false);
+      const mobile = await payments.recordCash(paymentContext, recordCashInput.parse({ ...input, method: 'mobile_money' }));
+      assert.equal(mobile.payment.method, 'mobile_money');
+      assert.equal(mobile.tenantName, 'Tenant One');
+      assert.equal(mobile.invoice.paymentState, 'part_paid');
+      assert.equal(Number(mobile.invoice.balanceDue), 200000);
+      const bank = await payments.recordCash(paymentContext, recordCashInput.parse({ ...input, amount: '250000', method: 'bank_transfer' }));
+      assert.equal(bank.payment.method, 'bank_transfer');
+      assert.equal(bank.invoice.paymentState, 'paid');
+      const balanceAfter = await payments.recordContext(paymentContext, leaseId, invoiceId);
+      assert.equal(Number(balanceAfter.creditAvailable), 50000);
+      assert.equal(Number(balanceAfter.totalDue), 0);
+      assert.equal(balanceAfter.oldestInvoice, null);
+      await assert.rejects(payments.recordCash(paymentContext, recordCashInput.parse(input)), /invoice no longer has an amount due/i);
+      const cashRequest = recordCashInput.parse({
+        leaseId, amount: '1000', receivedAt: initialPaymentView.today, confirmed: true,
+      });
+      const replayKey = randomUUID();
+      const cash = await payments.recordCash(paymentContext, cashRequest, replayKey);
+      assert.equal(cash.payment.method, 'cash');
+      assert.equal((await payments.recordCash(paymentContext, { ...cashRequest, method: 'cash' }, replayKey)).payment.id, cash.payment.id);
+      const snapshot = (await tx.query('SELECT snapshot FROM receipts WHERE account_id=$1 AND payment_id=$2', [a.accountId, mobile.payment.id])).rows[0];
+      assert.equal(parseJson(snapshot.snapshot).method, 'mobile_money');
+      const oldPayment = (await tx.query('SELECT method FROM payments WHERE account_id=$1 AND id=$2', [a.accountId, paymentId])).rows[0];
+      assert.equal(oldPayment.method, 'cash');
+      const receiptPdf = await payments.exportReceiptPdf(paymentContext, mobile.payment.id);
+      assert.match(receiptPdf.buffer.toString('latin1'), /Method: Mobile money/);
+      const exportResult = await payments.exportPaymentRegister(paymentContext, { format: 'csv' });
+      assert.match(exportResult.buffer.toString('utf8'), /Bank transfer/);
+      assert.match(exportResult.buffer.toString('utf8'), /Mobile money/);
+      const registerPdf = await payments.exportPaymentRegister(paymentContext, { format: 'pdf' });
+      assert.match(registerPdf.buffer.toString('latin1'), /Bank transfer/);
 
       // Verify immutable receipt and allocation triggers
       await assert.rejects(
@@ -834,5 +1006,414 @@ mariaTest('Guarded lease lifecycle, invoice/payment projections, move-out closur
       throw new Error('ROLLBACK_LIFECYCLE_FIXTURE');
     }, undefined),
     /ROLLBACK_LIFECYCLE_FIXTURE/,
+  );
+});
+
+test('Part 3: room_type defaults, legacy create/edit preservation, and scoped listRooms on MariaDB', async () => {
+  await assert.rejects(
+    database.tx(async (tx) => {
+      const a = await createAccountFixture(tx, 'r2part3');
+      const partyId = randomUUID();
+      const familyId = randomUUID();
+      await tx.query("INSERT INTO ownership_parties(id,account_id,party_type,legal_name) VALUES($1,$2,'person','Part3 owner')", [partyId, a.accountId]);
+      await tx.query('UPDATE landlord_accounts SET landlord_party_id=$2 WHERE id=$1', [a.accountId, partyId]);
+      await tx.query('INSERT INTO session_families(id,user_id,expires_at) VALUES($1,$2,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))', [familyId, a.userId]);
+      const boundDb = { tx: (fn) => fn(tx), query: (sql, params) => tx.query(sql, params) };
+      const props = new PropertiesService(boundDb);
+      const { startTrial } = require('../dist/src/plan-features.js');
+      await startTrial(tx, a.accountId);
+      const { propertyCreateInput, unitInput } = require('../dist/src/property-contracts.js');
+      const ctx = {
+        ...a,
+        familyId,
+        contextId: a.membershipId,
+        contextType: 'membership',
+        role: 'landlord',
+        authVersion: 1,
+        grantVersion: 1,
+      };
+
+      const createdProp = await props.create(
+        ctx,
+        propertyCreateInput.parse({
+          name: 'Part3 Tower',
+          propertyType: 'apartment_building',
+          addressLine1: 'Plot 3',
+          city: 'Kampala',
+          district: 'Central',
+          countryCode: 'UG',
+          currency: 'UGX',
+          timezone: 'Africa/Kampala',
+          totalFloors: 3,
+          totalParkingSlots: 2,
+          autoActivateSoleOwner: false,
+        }),
+        randomUUID(),
+        randomUUID(),
+      );
+      const propId = createdProp.id;
+      const ownerPartyId = randomUUID();
+      const arrId = randomUUID();
+      await tx.query("INSERT INTO ownership_parties(id,account_id,party_type,legal_name) VALUES($1,$2,'person','Part3 Owner')", [ownerPartyId, a.accountId]);
+      await tx.query('UPDATE landlord_accounts SET landlord_party_id=$2 WHERE id=$1', [a.accountId, ownerPartyId]);
+      await setPropertyDateContext(tx);
+      await tx.query("INSERT INTO ownership_arrangements(id,account_id,property_id,effective_from,state) VALUES($1,$2,$3,'2024-01-01','draft')", [arrId, a.accountId, propId]);
+      await tx.query('INSERT INTO ownership_shares(account_id,arrangement_id,party_id,percentage) VALUES($1,$2,$3,100)', [a.accountId, arrId, ownerPartyId]);
+      await tx.query("UPDATE ownership_arrangements SET state='active',activated_by=$3,activated_at=UTC_TIMESTAMP(6),version=version+1 WHERE account_id=$1 AND id=$2", [a.accountId, arrId, a.userId]);
+      await tx.query("UPDATE properties SET state='active',version=version+1 WHERE account_id=$1 AND id=$2", [a.accountId, propId]);
+
+      // 1. Legacy create without roomType defaults to 'apartment'
+      const aptId = randomUUID();
+      const createdApt = await props.unit(
+        ctx,
+        propId,
+        aptId,
+        unitInput.parse({ name: 'Apt 1', floorWing: '1st', bedrooms: 2, bathrooms: '1.5', baseRent: '800000', defaultDeposit: '800000' }),
+        undefined,
+        randomUUID(),
+        randomUUID(),
+      );
+      assert.equal(createdApt.roomType, 'apartment');
+      assert.equal(createdApt.bedrooms, 2);
+
+      // 2. Edit to 'shop' preserves previously stored bedrooms/bathrooms in DB
+      const editedShop = await props.unit(
+        ctx,
+        propId,
+        aptId,
+        unitInput.parse({ name: 'Apt 1', floorWing: '1st', roomType: 'shop', baseRent: '900000', defaultDeposit: '900000' }),
+        createdApt.version,
+        randomUUID(),
+        randomUUID(),
+      );
+      assert.equal(editedShop.roomType, 'shop');
+      assert.equal(editedShop.bedrooms, 2);
+      assert.equal(Number(editedShop.bathrooms), 1.5);
+
+      // 3. Legacy edit without roomType preserves stored 'shop'
+      const legacyEdited = await props.unit(
+        ctx,
+        propId,
+        aptId,
+        unitInput.parse({ name: 'Apt 1B', floorWing: '1st', baseRent: '950000', defaultDeposit: '950000' }),
+        editedShop.version,
+        randomUUID(),
+        randomUUID(),
+      );
+      assert.equal(legacyEdited.roomType, 'shop');
+
+      // 4. Create office directly stores null bedrooms/bathrooms
+      const officeId = randomUUID();
+      const createdOffice = await props.unit(
+        ctx,
+        propId,
+        officeId,
+        unitInput.parse({ name: 'Office 1', floorWing: '2nd', roomType: 'office', baseRent: '1100000', defaultDeposit: '1100000' }),
+        undefined,
+        randomUUID(),
+        randomUUID(),
+      );
+      assert.equal(createdOffice.roomType, 'office');
+      assert.equal(createdOffice.bedrooms, null);
+
+      // 5. Expired active lease stays occupied in listRooms (never inferred vacant) + shows tenant & move-out
+      const tenantId = randomUUID();
+      await tx.query(
+        `INSERT INTO protected_resources(id,account_id,parent_kind,display_name,access_class)
+         VALUES($1,$2,'tenant','Expired Active Tenant','staff')`,
+        [tenantId, a.accountId],
+      );
+      await tx.query(
+        `INSERT INTO tenants(id,account_id,resource_id,full_name,phone,email,preferred_channel,language,state)
+         VALUES($1,$2,$1,'Expired Active Tenant','+256700123456','exp@example.test','sms','en-UG','active')`,
+        [tenantId, a.accountId],
+      );
+      const leaseId = randomUUID();
+      await tx.query(
+        `INSERT INTO protected_resources(id,account_id,parent_kind,display_name,access_class)
+         VALUES($1,$2,'lease','Expired Active Lease','staff')`,
+        [leaseId, a.accountId],
+      );
+      const leaseTermsId = randomUUID();
+      await tx.query(
+        `INSERT INTO leases(id,account_id,property_id,unit_id,tenant_id,currency,start_on,end_exclusive,state)
+         VALUES($1,$2,$3,$4,$5,'UGX','2025-01-01','2025-06-01','draft')`,
+        [leaseId, a.accountId, propId, officeId, tenantId],
+      );
+      await tx.query(
+        `INSERT INTO lease_terms_versions(id,account_id,lease_id,version_number,source_kind,effective_from,original_anchor,billing_cycle,rent,deposit,currency,due_day,grace_days,fee_enabled,proration_rule,reason,created_by)
+         VALUES($1,$2,$3,1,'draft','2025-01-01','2025-01-01','monthly',1100000,1100000,'UGX',1,5,FALSE,'none','Initial terms',$4)`,
+        [leaseTermsId, a.accountId, leaseId, a.userId],
+      );
+      await tx.query(
+        'UPDATE leases SET current_terms_id=$3,version=version+1 WHERE account_id=$1 AND id=$2',
+        [a.accountId, leaseId, leaseTermsId],
+      );
+      await setPropertyDateContext(tx);
+      await tx.query(
+        "UPDATE leases SET state='active',activated_by=$3,activated_at=UTC_TIMESTAMP(6),base_terms_id=current_terms_id,version=version+1 WHERE account_id=$1 AND id=$2",
+        [a.accountId, leaseId, a.userId],
+      );
+      const allRooms = await props.listRooms(ctx, {});
+      const officeRow = allRooms.items.find((r) => r.id === officeId);
+      assert.equal(officeRow.occupancy, 'occupied');
+      assert.equal(officeRow.currentTenantName, 'Expired Active Tenant');
+      assert.equal(officeRow.leaseExpiredOccupied, true);
+      assert.equal(officeRow.activeLeaseId, leaseId);
+
+      // 6. Co-owner with properties.read only does not see tenant names or lease IDs
+      const coownerUserId = randomUUID();
+      const coownerMembershipId = randomUUID();
+      const coownerFamilyId = randomUUID();
+      await tx.query(
+        `INSERT INTO users(id,normalized_login,display_name,password_hash)
+         VALUES($1,$2,'Coowner User','hash')`,
+        [coownerUserId, `coowner-${randomUUID()}@example.test`],
+      );
+      await tx.query('INSERT INTO session_families(id,user_id,expires_at) VALUES($1,$2,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))', [coownerFamilyId, coownerUserId]);
+      await tx.query(
+        `INSERT INTO memberships(id,account_id,user_id,role_code,ownership_party_id,state)
+         VALUES($1,$2,$3,'coowner',$4,'active')`,
+        [coownerMembershipId, a.accountId, coownerUserId, ownerPartyId],
+      );
+      await tx.query(
+        `INSERT INTO membership_grants(id,account_id,membership_id,permission_code,resource_id)
+         VALUES($1,$2,$3,'properties.read',$4)`,
+        [randomUUID(), a.accountId, coownerMembershipId, propId],
+      );
+      const coRooms = await props.listRooms(
+        { userId: coownerUserId, accountId: a.accountId, familyId: coownerFamilyId, contextId: coownerMembershipId, contextType: 'membership', role: 'coowner', authVersion: 1, grantVersion: 1 },
+        {},
+      );
+      const coOffice = coRooms.items.find((r) => r.id === officeId);
+      assert.equal(coOffice.occupancy, 'occupied');
+      assert.equal(coOffice.currentTenantName, null);
+      assert.equal(coOffice.activeLeaseId, null);
+
+      throw new Error('ROLLBACK_PART3_ROOMS');
+    }, undefined),
+    /ROLLBACK_PART3_ROOMS/,
+  );
+});
+
+
+test('Part 6: Contact person nullable columns, legacy/new payloads, validation, and unchanged notification routing on MariaDB', async () => {
+  await assert.rejects(
+    database.tx(async (tx) => {
+      const a = await createAccountFixture(tx, 'r2part6');
+      const familyId = randomUUID();
+      await tx.query('INSERT INTO session_families(id,user_id,expires_at) VALUES($1,$2,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))', [familyId, a.userId]);
+      const boundDb = { tx: (fn) => fn(tx), query: (sql, params) => tx.query(sql, params) };
+      const { startTrial } = require('../dist/src/plan-features.js');
+      await startTrial(tx, a.accountId);
+      const { tenantInput } = require('../dist/src/tenant-contracts.js');
+      const { TenantsService } = require('../dist/src/tenants.js');
+      const tenants = new TenantsService({}, { database: boundDb }, {});
+      const ctx = {
+        ...a,
+        familyId,
+        contextId: a.membershipId,
+        contextType: 'membership',
+        role: 'landlord',
+        authVersion: 1,
+        grantVersion: 1,
+      };
+
+      // 1. Validation rejects invalid contact person phone or email
+      assert.throws(() =>
+        tenantInput.parse({
+          fullName: 'Bad Contact',
+          phone: '+256700111222',
+          email: '',
+          preferredChannel: 'sms',
+          language: 'en',
+          contactPersonPhone: '0700111222',
+        }),
+      );
+      assert.throws(() =>
+        tenantInput.parse({
+          fullName: 'Bad Email Contact',
+          phone: '+256700111222',
+          email: '',
+          preferredChannel: 'sms',
+          language: 'en',
+          contactPersonEmail: 'not-an-email',
+        }),
+      );
+
+      // 2. Legacy payload without contactPerson* succeeds and stores nulls
+      const legacy = await tenants.create(
+        ctx,
+        tenantInput.parse({
+          fullName: 'Legacy Tenant',
+          phone: '+256700222333',
+          email: '',
+          preferredChannel: 'sms',
+          language: 'en',
+        }),
+        randomUUID(),
+        randomUUID(),
+      );
+      assert.equal(legacy.contactPersonName, null);
+      assert.equal(legacy.contactPersonPhone, null);
+      assert.equal(legacy.contactPersonEmail, null);
+
+      // 3. New payload with contactPerson* persists and returns in list & detail
+      const withContact = await tenants.create(
+        ctx,
+        tenantInput.parse({
+          fullName: 'Miriam Kigozi',
+          phone: '+256703111222',
+          email: 'miriam@example.test',
+          preferredChannel: 'sms',
+          language: 'en',
+          contactPersonName: 'John Kigozi',
+          contactPersonPhone: '+256704555666',
+          contactPersonEmail: 'john@example.test',
+        }),
+        randomUUID(),
+        randomUUID(),
+      );
+      assert.equal(withContact.contactPersonName, 'John Kigozi');
+      assert.equal(withContact.contactPersonPhone, '+256704555666');
+      assert.equal(withContact.contactPersonEmail, 'john@example.test');
+      // Tenant's own notification contact remains unchanged
+      assert.equal(withContact.phone, '+256703111222');
+      assert.equal(withContact.preferredChannel, 'sms');
+
+      const listed = await tenants.list(ctx, {});
+      const listedMiriam = listed.items.find((t) => t.id === withContact.id);
+      assert.equal(listedMiriam.contactPersonName, 'John Kigozi');
+      assert.equal(listedMiriam.contactPersonPhone, '+256704555666');
+
+      // 4. Legacy edit omitting contactPerson* preserves stored contact person details
+      const editedLegacy = await tenants.edit(
+        ctx,
+        withContact.id,
+        tenantInput.parse({
+          fullName: 'Miriam Kigozi Updated',
+          phone: '+256703111222',
+          email: 'miriam@example.test',
+          preferredChannel: 'sms',
+          language: 'en',
+        }),
+        withContact.version,
+        randomUUID(),
+        randomUUID(),
+      );
+      assert.equal(editedLegacy.contactPersonName, 'John Kigozi');
+      assert.equal(editedLegacy.contactPersonPhone, '+256704555666');
+      assert.equal(editedLegacy.contactPersonEmail, 'john@example.test');
+
+      throw new Error('ROLLBACK_PART6_CONTACT');
+    }, undefined),
+    /ROLLBACK_PART6_CONTACT/,
+  );
+});
+
+
+test('Part 7: Tenant status automatically transitions prospect -> active on rent payment and active -> past on move-out completion', async () => {
+  await assert.rejects(
+    database.tx(async (tx) => {
+      const a = await createAccountFixture(tx, 'r2part7');
+      const partyId = randomUUID();
+      const propId = randomUUID();
+      const arrId = randomUUID();
+      const unitId = randomUUID();
+      const tenantId = randomUUID();
+      const leaseId = randomUUID();
+      const termsId = randomUUID();
+      const familyId = randomUUID();
+
+      await tx.query("INSERT INTO ownership_parties(id,account_id,party_type,legal_name) VALUES($1,$2,'person','Part7 Owner')", [partyId, a.accountId]);
+      await tx.query('UPDATE landlord_accounts SET landlord_party_id=$2 WHERE id=$1', [a.accountId, partyId]);
+      await tx.query('INSERT INTO session_families(id,user_id,expires_at) VALUES($1,$2,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))', [familyId, a.userId]);
+      const { startTrial } = require('../dist/src/plan-features.js');
+      await startTrial(tx, a.accountId);
+      await tx.query("INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,'property','Part7 Tower','staff')", [a.accountId, propId]);
+      await setPropertyDateContext(tx);
+      await tx.query("INSERT INTO properties(id,account_id,name,property_type,address_line1,city,country_code,currency,timezone,state) VALUES($1,$2,'Part7 Tower','apartment_building','Plot 7','Kampala','UG','UGX','Africa/Kampala','draft')", [propId, a.accountId]);
+      await tx.query("INSERT INTO ownership_arrangements(id,account_id,property_id,effective_from,state) VALUES($1,$2,$3,'2025-01-01','draft')", [arrId, a.accountId, propId]);
+      await tx.query('INSERT INTO ownership_shares(account_id,arrangement_id,party_id,percentage) VALUES($1,$2,$3,100)', [a.accountId, arrId, partyId]);
+      await tx.query("UPDATE ownership_arrangements SET state='active',activated_by=$3,activated_at=UTC_TIMESTAMP(6),version=version+1 WHERE account_id=$1 AND id=$2", [a.accountId, arrId, a.userId]);
+      await tx.query("UPDATE properties SET state='active',version=version+1 WHERE account_id=$1 AND id=$2", [a.accountId, propId]);
+      await tx.query("INSERT INTO units(id,account_id,property_id,name,currency,base_rent,default_deposit,state) VALUES($1,$2,$3,'P7-1','UGX',500000,500000,'active')", [unitId, a.accountId, propId]);
+
+      // Create prospect tenant
+      await tx.query("INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,'tenant','Prospect Payer','staff')", [a.accountId, tenantId]);
+      await tx.query("INSERT INTO tenants(id,account_id,resource_id,full_name,phone,preferred_channel,language,state) VALUES($1,$2,$1,'Prospect Payer','+256700777888','sms','en','prospect')", [tenantId, a.accountId]);
+
+      // Active lease on that prospect tenant
+      await tx.query("INSERT INTO protected_resources(account_id,id,parent_kind,display_name,access_class) VALUES($1,$2,'lease','Part7 Lease','staff')", [a.accountId, leaseId]);
+      await tx.query("INSERT INTO leases(id,account_id,tenant_id,unit_id,property_id,currency,start_on,state) VALUES($1,$2,$3,$4,$5,'UGX','2026-12-01','draft')", [leaseId, a.accountId, tenantId, unitId, propId]);
+      await tx.query("INSERT INTO lease_terms_versions(id,account_id,lease_id,version_number,source_kind,effective_from,original_anchor,billing_cycle,rent,deposit,currency,due_day,grace_days,fee_enabled,proration_rule,reason,created_by) VALUES($1,$2,$3,1,'draft','2026-12-01','2026-12-01','monthly',500000,500000,'UGX',1,5,FALSE,'none','Initial terms',$4)", [termsId, a.accountId, leaseId, a.userId]);
+      await tx.query('UPDATE leases SET current_terms_id=$3,version=version+1 WHERE account_id=$1 AND id=$2', [a.accountId, leaseId, termsId]);
+      await tx.query("UPDATE leases SET state='active',activated_by=$3,activated_at=UTC_TIMESTAMP(6),base_terms_id=current_terms_id,version=version+1 WHERE account_id=$1 AND id=$2", [a.accountId, leaseId, a.userId]);
+
+      const boundDb = { tx: (fn) => fn(tx), query: (sql, params) => tx.query(sql, params) };
+      const { PaymentsService } = require('../dist/src/payments.js');
+      const { recordCashInput } = require('../dist/src/payment-contracts.js');
+      const billingStub = {
+        security: {
+          scope: async () => ({ principal_user_id: a.userId }),
+          tenants: { principal: async () => true },
+        },
+      };
+      const payments = new PaymentsService(boundDb, billingStub);
+      const ctx = {
+        ...a,
+        familyId,
+        contextId: a.membershipId,
+        contextType: 'membership',
+        role: 'landlord',
+        authVersion: 1,
+        grantVersion: 1,
+      };
+
+      // Recording a rent payment automatically promotes prospect -> active
+      await payments.recordCash(
+        ctx,
+        recordCashInput.parse({
+          leaseId,
+          amount: '500000',
+          receivedAt: '2026-12-07',
+          method: 'cash',
+          purpose: 'ordinary',
+          notes: 'First rent payment',
+          confirmed: true,
+        }),
+        randomUUID(),
+        randomUUID(),
+      );
+
+      const tAfterPay = (await tx.query('SELECT state FROM tenants WHERE account_id=$1 AND id=$2', [a.accountId, tenantId])).rows[0];
+      assert.equal(tAfterPay.state, 'active');
+      const auditAuto = (await tx.query("SELECT action_code FROM audit_events WHERE account_id=$1 AND target_id=$2 AND action_code='tenant.status_auto_activated'", [a.accountId, tenantId])).rows;
+      assert.equal(auditAuto.length, 1);
+
+      // Completing move-out with no other active leases automatically marks active -> past
+      const moveOutId = randomUUID();
+      await tx.query(
+        `INSERT INTO move_outs(id,account_id,lease_id,notice_on,intended_vacating_on,actual_vacating_on,inspection_state,keys_returned,notes)
+         VALUES($1,$2,$3,'2026-12-01','2026-12-07','2026-12-07','ready',TRUE,'Ready')`,
+        [moveOutId, a.accountId, leaseId],
+      );
+      for (const code of ['final_rent', 'credit', 'advance', 'deposit', 'authorization', 'remaining_debt', 'availability']) {
+        await tx.query(
+          `INSERT INTO move_out_checks(account_id,move_out_id,check_code,state,source_version,notes,reviewed_by,reviewed_at)
+           VALUES($1,$2,$3,'reviewed',1,'OK',$4,UTC_TIMESTAMP(6))`,
+          [a.accountId, moveOutId, code, a.userId],
+        );
+      }
+      await payments.completeMoveOut(ctx, leaseId, { outcome: 'Settled and vacated', residualDebtDisposition: 'none', confirmed: true });
+
+      const tAfterMoveOut = (await tx.query('SELECT state FROM tenants WHERE account_id=$1 AND id=$2', [a.accountId, tenantId])).rows[0];
+      assert.equal(tAfterMoveOut.state, 'past');
+      const auditPast = (await tx.query("SELECT action_code FROM audit_events WHERE account_id=$1 AND target_id=$2 AND action_code='tenant.status_auto_past'", [a.accountId, tenantId])).rows;
+      assert.equal(auditPast.length, 1);
+
+      throw new Error('ROLLBACK_PART7_STATUS');
+    }, undefined),
+    /ROLLBACK_PART7_STATUS/,
   );
 });

@@ -120,10 +120,12 @@ export class LeasesService {
       const code = err.code ?? '';
       const msg = err.message ?? '';
       if (code === '23P01')
-        throw conflict('This unit is already occupied or reserved for the selected dates.');
-      if (code === '23514') {
+        throw conflict('This room is already occupied or reserved for the selected dates.');
+      if (code === '23514' || code === 'ER_SIGNAL_EXCEPTION') {
+        if (msg.includes('occupancy interval overlaps another committed block'))
+          throw conflict('This room is already occupied or reserved for the selected dates.');
         if (msg.includes('existing occupancy needs actual closure or linked renewal'))
-          throw conflict('This unit is already occupied.');
+          throw conflict('This room is already occupied.');
         if (msg.includes('current identity readiness required'))
           throw conflict("The tenant's identity must be verified before activating this lease.");
         if (msg.includes('ownership coverage required'))
@@ -131,13 +133,17 @@ export class LeasesService {
             'Building ownership must be active for the lease start date before activating.',
           );
         if (msg.includes('active eligible property unit tenant required'))
-          throw conflict('The property, unit, and tenant must be active before activating.');
+          throw conflict('Choose an active building and room, and a tenant who can rent this room.');
+        if (msg.includes('reviewed terms required'))
+          throw conflict('Review and save the lease terms before activating the lease.');
+        if (msg.includes('renewal must match predecessor continuity'))
+          throw conflict('The renewal must begin when the previous lease ends and use the same tenant and room.');
         if (msg.includes('clean private lease document required'))
           throw conflict('Only scanned, clean lease documents can be attached.');
       }
       if (['23505', '23503', '23514'].includes(code))
         throw conflict(
-          'The lease change conflicts with account, identity, terms, document or occupied/reserved unit history.',
+          'The lease change conflicts with account, identity, terms, document or occupied/reserved room history.',
         );
       if (['40001', '40P01'].includes(code))
         throw conflict('A concurrent change was detected. Refresh and retry.');
@@ -440,7 +446,7 @@ export class LeasesService {
     const candidate = { id: '', propertyId: unit.property_id };
     await this.allow(tx, ctx, ['leases.manage'], candidate);
     if (unit.state !== 'active' || unit.property_state !== 'active')
-      throw conflict('Choose an active property and unit.');
+      throw conflict('Choose an active building and room.');
     await this.tenants.allow(
       tx,
       ctx,
@@ -663,7 +669,7 @@ export class LeasesService {
             hold.tenant_id !== l.tenantId ||
             hold.state !== 'active'
           )
-            throw conflict('Choose the current reservation for this exact tenant and unit.');
+            throw conflict('Choose the current reservation for this exact tenant and room.');
           this.properties.version(hold.version, input.reservationVersion!);
           await tx.query(
             "UPDATE unit_reservations SET state='cancelled',version=version+1 WHERE account_id=$1 AND id=$2",
@@ -690,6 +696,18 @@ export class LeasesService {
           'INSERT INTO occupancy_blocks(account_id,unit_id,lease_id,start_on,end_exclusive) VALUES($1,$2,$3,$4,$5)',
           [ctx.accountId, l.unitId, id, l.startOn, l.endExclusive],
         );
+        const promoted = await tx.query(
+          `UPDATE tenants SET state='active', version=version+1, updated_at=${nowSql(tx)}
+           WHERE account_id=$1 AND id=$2 AND state='prospect' AND archived_at IS NULL`,
+          [ctx.accountId, l.tenantId],
+        );
+        if (promoted.rowCount) {
+          await tx.query(
+            `INSERT INTO audit_events(account_id,actor_user_id,action_code,target_type,target_id,request_id,reason,safe_change)
+             VALUES($1,$2,'tenant.status_auto_activated','tenant',$3,$4,'Tenant automatically activated on lease activation',$5)`,
+            [ctx.accountId, ctx.userId, l.tenantId, r, JSON.stringify({ leaseId: id, previousState: 'prospect', nextState: 'active' })],
+          );
+        }
         return { termsId: l.currentTermsId };
       },
       input.reason,

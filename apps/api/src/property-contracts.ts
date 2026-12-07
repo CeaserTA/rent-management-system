@@ -48,10 +48,13 @@ export const propertyInput = z
     totalParkingSlots: z.number().int().min(0).max(2147483647).nullable().optional(),
   })
   .strict();
+export const propertyCreateInput = propertyInput.extend({ autoActivateSoleOwner: z.boolean().optional() });
+
 export const unitInput = z
   .object({
     name: z.string().trim().min(1).max(100),
     floorWing: z.string().trim().max(100).default(''),
+    roomType: z.enum(['apartment', 'shop', 'office']).optional(),
     bedrooms: z.number().int().min(0).max(2147483647).nullable().default(null),
     bathrooms: z
       .string()
@@ -114,7 +117,10 @@ export const reservationInput = reasonInput
     expiresAt: z.iso.datetime({ offset: true }),
   })
   .strict()
-  .refine((x) => x.endExclusive > x.startOn, 'End date must follow start date.');
+  .refine((x) => x.endExclusive > x.startOn, {
+    path: ['endExclusive'],
+    message: 'Reservation end date must be after the start date.',
+  });
 export const propertyFilter = z
   .object({
     after: z.uuid().optional(),
@@ -123,6 +129,15 @@ export const propertyFilter = z
     occupancy: z.enum(['vacant', 'reserved', 'occupied']).optional(),
     includeArchived: z.enum(['true', 'false']).optional(),
     asOf: businessDate.optional(),
+  })
+  .strict();
+export const roomFilter = z
+  .object({
+    propertyId: z.uuid().optional(),
+    roomType: z.enum(['apartment', 'shop', 'office']).optional(),
+    occupancy: z.enum(['vacant', 'reserved', 'occupied']).optional(),
+    includeArchived: z.enum(['true', 'false']).optional(),
+    search: z.string().trim().max(200).optional(),
   })
   .strict();
 export const emptyInput = z.object({}).strict();

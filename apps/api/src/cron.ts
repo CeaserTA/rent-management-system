@@ -6,6 +6,7 @@ import { BillingService } from './billing.js';
 import { Database } from './database.js';
 import { Outbox } from './jobs.js';
 import { LeasesService } from './leases.js';
+import { NotificationsService } from './notifications.js';
 import { PropertiesService } from './properties.js';
 import { SmtpRecovery, DevelopmentSpool } from './recovery.js';
 import { TenantsService } from './tenants.js';
@@ -20,6 +21,7 @@ async function main() {
   const properties = new PropertiesService(db);
   const leases = new LeasesService(db, tenants, properties);
   const billing = new BillingService(db, leases);
+  const notifications = new NotificationsService(db);
   const outbox = new Outbox(db, undefined, (tx, account, lease, work) =>
     billing.queued(tx, account, lease, work),
   );
@@ -37,6 +39,7 @@ async function main() {
     };
     await run('outbox', () => outbox.runCronBatch(10));
     if (c.BILLING_ENGINE === 'native') await run('billing', () => billing.poll());
+    await run('reminders', () => notifications.runScheduledReminders());
     await run('recoveryDelivery', () => auth.deliverRecovery());
     await run('accountInvitations', () => accounts.deliverInvitations());
     await run('tenantInvitations', () => tenants.deliverInvitations());

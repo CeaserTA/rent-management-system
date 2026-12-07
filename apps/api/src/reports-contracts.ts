@@ -5,6 +5,11 @@ const isoDate = z
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD date');
 
+export const dashboardTasksQuery = z.object({
+  list: z.enum(['overdue', 'dueSoon', 'ending']).optional(),
+  offset: z.coerce.number().int().min(0).max(1000000).default(0),
+}).strict();
+
 export const expenseCategories = [
   'utilities',
   'repairs_general',

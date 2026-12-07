@@ -8,6 +8,7 @@ for (const name of [
   'crypto',
   'errors',
   'contracts',
+  'tenant-contracts',
   'plan-features',
   'public-access-contracts',
   'storage',

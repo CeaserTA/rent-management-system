@@ -713,8 +713,8 @@ function AccessForm({
               ['invoices.manage', 'Add itemized invoice charges'],
               ['invoices.correct', 'Request invoice corrections'],
 
-              ['properties.read', 'View all buildings and units'],
-              ['properties.manage', 'Create and manage all buildings, units and reservations'],
+              ['properties.read', 'View all buildings and rooms'],
+              ['properties.manage', 'Create and manage all buildings, rooms and reservations'],
               ['ownership.activate', 'Manage ownership arrangements for all buildings'],
             ].map(([code, label]) => (
               <label className="confirm" key={code}>
@@ -763,11 +763,11 @@ function AccessForm({
                   : []),
                 ...(parent.propertyRecord
                   ? [
-                      ['properties.read', 'View building and units'],
+                      ['properties.read', 'View building and rooms'],
                       ...(role === 'coowner'
                         ? []
                         : [
-                            ['properties.manage', 'Manage building, units and reservations'],
+                            ['properties.manage', 'Manage building, rooms and reservations'],
                             ['leases.read', 'View building leases'],
                             ['leases.manage', 'Create and amend building leases'],
                             ['leases.activate', 'Activate building leases'],

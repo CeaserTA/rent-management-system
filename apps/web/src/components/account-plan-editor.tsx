@@ -56,7 +56,7 @@ export function AccountPlanEditor({
   return (
     <Drawer
       title={'Subscription: ' + account.name}
-      description="Manage plan assignment, active-unit overrides, or record a manual payment reference to activate/renew."
+      description="Manage plan assignment, active-room overrides, or record a manual payment reference to activate/renew."
       onClose={onClose}
     >
       <div className="account-plan-editor">
@@ -69,7 +69,7 @@ export function AccountPlanEditor({
               {current.usage !== undefined && (
                 <>
                   {' '}
-                  · {current.usage} / {current.effectiveLimit === null ? 'Unlimited' : current.effectiveLimit} active units
+                  · {current.usage} / {current.effectiveLimit === null ? 'Unlimited' : current.effectiveLimit} active rooms
                 </>
               )}
               {current.unitLimitOverride != null && <> (override: {current.unitLimitOverride})</>}
@@ -141,7 +141,7 @@ export function AccountPlanEditor({
                   <Select name="planId" defaultValue={current.planId ?? plans[0]?.id ?? ''}>
                     {plans.map((plan) => (
                       <option key={plan.id} value={plan.id}>
-                        {plan.name} ({plan.unitLimit === null ? 'Unlimited' : `Up to ${plan.unitLimit} units`})
+                        {plan.name} ({plan.unitLimit === null ? 'Unlimited' : `Up to ${plan.unitLimit} ${plan.unitLimit === 1 ? 'room' : 'rooms'}`})
                       </option>
                     ))}
                   </Select>
@@ -158,7 +158,7 @@ export function AccountPlanEditor({
                 <Field label="Amount (optional — uses plan price if blank)" hint="Required for contact-only plans.">
                   <Input name="amount" type="number" min={0} step="1" />
                 </Field>
-                <Field label="Unit limit override (optional)" hint="Leave blank to keep/use plan limit.">
+                <Field label="Room limit override (optional)" hint="Leave blank to keep/use plan limit.">
                   <Input
                     name="unitLimitOverride"
                     type="number"
@@ -203,7 +203,7 @@ export function AccountPlanEditor({
                   <Select name="planId" defaultValue={current.planId ?? plans[0]?.id ?? ''}>
                     {plans.map((plan) => (
                       <option key={plan.id} value={plan.id}>
-                        {plan.name} ({plan.unitLimit === null ? 'Unlimited' : `Up to ${plan.unitLimit} units`})
+                        {plan.name} ({plan.unitLimit === null ? 'Unlimited' : `Up to ${plan.unitLimit} ${plan.unitLimit === 1 ? 'room' : 'rooms'}`})
                       </option>
                     ))}
                   </Select>
@@ -214,7 +214,7 @@ export function AccountPlanEditor({
                     <option value="12">Yearly</option>
                   </Select>
                 </Field>
-                <Field label="Unit limit override (optional)" hint="Overrides plan unit limit for this account.">
+                <Field label="Room limit override (optional)" hint="Overrides plan room limit for this account.">
                   <Input
                     name="unitLimitOverride"
                     type="number"
@@ -224,7 +224,7 @@ export function AccountPlanEditor({
                 </Field>
                 {current.unitLimitOverride != null && (
                   <label className="confirm">
-                    <input type="checkbox" name="clearOverride" /> Remove unit limit override (revert to plan limit)
+                    <input type="checkbox" name="clearOverride" /> Remove room limit override (revert to plan limit)
                   </label>
                 )}
                 <Field label="Reason">

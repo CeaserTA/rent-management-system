@@ -182,14 +182,14 @@ test('PUB-001 LAND-004: every account entry uses canonical pages with accessible
 test('LAND-001 LAND-002 LP-11: connected fictional workflow and published pricing', async ({page}) => {
   await page.goto('/');
   const workflow = page.locator('.rental-workflow');
-  await expect(workflow.locator('dt')).toHaveText(['Building','Unit','Tenant','Lease','Rent invoice','Cash payment','Receipt / record']);
+  await expect(workflow.locator('dt')).toHaveText(['Building','Room','Tenant','Lease','Rent invoice','Cash payment','Receipt / record']);
   await expect(workflow).toContainText('Bukoto Court');
-  await expect(workflow).toContainText('Example tenant · Unit A-01');
+  await expect(workflow).toContainText('Example tenant · Room A-01');
   await expect(workflow).toContainText('UGX 800,000 recorded against the invoice');
   await expect(workflow).toContainText('invoice balance UGX 0');
   await expect(workflow).toHaveAccessibleDescription(/Illustrative example only\. These fictional records/);
   await expect(page.locator('#pricing')).toContainText('There are no automatic charges.');
-  await expect(page.locator('#pricing')).not.toContainText('All units count toward your limit');
+  await expect(page.locator('#pricing')).not.toContainText('All rooms count toward your limit');
   await expect(page.locator('#faq').getByRole('heading', { level: 2 })).toHaveText('FAQs');
   const backToTop = page.getByRole('link', { name: 'Back to top' });
   await expect(backToTop.locator('svg')).toHaveClass(/lucide-arrow-up/);

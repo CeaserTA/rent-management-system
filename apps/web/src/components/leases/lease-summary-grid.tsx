@@ -2,7 +2,7 @@
 
 import { ChevronDown, Info } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
-import { formatBillingCycle, formatDate, formatDateRange, formatMoney, formatProrationSummary, stripNumericTrailingZeros } from '@/lib/display';
+import { exclusiveEndToLastDay, formatBillingCycle, formatDate, formatDateRange, formatMoney, formatProrationSummary, stripNumericTrailingZeros } from '@/lib/display';
 import type { Lease, LeaseDetail } from '@/lib/leases-client';
 import { CopyReference } from '../ui';
 
@@ -58,15 +58,15 @@ export function LeaseSummaryGrid({ lease, predecessor, tenantView }: {
           {formatMoney(lease.deposit.expectedAmount ?? terms.deposit, currency)}
         </Stat>
         <Stat label="Start date" tabular>{formatDate(lease.startOn)}</Stat>
-        <Stat label={lease.endExclusive ? 'End date (exclusive)' : 'End date'} tabular>
-          {lease.endExclusive ? formatDate(lease.endExclusive) : 'Open-ended'}
+        <Stat label="Lease ends on" tabular>
+          {lease.endExclusive ? formatDate(exclusiveEndToLastDay(lease.endExclusive)) : 'Open-ended'}
         </Stat>
       </dl>
       <details className="lease-payment-terms">
         <summary>Payment terms <ChevronDown size={16} aria-hidden="true" /></summary>
         <dl className="lease-stat-grid">
           <Stat label="Due date">{dueDate}</Stat>
-          <Stat label="Grace period">{terms.graceDays} {terms.graceDays === 1 ? 'day' : 'days'}</Stat>
+          <Stat label="Days before rent is late">{terms.graceDays} {terms.graceDays === 1 ? 'day' : 'days'}</Stat>
           <Stat label="Late fee">
             {terms.feeEnabled ? (
               <>

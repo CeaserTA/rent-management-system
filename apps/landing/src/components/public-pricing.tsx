@@ -28,7 +28,7 @@ type Catalog = {
 };
 
 const INCLUDED_FEATURES = [
-  'Building and unit management',
+  'Building and room management',
   'Tenant and lease management',
   'Rent billing and collection',
   'Deposits and expenses',
@@ -93,7 +93,7 @@ export function PublicPricing({ signupUrl }: { signupUrl: string }) {
         <div className="section-heading centered">
           <h2 id="pricing-title">Find the right plan for your rentals.</h2>
           <p>
-            Compare plans and choose the active-unit limit that fits your portfolio. There are no automatic charges.
+            Compare plans and choose the active-room limit that fits your portfolio. There are no automatic charges.
           </p>
         </div>
 
@@ -129,7 +129,7 @@ export function PublicPricing({ signupUrl }: { signupUrl: string }) {
                 const signupInterval = period === 'annually' ? '&interval=yearly' : '';
                 const planSignupHref = `${signupUrl}?plan=${encodeURIComponent(plan.id)}${signupInterval}`;
                 const limitPill =
-                  plan.unitLimit === null ? 'Unlimited units' : `Up to ${plan.unitLimit} units`;
+                  plan.unitLimit === null ? 'Unlimited rooms' : `Up to ${plan.unitLimit} ${plan.unitLimit === 1 ? 'room' : 'rooms'}`;
 
                 return (
                   <article

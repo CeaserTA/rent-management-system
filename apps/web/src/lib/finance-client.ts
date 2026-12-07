@@ -1,6 +1,41 @@
 'use client';
 import { foundationClient } from './foundation-client';
-import { formatMoney } from './display';
+import { formatDate, formatMoney } from './display';
+import type { PaymentMethod } from './payment-methods';
+
+export type PaymentLease = {
+  id: string; tenantName: string; propertyName: string; unitName: string; currency: string; startOn: string;
+};
+
+export type PaymentOptions = { canRecord: boolean; leases: PaymentLease[]; filterLeases: PaymentLease[] };
+
+export function paymentLeaseLabels(leases: PaymentLease[]) {
+  const labels = leases.map(({ tenantName, propertyName, unitName }) => `${tenantName} · ${propertyName} · ${unitName}`);
+  const counts = new Map<string, number>();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return leases.map(({ id, startOn }, index) => ({
+    id, label: counts.get(labels[index]) === 1 ? labels[index] : `${labels[index]} · from ${formatDate(startOn)}`,
+  }));
+}
+
+type PaymentInvoice = { id: string; invoiceNumber: string; dueOn: string; balanceDue: string };
+export type PaymentInvoiceOutcome = PaymentInvoice & { paymentState: string };
+
+export type PaymentContext = {
+  today: string;
+  currency: string;
+  totalDue: string;
+  creditAvailable: string;
+  oldestInvoice: PaymentInvoice | null;
+  invoice: PaymentInvoiceOutcome | null;
+};
+
+type RecordedPayment = {
+  payment: { receiptNumber: string; amount: string; currency: string; method: PaymentMethod };
+  tenantName?: string;
+  invoice?: PaymentInvoiceOutcome | null;
+  firstAllocatedInvoice?: PaymentInvoiceOutcome | null;
+};
 
 export interface ConnectedPayment {
   id: string;
@@ -89,6 +124,14 @@ function buildPaymentQuery(filters: Record<string, string | undefined>) {
 }
 
 export const financeClient = {
+  recordOptions: (accountId: string) =>
+    foundationClient.request<PaymentOptions>(`/accounts/${accountId}/payments/record-options`),
+
+  recordContext: (accountId: string, leaseId: string, invoiceId?: string) =>
+    foundationClient.request<PaymentContext>(
+      `/accounts/${accountId}/payments/record-context/${leaseId}` + buildPaymentQuery({ invoiceId }),
+    ),
+
   async listPayments(accountId: string, filters: PaymentFilterParams = {}) {
     const q = buildPaymentQuery({
       leaseId: filters.leaseId,
@@ -133,25 +176,28 @@ export const financeClient = {
     accountId: string,
     payload: {
       leaseId: string;
+      invoiceId?: string;
       amount: string;
       receivedAt: string;
+      method?: PaymentMethod;
       reference?: string;
       notes?: string;
       confirmed: true;
     },
+    key = crypto.randomUUID(),
   ) {
-    return foundationClient.request<ConnectedPayment | { payment: ConnectedPayment }>(
+    return foundationClient.request<RecordedPayment | ConnectedPayment>(
       `/accounts/${accountId}/payments/cash`,
       {
         method: 'POST',
-        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Idempotency-Key': key },
         body: JSON.stringify(payload),
       },
     );
   },
 
   async applyCredit(accountId: string, leaseId: string) {
-    return foundationClient.request(`/accounts/${accountId}/payments/apply-credit`, {
+    return foundationClient.request<{ appliedAllocations: { invoiceId: string; lineId: string; amount: string }[] }>(`/accounts/${accountId}/payments/apply-credit`, {
       method: 'POST',
       body: JSON.stringify({ leaseId }),
     });
@@ -159,10 +205,15 @@ export const financeClient = {
 
   async reversePayment(
     accountId: string,
-    payload: { paymentId: string; reason: string; expectedVersion: number; confirmed: true },
+    payload: { paymentId: string; reason: string; confirmed: true },
   ) {
-    return foundationClient.request(`/accounts/${accountId}/payments/reverse`, {
+    return foundationClient.request<{
+      status: 'applied' | 'pending_approval';
+      paymentId?: string;
+      requestId?: string;
+    }>(`/accounts/${accountId}/payments/reverse`, {
       method: 'POST',
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
       body: JSON.stringify(payload),
     });
   },
@@ -182,6 +233,7 @@ export const financeClient = {
       receiptMethod?: 'cash';
       reference?: string;
       reason?: string;
+      moveOutId?: string;
       confirmed: true;
     },
   ) {
@@ -194,7 +246,19 @@ export const financeClient = {
   async reviewMoveOutCheck(
     accountId: string,
     leaseId: string,
-    payload: { checkType: string; status: 'passed' | 'waived'; notes?: string },
+    payload: {
+      checkCode:
+        | 'final_rent'
+        | 'credit'
+        | 'advance'
+        | 'deposit'
+        | 'authorization'
+        | 'remaining_debt'
+        | 'availability';
+      state: 'reviewed' | 'pending' | 'blocked';
+      notes?: string;
+      confirmed: true;
+    },
   ) {
     return foundationClient.request(`/accounts/${accountId}/move-outs/leases/${leaseId}/checks`, {
       method: 'POST',
@@ -206,9 +270,9 @@ export const financeClient = {
     accountId: string,
     leaseId: string,
     payload: {
-      actualVacatingOn: string;
-      residualDebtDisposition: 'none' | 'carry_as_debt' | 'write_off';
-      reason: string;
+      outcome: string;
+      notes?: string;
+      residualDebtDisposition: 'none' | 'written_off' | 'waived' | 'settled' | 'carried_over';
       confirmed: true;
     },
   ) {

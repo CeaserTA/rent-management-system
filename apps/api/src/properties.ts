@@ -1,22 +1,25 @@
 import { randomUUID } from 'node:crypto';
-import { localDate, setPropertyDateContext, type SqlClient } from './sql.js';
+import { isoString, localDate, setPropertyDateContext, type SqlClient } from './sql.js';
 import type { z } from 'zod';
 import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
-import { Commands } from './commands.js';
+import { Commands, type CommandAudit } from './commands.js';
 import { Policy } from './policy.js';
 import {canAddUnit, CapacityDenied, recordCapacityDenial} from './plan-features.js';
 import { bad, denied, missing, conflict, unauthorized, Problem } from './errors.js';
 import {
   decimalUnits,
   propertyInput,
+  propertyCreateInput,
   unitInput,
   arrangementInput,
   activationInput,
   reservationInput,
   propertyFilter,
+  roomFilter,
 } from './property-contracts.js';
 type PropertyInput = z.infer<typeof propertyInput>;
+type PropertyCreateInput = z.infer<typeof propertyCreateInput>;
 type UnitInput = z.infer<typeof unitInput>;
 type ArrangementInput = z.infer<typeof arrangementInput>;
 type ReservationInput = z.infer<typeof reservationInput>;
@@ -24,12 +27,27 @@ type Filter = z.infer<typeof propertyFilter>;
 const propertyColumns =
   'p.id,p.name,p.property_type AS "propertyType",p.address_line1 AS "addressLine1",p.city,p.district,p.country_code AS "countryCode",p.currency,p.timezone,p.total_floors AS "totalFloors",p.total_parking_slots AS "totalParkingSlots",p.state,p.version';
 const unitColumns =
-  'u.id,u.property_id AS "propertyId",u.name,u.floor_wing AS "floorWing",u.bedrooms,u.bathrooms::text,u.base_rent::text AS "baseRent",u.default_deposit::text AS "defaultDeposit",u.currency,u.state,u.version';
+  'u.id,u.property_id AS "propertyId",u.name,u.floor_wing AS "floorWing",u.room_type AS "roomType",u.bedrooms,u.bathrooms::text,u.base_rent::text AS "baseRent",u.default_deposit::text AS "defaultDeposit",u.currency,u.state,u.version';
 const arrangementColumns =
   'id,effective_from::text AS "effectiveFrom",effective_to::text AS "effectiveTo",state,version,activated_at AS "activatedAt"';
 const reserveColumns =
   'id,unit_id AS "unitId",start_on::text AS "startOn",end_exclusive::text AS "endExclusive",expires_at AS "expiresAt",CASE WHEN state=\'active\' AND expires_at<=now() THEN \'expired\' ELSE state END AS state,reason,version';
 const readCodes = ['properties.read', 'properties.manage', 'ownership.activate'];
+
+function propertyRecordCheck(account: string, property: string) {
+  const tables = ['units', 'leases', 'unit_reservations', 'rent_invoices', 'payments', 'property_expenses', 'issued_reports'];
+  return [...tables.map((table) => `EXISTS(SELECT 1 FROM ${table} WHERE account_id=${account} AND property_id=${property})`),
+    `EXISTS(SELECT 1 FROM files WHERE account_id=${account} AND parent_id=${property})`].join(' OR ');
+}
+
+function listDeleteBlocker(dialect: SqlClient['dialect']) {
+  const parking = dialect === 'mariadb'
+    ? ' OR EXISTS(SELECT 1 FROM parking_bookings b WHERE b.account_id=p.account_id AND b.property_id=p.id)'
+    : '';
+  return `CASE WHEN ${propertyRecordCheck('p.account_id', 'p.id')}${parking} THEN 'records'
+    WHEN EXISTS(SELECT 1 FROM ownership_arrangements a WHERE a.account_id=p.account_id AND a.property_id=p.id) THEN 'ownership'
+    ELSE NULL END AS "deleteBlocker"`;
+}
 export class PropertiesService {
   readonly commands: Commands;
   readonly policy = new Policy();
@@ -115,7 +133,7 @@ export class PropertiesService {
           'The effective interval overlaps another committed record. Reload and choose a nonconflicting interval.',
         );
       if (code === '23505')
-        throw conflict('This record already exists. Unit names must be unique within a property.');
+        throw conflict('This record already exists. Room names must be unique within a building.');
       if (code === '23514' || code === '23503')
         throw conflict(
           'The change conflicts with protected ownership, currency, reservation or account history.',
@@ -157,6 +175,7 @@ export class PropertiesService {
         readProperties:
           (ctx.role === 'landlord' && root.principal_user_id === ctx.userId) || Boolean(any),
         createProperty: await this.can(tx, ctx, ['properties.manage']),
+        canAutoActivateSoleOwner: Boolean(await this.soleParty(tx, ctx, root)),
         landlordPartyId: root.landlord_party_id,
         ownershipParties,
         currencies: (
@@ -183,7 +202,8 @@ export class PropertiesService {
               propertyColumns +
               `,
       ($7 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$5 AND g.permission_code='properties.manage' AND (g.resource_id IS NULL OR g.resource_id=p.id))) AS manage,
-      ($7 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$5 AND g.permission_code='ownership.activate' AND (g.resource_id IS NULL OR g.resource_id=p.id))) AS "manageOwnership"
+      ($7 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$5 AND g.permission_code='ownership.activate' AND (g.resource_id IS NULL OR g.resource_id=p.id))) AS "manageOwnership",
+      ${listDeleteBlocker(tx.dialect)}
       FROM properties p
       WHERE p.account_id=$1 AND ($2 IS NULL OR p.id>$2)
       AND ($3 OR p.state<>'archived')
@@ -214,15 +234,16 @@ export class PropertiesService {
             );
             if (!owned.rowCount) continue;
           }
-          const ownershipReady =
+          const ownership =
             (
               await tx.query(
-                `SELECT 1 FROM ownership_arrangements a
+                `SELECT (SELECT COUNT(*) FROM ownership_shares s WHERE s.account_id=a.account_id AND s.arrangement_id=a.id) AS share_count
+                 FROM ownership_arrangements a
                  WHERE a.account_id=$1 AND a.property_id=$2 AND a.state IN('active','retired')
                    AND a.effective_from<=$3 AND (a.effective_to IS NULL OR a.effective_to>$3) LIMIT 1`,
                 [ctx.accountId, p.id, day],
               )
-            ).rowCount > 0;
+            ).rows[0];
           const unitList = await this.unitRows(tx, ctx, p.id, day);
           const activeUnits = unitList.filter((u: any) => u.state === 'active');
           const units = activeUnits.length;
@@ -242,7 +263,9 @@ export class PropertiesService {
             ...p,
             manage: Boolean(p.manage),
             manageOwnership: Boolean(p.manageOwnership),
-            ownershipReady,
+            ownershipReady: Boolean(ownership),
+            ownershipMode: ownership ? Number(ownership.share_count) > 1 ? 'joint' : 'sole' : null,
+            deleteBlocker: p.manage ? p.deleteBlocker : null,
             units,
             vacant,
             reserved,
@@ -251,7 +274,7 @@ export class PropertiesService {
         }
         return {
           items: result,
-          nextAfter: result.length === 100 ? result.at(-1)!.id : null,
+          nextAfter: baseRows.length === 100 ? baseRows.at(-1)!.id : null,
           canCreate: principal || (await this.can(tx, ctx, ['properties.manage'])),
           currencies: (
             await tx.query('SELECT code,minor_units AS "minorUnits" FROM currencies ORDER BY code')
@@ -266,8 +289,13 @@ export class PropertiesService {
     n.units,(n.units-n.reserved-n.occupied) AS vacant,n.reserved,n.occupied,
     ($10::boolean OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$8 AND g.permission_code='properties.manage' AND (g.resource_id IS NULL OR g.resource_id=p.id))) AS manage,
     ($10::boolean OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$8 AND g.permission_code='ownership.activate' AND (g.resource_id IS NULL OR g.resource_id=p.id))) AS "manageOwnership",
-    EXISTS(SELECT 1 FROM ownership_arrangements a WHERE a.account_id=p.account_id AND a.property_id=p.id AND a.state IN('active','retired') AND a.effective_from<=COALESCE($7::date,(now() AT TIME ZONE p.timezone)::date) AND (a.effective_to IS NULL OR a.effective_to>COALESCE($7::date,(now() AT TIME ZONE p.timezone)::date))) AS "ownershipReady"
-    FROM properties p CROSS JOIN LATERAL(
+    (owner.mode IS NOT NULL) AS "ownershipReady", owner.mode AS "ownershipMode", ${listDeleteBlocker(tx.dialect)}
+    FROM properties p LEFT JOIN LATERAL (
+      SELECT CASE WHEN (SELECT COUNT(*) FROM ownership_shares s WHERE s.account_id=a.account_id AND s.arrangement_id=a.id)>1 THEN 'joint' ELSE 'sole' END AS mode
+      FROM ownership_arrangements a WHERE a.account_id=p.account_id AND a.property_id=p.id AND a.state IN('active','retired')
+      AND a.effective_from<=COALESCE($7::date,(now() AT TIME ZONE p.timezone)::date)
+      AND (a.effective_to IS NULL OR a.effective_to>COALESCE($7::date,(now() AT TIME ZONE p.timezone)::date)) LIMIT 1
+    ) owner ON true CROSS JOIN LATERAL(
      SELECT count(*)::int AS units,count(*) FILTER(WHERE unit_occupancy(u.account_id,u.id,COALESCE($7::date,(now() AT TIME ZONE p.timezone)::date))='reserved')::int AS reserved,count(*) FILTER(WHERE unit_occupancy(u.account_id,u.id,COALESCE($7::date,(now() AT TIME ZONE p.timezone)::date))='occupied')::int AS occupied
      FROM units u WHERE u.account_id=p.account_id AND u.property_id=p.id AND u.state='active'
     ) n
@@ -293,7 +321,10 @@ export class PropertiesService {
           ],
         )
       ).rows;
-      return { items: rows, nextAfter: rows.length === 100 ? rows.at(-1)!.id : null };
+      return {
+        items: rows.map((p) => ({ ...p, deleteBlocker: p.manage ? p.deleteBlocker : null })),
+        nextAfter: rows.length === 100 ? rows.at(-1)!.id : null,
+      };
     }, ctx.accountId);
   }
   async detail(ctx: Context, id: string) {
@@ -304,7 +335,70 @@ export class PropertiesService {
       return { ...p, ...(await this.flags(tx, ctx, id)) };
     }, ctx.accountId);
   }
-  async create(ctx: Context, input: PropertyInput, key: string, requestId: string) {
+  private async soleParty(
+    tx: SqlClient,
+    ctx: Context,
+    root: { principal_user_id: string; landlord_party_id: string | null },
+  ) {
+    if (ctx.role !== 'landlord' || root.principal_user_id !== ctx.userId || !root.landlord_party_id)
+      return null;
+    const parties = (await tx.query(
+      'SELECT id,state FROM ownership_parties WHERE account_id=$1 ORDER BY id LIMIT 2',
+      [ctx.accountId],
+    )).rows;
+    if (parties.length !== 1 || parties[0].id !== root.landlord_party_id || parties[0].state !== 'active')
+      return null;
+    const coowners = await tx.query(
+      "SELECT 1 FROM memberships WHERE account_id=$1 AND role_code='coowner' AND state IN ('invited','active') LIMIT 1",
+      [ctx.accountId],
+    );
+    if (coowners.rowCount) return null;
+    return root.landlord_party_id;
+  }
+
+  private async activateNewSoleBuilding(tx: SqlClient, ctx: Context, id: string, timezone: string) {
+    const root = await this.scope(tx, ctx, true);
+    const partyId = await this.soleParty(tx, ctx, root);
+    if (!partyId)
+      return { warning: 'Set up this building’s owners in the Ownership tab before activating it.' };
+
+    await tx.query('SAVEPOINT activate_new_building');
+    try {
+      await this.allow(tx, ctx, ['ownership.activate'], id);
+      await this.allow(tx, ctx, ['properties.manage'], id);
+      const building = (await tx.query(
+        'SELECT created_at FROM properties WHERE account_id=$1 AND id=$2', [ctx.accountId, id],
+      )).rows[0];
+      const arrangementId = randomUUID();
+      const reason = 'Initial sole ownership recorded when saving the building';
+      const draft = await this.saveOwnershipDraft(tx, ctx, id, arrangementId, {
+        effectiveFrom: localDate(timezone, new Date(isoString(building.created_at))),
+        effectiveTo: null,
+        shares: [{ partyId, percentage: '100' }],
+      });
+      const ownership = await this.commitOwnership(tx, ctx, id, arrangementId, {}, draft.data.version);
+      const property = await this.property(tx, ctx, id);
+      const activated = await this.transitionInTransaction(
+        tx, ctx, id, 'active', property.version, 'Initial building activated after recording sole ownership',
+      );
+      await tx.query('RELEASE SAVEPOINT activate_new_building');
+      const audit: CommandAudit[] = [
+        { ...draft, safeChange: { ...draft.safeChange, reason } },
+        { ...ownership, safeChange: { ...ownership.safeChange, reason } },
+        activated,
+      ];
+      return { audit };
+    } catch (error) {
+      // If the connection or transaction itself failed, rollback propagates and the whole create can be safely retried.
+      await tx.query('ROLLBACK TO SAVEPOINT activate_new_building');
+      await tx.query('RELEASE SAVEPOINT activate_new_building');
+      const warning = error instanceof Problem ? error.message :
+        'Automatic ownership setup could not be completed. Open Ownership to review and activate the building.';
+      return { warning };
+    }
+  }
+
+  async create(ctx: Context, input: PropertyCreateInput, key: string, requestId: string) {
     return this.checked(
       this.commands.run(
         ctx,
@@ -345,11 +439,16 @@ export class PropertiesService {
               input.totalParkingSlots ?? null,
             ],
           );
+          const setup = input.autoActivateSoleOwner
+            ? await this.activateNewSoleBuilding(tx, ctx, id, input.timezone)
+            : null;
+          const property = await this.property(tx, ctx, id);
           return {
-            data: await this.property(tx, ctx, id),
+            data: setup?.warning ? { ...property, activationWarning: setup.warning } : property,
             action: 'property.created',
             targetType: 'property',
             targetId: id,
+            additionalAudit: setup?.audit,
             safeChange: { fields: Object.keys(input) },
           };
         },
@@ -413,6 +512,29 @@ export class PropertiesService {
       ),
     );
   }
+  private async transitionInTransaction(tx: SqlClient, ctx: Context, id: string, state: 'active' | 'archived', version: number, reason: string) {
+    const row = await this.property(tx, ctx, id, true);
+    this.version(row.version, version);
+    this.mutable(row);
+    await setPropertyDateContext(tx, row.timezone, row.today);
+    await tx.query(
+      'UPDATE properties SET state=$3,version=version+1 WHERE account_id=$1 AND id=$2',
+      [ctx.accountId, id, state],
+    );
+    if (state === 'archived')
+      await tx.query(
+        "UPDATE protected_resources SET state='archived',version=version+1 WHERE account_id=$1 AND id=$2",
+        [ctx.accountId, id],
+      );
+    return {
+      data: await this.property(tx, ctx, id),
+      action: 'property.' + state,
+      targetType: 'property',
+      targetId: id,
+      safeChange: { reason, previousVersion: version },
+    };
+  }
+
   async transition(
     ctx: Context,
     id: string,
@@ -433,28 +555,7 @@ export class PropertiesService {
           await this.scope(tx, ctx, true);
           await this.allow(tx, ctx, ['properties.manage'], id);
         },
-        async (tx) => {
-          const row = await this.property(tx, ctx, id, true);
-          this.version(row.version, version);
-          this.mutable(row);
-          await setPropertyDateContext(tx, row.timezone, row.today);
-          await tx.query(
-            'UPDATE properties SET state=$3,version=version+1 WHERE account_id=$1 AND id=$2',
-            [ctx.accountId, id, state],
-          );
-          if (state === 'archived')
-            await tx.query(
-              "UPDATE protected_resources SET state='archived',version=version+1 WHERE account_id=$1 AND id=$2",
-              [ctx.accountId, id],
-            );
-          return {
-            data: await this.property(tx, ctx, id),
-            action: 'property.' + state,
-            targetType: 'property',
-            targetId: id,
-            safeChange: { reason, previousVersion: version },
-          };
-        },
+        (tx) => this.transitionInTransaction(tx, ctx, id, state, version, reason),
       ),
     );
   }
@@ -501,6 +602,145 @@ export class PropertiesService {
       return this.unitRows(tx, ctx, propertyId, asOf);
     }, ctx.accountId);
   }
+  async listRooms(ctx: Context, f: z.infer<typeof roomFilter>) {
+    return this.db.tx(async (tx) => {
+      const root = await this.scope(tx, ctx);
+      const principal = ctx.role === 'landlord' && root.principal_user_id === ctx.userId;
+      const canReadAll = principal || (await this.can(tx, ctx, readCodes));
+      const includeArchived = f.includeArchived === 'true';
+      const isCoowner = ctx.role === 'coowner';
+      const propRows = (
+        await tx.query(
+          `SELECT p.id, p.name, p.state, p.currency, p.timezone,
+            ($5 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$3 AND g.permission_code='properties.manage' AND (g.resource_id IS NULL OR g.resource_id=p.id))) AS manage,
+            ($5 OR (NOT $7 AND EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$3 AND g.permission_code IN('leases.read','leases.manage','tenants.read','moveouts.manage') AND (g.resource_id IS NULL OR g.resource_id=p.id)))) AS can_read_leases,
+            ($5 OR (NOT $7 AND EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$3 AND g.permission_code='leases.manage' AND (g.resource_id IS NULL OR g.resource_id=p.id)))) AS can_manage_leases,
+            ($5 OR (NOT $7 AND EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$3 AND g.permission_code='moveouts.manage' AND (g.resource_id IS NULL OR g.resource_id=p.id)))) AS can_manage_moveouts
+           FROM properties p
+           WHERE p.account_id=$1
+             AND ($2 IS NULL OR p.id=$2)
+             AND ($8 OR p.state<>'archived')
+             AND ($6 OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=p.account_id AND g.membership_id=$3 AND g.permission_code=ANY($4::text[]) AND (g.resource_id IS NULL OR g.resource_id=p.id)))
+           ORDER BY LOWER(p.name), p.id`,
+          [
+            ctx.accountId,
+            f.propertyId ?? null,
+            ctx.contextId,
+            readCodes,
+            principal,
+            canReadAll,
+            isCoowner,
+            includeArchived,
+          ],
+        )
+      ).rows;
+
+      const items: Array<Record<string, unknown>> = [];
+      const q = (f.search ?? '').trim().toLowerCase();
+
+      for (const p of propRows) {
+        const day = localDate(p.timezone);
+        const rawUnits = await this.unitRows(tx, ctx, p.id, day);
+        const visibleUnits = rawUnits.filter((u: any) => includeArchived || u.state !== 'archived');
+        if (!visibleUnits.length) continue;
+
+        const canReadLeases = Boolean(p.can_read_leases);
+        const activeByUnit = new Map<
+          string,
+          { leaseId: string; tenantName: string; endExclusive: string | null; moveOutStarted: boolean }
+        >();
+        const draftByUnit = new Map<string, string>();
+
+        const activeLeases = (
+          await tx.query(
+            `SELECT l.id, l.unit_id, l.end_exclusive, t.full_name AS tenant_name,
+                    EXISTS(SELECT 1 FROM move_outs m WHERE m.account_id=l.account_id AND m.lease_id=l.id) AS move_out_started
+             FROM leases l
+             JOIN tenants t ON t.account_id=l.account_id AND t.id=l.tenant_id
+             WHERE l.account_id=$1 AND l.property_id=$2 AND l.state='active'
+             ORDER BY l.created_at DESC, l.id DESC`,
+            [ctx.accountId, p.id],
+          )
+        ).rows;
+        for (const row of activeLeases) {
+          if (!activeByUnit.has(row.unit_id)) {
+            const endStr = row.end_exclusive
+              ? row.end_exclusive instanceof Date
+                ? row.end_exclusive.toISOString().slice(0, 10)
+                : String(row.end_exclusive).slice(0, 10)
+              : null;
+            activeByUnit.set(row.unit_id, {
+              leaseId: row.id,
+              tenantName: row.tenant_name,
+              endExclusive: endStr,
+              moveOutStarted: Boolean(row.move_out_started),
+            });
+          }
+        }
+
+        if (canReadLeases) {
+          const draftLeases = (
+            await tx.query(
+              `SELECT l.id, l.unit_id
+               FROM leases l
+               WHERE l.account_id=$1 AND l.property_id=$2 AND l.state='draft'
+               ORDER BY l.created_at DESC, l.id DESC`,
+              [ctx.accountId, p.id],
+            )
+          ).rows;
+          for (const row of draftLeases) {
+            if (!draftByUnit.has(row.unit_id)) draftByUnit.set(row.unit_id, row.id);
+          }
+        }
+
+        for (const u of visibleUnits) {
+          const roomType = (u.roomType ?? 'apartment') as 'apartment' | 'shop' | 'office';
+          if (f.roomType && roomType !== f.roomType) continue;
+
+          const activeLease = activeByUnit.get(u.id) ?? null;
+          // An active lease that has not completed move-out remains physically occupied even past nominal end date.
+          const effectiveOccupancy = activeLease ? 'occupied' : (u.occupancy as string);
+          if (f.occupancy && (u.state === 'archived' || effectiveOccupancy !== f.occupancy)) continue;
+
+          const currentTenantName = canReadLeases && activeLease ? activeLease.tenantName : null;
+          const activeLeaseId = canReadLeases && activeLease ? activeLease.leaseId : null;
+          const moveOutStarted = canReadLeases && activeLease ? activeLease.moveOutStarted : false;
+          const leaseExpiredOccupied = Boolean(
+            canReadLeases && activeLease?.endExclusive && activeLease.endExclusive <= day,
+          );
+          const draftLeaseId = canReadLeases ? (draftByUnit.get(u.id) ?? null) : null;
+
+          if (q) {
+            const haystack = [u.name, p.name, u.floorWing, roomType, currentTenantName]
+              .filter(Boolean)
+              .join(' ')
+              .toLowerCase();
+            if (!haystack.includes(q)) continue;
+          }
+
+          items.push({
+            ...u,
+            roomType,
+            occupancy: effectiveOccupancy,
+            propertyName: p.name,
+            propertyState: p.state,
+            propertyTimezone: p.timezone,
+            manage: Boolean(p.manage),
+            canAssignLease: Boolean(p.can_manage_leases),
+            canMoveOut: Boolean(p.can_manage_moveouts),
+            currentTenantName,
+            activeLeaseId,
+            activeLeaseEndExclusive: canReadLeases && activeLease ? activeLease.endExclusive : null,
+            moveOutStarted,
+            leaseExpiredOccupied,
+            draftLeaseId,
+          });
+        }
+      }
+
+      return { items };
+    }, ctx.accountId);
+  }
   async checkMoney(tx: SqlClient, currency: string, input: UnitInput) {
     const precision = (
       await tx.query('SELECT minor_units FROM currencies WHERE code=$1', [currency])
@@ -536,43 +776,47 @@ export class PropertiesService {
           await this.checkMoney(tx, p.currency, input);
           if (version === undefined) {
             await canAddUnit(tx,ctx.accountId!);
+            const roomType = input.roomType ?? 'apartment';
             await tx.query(
-              'INSERT INTO units(id,account_id,property_id,name,floor_wing,bedrooms,bathrooms,base_rent,default_deposit,currency) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+              'INSERT INTO units(id,account_id,property_id,name,floor_wing,bedrooms,bathrooms,base_rent,default_deposit,currency,room_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
               [
                 id,
                 ctx.accountId,
                 propertyId,
                 input.name,
                 input.floorWing,
-                input.bedrooms,
-                input.bathrooms,
+                roomType === 'apartment' ? input.bedrooms : null,
+                roomType === 'apartment' ? input.bathrooms : null,
                 input.baseRent,
                 input.defaultDeposit,
                 p.currency,
+                roomType,
               ],
             );
           } else {
             const row = (
               await tx.query(
-                'SELECT version,state FROM units WHERE account_id=$1 AND property_id=$2 AND id=$3 FOR UPDATE',
+                'SELECT version,state,room_type,bedrooms,bathrooms::text AS bathrooms FROM units WHERE account_id=$1 AND property_id=$2 AND id=$3 FOR UPDATE',
                 [ctx.accountId, propertyId, id],
               )
             ).rows[0];
             if (!row) throw missing();
             this.version(row.version, version);
             this.mutable(row);
+            const roomType = input.roomType ?? row.room_type;
             await tx.query(
-              'UPDATE units SET name=$4,floor_wing=$5,bedrooms=$6,bathrooms=$7,base_rent=$8,default_deposit=$9,version=version+1 WHERE account_id=$1 AND property_id=$2 AND id=$3',
+              'UPDATE units SET name=$4,floor_wing=$5,bedrooms=$6,bathrooms=$7,base_rent=$8,default_deposit=$9,room_type=$10,version=version+1 WHERE account_id=$1 AND property_id=$2 AND id=$3',
               [
                 ctx.accountId,
                 propertyId,
                 id,
                 input.name,
                 input.floorWing,
-                input.bedrooms,
-                input.bathrooms,
+                roomType === 'apartment' ? input.bedrooms : row.bedrooms,
+                roomType === 'apartment' ? input.bathrooms : row.bathrooms,
                 input.baseRent,
                 input.defaultDeposit,
+                roomType,
               ],
             );
           }
@@ -626,9 +870,9 @@ export class PropertiesService {
           this.mutable(row);
           // Active (including future-dated) and draft/pending leases commit the unit; ended/terminated do not.
           const lease = (await tx.query("SELECT id,state FROM leases WHERE account_id=$1 AND unit_id=$2 AND state IN ('active','draft') ORDER BY start_on,id LIMIT 1 FOR UPDATE",[ctx.accountId,id])).rows[0];
-          if (lease) throw conflict(`End ${lease.state} lease ${lease.id} before archiving this unit.`);
+          if (lease) throw conflict(`End ${lease.state} lease ${lease.id} before archiving this room.`);
           const reservation = (await tx.query("SELECT id FROM unit_reservations WHERE account_id=$1 AND unit_id=$2 AND state='active' AND expires_at>UTC_TIMESTAMP(6) ORDER BY start_on,id LIMIT 1 FOR UPDATE",[ctx.accountId,id])).rows[0];
-          if (reservation) throw conflict('End reservation '+reservation.id+' before archiving this unit.');
+          if (reservation) throw conflict('End reservation '+reservation.id+' before archiving this room.');
 
           await tx.query(
             "UPDATE units SET state='archived',version=version+1 WHERE account_id=$1 AND id=$2",
@@ -685,7 +929,7 @@ export class PropertiesService {
           ).rows[0];
           if (refs.has_leases || refs.has_reservations || refs.has_expenses) {
             throw conflict(
-              'This unit has lease, reservation, or expense history and cannot be deleted. Archive it instead.',
+              'This room has lease, reservation, or expense history and cannot be deleted. Archive it instead.',
             );
           }
           await tx.query('DELETE FROM units WHERE account_id=$1 AND property_id=$2 AND id=$3', [
@@ -734,30 +978,13 @@ export class PropertiesService {
           this.version(row.version, version);
           const refs = (
             await tx.query(
-              `SELECT
-                 EXISTS(SELECT 1 FROM units WHERE account_id=$1 AND property_id=$2) AS has_units,
-                 EXISTS(SELECT 1 FROM leases WHERE account_id=$1 AND property_id=$2) AS has_leases,
-                 EXISTS(SELECT 1 FROM unit_reservations WHERE account_id=$1 AND property_id=$2) AS has_reservations,
-                 EXISTS(SELECT 1 FROM rent_invoices WHERE account_id=$1 AND property_id=$2) AS has_invoices,
-                 EXISTS(SELECT 1 FROM payments WHERE account_id=$1 AND property_id=$2) AS has_payments,
-                 EXISTS(SELECT 1 FROM property_expenses WHERE account_id=$1 AND property_id=$2) AS has_expenses,
-                 EXISTS(SELECT 1 FROM issued_reports WHERE account_id=$1 AND property_id=$2) AS has_reports,
-                 EXISTS(SELECT 1 FROM files WHERE account_id=$1 AND parent_id=$2) AS has_files`,
+              `SELECT (${propertyRecordCheck('$1', '$2')}) AS has_records`,
               [ctx.accountId, propertyId],
             )
           ).rows[0];
-          if (
-            refs.has_units ||
-            refs.has_leases ||
-            refs.has_reservations ||
-            refs.has_invoices ||
-            refs.has_payments ||
-            refs.has_expenses ||
-            refs.has_reports ||
-            refs.has_files
-          ) {
+          if (refs.has_records) {
             throw conflict(
-              'This property has units, leases, financial records, or files and cannot be deleted. Remove unused units first or archive the property instead.',
+              'This building has rooms, leases, financial records, or files and cannot be deleted. Remove unused rooms first or archive the building instead.',
             );
           }
           await tx.query("SELECT set_config('app.deleting_unused_property', 'true', true)");
@@ -828,6 +1055,62 @@ export class PropertiesService {
       return { landlordPartyId: root.landlord_party_id, parties };
     }, ctx.accountId);
   }
+  private async saveOwnershipDraft(tx: SqlClient, ctx: Context, propertyId: string, id: string, input: ArrangementInput, version?: number) {
+    this.mutable(await this.property(tx, ctx, propertyId, true));
+    if (version === undefined)
+      await tx.query(
+        'INSERT INTO ownership_arrangements(id,account_id,property_id,effective_from,effective_to) VALUES($1,$2,$3,$4,$5)',
+        [id, ctx.accountId, propertyId, input.effectiveFrom, input.effectiveTo],
+      );
+    else {
+      const row = (
+        await tx.query(
+          'SELECT state,version FROM ownership_arrangements WHERE account_id=$1 AND property_id=$2 AND id=$3 FOR UPDATE',
+          [ctx.accountId, propertyId, id],
+        )
+      ).rows[0];
+      if (!row) throw missing();
+      this.version(row.version, version);
+      if (row.state !== 'draft')
+        throw conflict('Committed ownership shares cannot be rewritten.');
+      await tx.query(
+        'UPDATE ownership_arrangements SET effective_from=$4,effective_to=$5,version=version+1 WHERE account_id=$1 AND property_id=$2 AND id=$3',
+        [ctx.accountId, propertyId, id, input.effectiveFrom, input.effectiveTo],
+      );
+      await tx.query(
+        'DELETE FROM ownership_shares WHERE account_id=$1 AND arrangement_id=$2',
+        [ctx.accountId, id],
+      );
+    }
+    for (const share of input.shares) {
+      if (
+        !(
+          await tx.query(
+            "SELECT id FROM ownership_parties WHERE account_id=$1 AND id=$2 AND state='active' FOR SHARE",
+            [ctx.accountId, share.partyId],
+          )
+        ).rowCount
+      )
+        throw bad('Select active ownership parties from this account.');
+      await tx.query(
+        'INSERT INTO ownership_shares(account_id,arrangement_id,party_id,percentage) VALUES($1,$2,$3,$4)',
+        [ctx.accountId, id, share.partyId, share.percentage],
+      );
+    }
+    return {
+      data: { id, state: 'draft', version: version === undefined ? 1 : version + 1 },
+      action: 'ownership.draft_saved',
+      targetType: 'ownership_arrangement',
+      targetId: id,
+      safeChange: {
+        propertyId,
+        effectiveFrom: input.effectiveFrom,
+        effectiveTo: input.effectiveTo,
+        shares: input.shares,
+      },
+    };
+  }
+
   async draft(
     ctx: Context,
     propertyId: string,
@@ -848,65 +1131,90 @@ export class PropertiesService {
           await this.scope(tx, ctx, true);
           await this.allow(tx, ctx, ['ownership.activate'], propertyId);
         },
-        async (tx) => {
-          this.mutable(await this.property(tx, ctx, propertyId, true));
-          if (version === undefined)
-            await tx.query(
-              'INSERT INTO ownership_arrangements(id,account_id,property_id,effective_from,effective_to) VALUES($1,$2,$3,$4,$5)',
-              [id, ctx.accountId, propertyId, input.effectiveFrom, input.effectiveTo],
-            );
-          else {
-            const row = (
-              await tx.query(
-                'SELECT state,version FROM ownership_arrangements WHERE account_id=$1 AND property_id=$2 AND id=$3 FOR UPDATE',
-                [ctx.accountId, propertyId, id],
-              )
-            ).rows[0];
-            if (!row) throw missing();
-            this.version(row.version, version);
-            if (row.state !== 'draft')
-              throw conflict('Committed ownership shares cannot be rewritten.');
-            await tx.query(
-              'UPDATE ownership_arrangements SET effective_from=$4,effective_to=$5,version=version+1 WHERE account_id=$1 AND property_id=$2 AND id=$3',
-              [ctx.accountId, propertyId, id, input.effectiveFrom, input.effectiveTo],
-            );
-            await tx.query(
-              'DELETE FROM ownership_shares WHERE account_id=$1 AND arrangement_id=$2',
-              [ctx.accountId, id],
-            );
-          }
-          for (const share of input.shares) {
-            if (
-              !(
-                await tx.query(
-                  "SELECT id FROM ownership_parties WHERE account_id=$1 AND id=$2 AND state='active' FOR SHARE",
-                  [ctx.accountId, share.partyId],
-                )
-              ).rowCount
-            )
-              throw bad('Select active ownership parties from this account.');
-            await tx.query(
-              'INSERT INTO ownership_shares(account_id,arrangement_id,party_id,percentage) VALUES($1,$2,$3,$4)',
-              [ctx.accountId, id, share.partyId, share.percentage],
-            );
-          }
-          return {
-            data: { id, state: 'draft', version: version === undefined ? 1 : version + 1 },
-            action: 'ownership.draft_saved',
-            targetType: 'ownership_arrangement',
-            targetId: id,
-            safeChange: {
-              propertyId,
-              effectiveFrom: input.effectiveFrom,
-              effectiveTo: input.effectiveTo,
-              shares: input.shares,
-            },
-          };
-        },
+        (tx) => this.saveOwnershipDraft(tx, ctx, propertyId, id, input, version),
         version === undefined ? 201 : 200,
       ),
     );
   }
+  private async commitOwnership(tx: SqlClient, ctx: Context, propertyId: string, id: string, input: z.infer<typeof activationInput>, version: number) {
+    const p = await this.property(tx, ctx, propertyId, true);
+    this.mutable(p);
+    await setPropertyDateContext(tx, p.timezone, p.today);
+    const row = (
+      await tx.query(
+        'SELECT ' +
+          arrangementColumns +
+          ' FROM ownership_arrangements WHERE account_id=$1 AND property_id=$2 AND id=$3 FOR UPDATE',
+        [ctx.accountId, propertyId, id],
+      )
+    ).rows[0];
+    if (!row) throw missing();
+    this.version(row.version, version);
+    if (row.state !== 'draft') throw conflict('Only drafts can be activated.');
+    const root = (
+      await tx.query('SELECT landlord_party_id FROM landlord_accounts WHERE id=$1', [
+        ctx.accountId,
+      ])
+    ).rows[0];
+    const shares = (
+      await tx.query(
+        'SELECT party_id,percentage::text FROM ownership_shares WHERE account_id=$1 AND arrangement_id=$2',
+        [ctx.accountId, id],
+      )
+    ).rows;
+    if (
+      shares.reduce((sum, s) => sum + decimalUnits(s.percentage, 6), 0n) !== 100000000n ||
+      !shares.some((s) => s.party_id === root.landlord_party_id)
+    )
+      throw bad(
+        'Positive shares must total exactly 100% and include the operating landlord.',
+      );
+    if (input.previousId) {
+      const previous = (
+        await tx.query(
+          'SELECT ' +
+            arrangementColumns +
+            ' FROM ownership_arrangements WHERE account_id=$1 AND property_id=$2 AND id=$3 FOR UPDATE',
+          [ctx.accountId, propertyId, input.previousId],
+        )
+      ).rows[0];
+      if (!previous) throw missing();
+      this.version(previous.version, input.previousVersion!);
+      if (
+        previous.state !== 'active' ||
+        row.effectiveFrom < p.today ||
+        row.effectiveFrom <= previous.effectiveFrom ||
+        (previous.effectiveTo && row.effectiveFrom > previous.effectiveTo)
+      )
+        throw bad('A successor must prospectively close an active earlier arrangement.');
+      await tx.query(
+        "UPDATE ownership_arrangements SET state='retired',effective_to=$3,version=version+1 WHERE account_id=$1 AND id=$2",
+        [ctx.accountId, input.previousId, row.effectiveFrom],
+      );
+    }
+    await tx.query(
+      "UPDATE ownership_arrangements SET state='active',activated_by=$3,activated_at=now(),version=version+1 WHERE account_id=$1 AND id=$2",
+      [ctx.accountId, id, ctx.userId],
+    );
+    await tx.query('UPDATE properties SET version=version+1 WHERE account_id=$1 AND id=$2', [
+      ctx.accountId,
+      propertyId,
+    ]);
+    return {
+      data: { id, state: 'active', version: version + 1 },
+      action: 'ownership.activated',
+      targetType: 'ownership_arrangement',
+      targetId: id,
+      safeChange: {
+        propertyId,
+        effectiveFrom: row.effectiveFrom,
+        effectiveTo: row.effectiveTo,
+        shares,
+        previousId: input.previousId ?? null,
+      },
+    };
+  }
+
   async activateOwnership(
     ctx: Context,
     propertyId: string,
@@ -927,84 +1235,7 @@ export class PropertiesService {
           await this.scope(tx, ctx, true);
           await this.allow(tx, ctx, ['ownership.activate'], propertyId);
         },
-        async (tx) => {
-          const p = await this.property(tx, ctx, propertyId, true);
-          this.mutable(p);
-          await setPropertyDateContext(tx, p.timezone, p.today);
-          const row = (
-            await tx.query(
-              'SELECT ' +
-                arrangementColumns +
-                ' FROM ownership_arrangements WHERE account_id=$1 AND property_id=$2 AND id=$3 FOR UPDATE',
-              [ctx.accountId, propertyId, id],
-            )
-          ).rows[0];
-          if (!row) throw missing();
-          this.version(row.version, version);
-          if (row.state !== 'draft') throw conflict('Only drafts can be activated.');
-          const root = (
-            await tx.query('SELECT landlord_party_id FROM landlord_accounts WHERE id=$1', [
-              ctx.accountId,
-            ])
-          ).rows[0];
-          const shares = (
-            await tx.query(
-              'SELECT party_id,percentage::text FROM ownership_shares WHERE account_id=$1 AND arrangement_id=$2',
-              [ctx.accountId, id],
-            )
-          ).rows;
-          if (
-            shares.reduce((sum, s) => sum + decimalUnits(s.percentage, 6), 0n) !== 100000000n ||
-            !shares.some((s) => s.party_id === root.landlord_party_id)
-          )
-            throw bad(
-              'Positive shares must total exactly 100% and include the operating landlord.',
-            );
-          if (input.previousId) {
-            const previous = (
-              await tx.query(
-                'SELECT ' +
-                  arrangementColumns +
-                  ' FROM ownership_arrangements WHERE account_id=$1 AND property_id=$2 AND id=$3 FOR UPDATE',
-                [ctx.accountId, propertyId, input.previousId],
-              )
-            ).rows[0];
-            if (!previous) throw missing();
-            this.version(previous.version, input.previousVersion!);
-            if (
-              previous.state !== 'active' ||
-              row.effectiveFrom < p.today ||
-              row.effectiveFrom <= previous.effectiveFrom ||
-              (previous.effectiveTo && row.effectiveFrom > previous.effectiveTo)
-            )
-              throw bad('A successor must prospectively close an active earlier arrangement.');
-            await tx.query(
-              "UPDATE ownership_arrangements SET state='retired',effective_to=$3,version=version+1 WHERE account_id=$1 AND id=$2",
-              [ctx.accountId, input.previousId, row.effectiveFrom],
-            );
-          }
-          await tx.query(
-            "UPDATE ownership_arrangements SET state='active',activated_by=$3,activated_at=now(),version=version+1 WHERE account_id=$1 AND id=$2",
-            [ctx.accountId, id, ctx.userId],
-          );
-          await tx.query('UPDATE properties SET version=version+1 WHERE account_id=$1 AND id=$2', [
-            ctx.accountId,
-            propertyId,
-          ]);
-          return {
-            data: { id, state: 'active', version: version + 1 },
-            action: 'ownership.activated',
-            targetType: 'ownership_arrangement',
-            targetId: id,
-            safeChange: {
-              propertyId,
-              effectiveFrom: row.effectiveFrom,
-              effectiveTo: row.effectiveTo,
-              shares,
-              previousId: input.previousId ?? null,
-            },
-          };
-        },
+        (tx) => this.commitOwnership(tx, ctx, propertyId, id, input, version),
       ),
     );
   }
@@ -1079,7 +1310,7 @@ export class PropertiesService {
         async (tx) => {
           const p = await this.property(tx, ctx, propertyId, true);
           if (p.state !== 'active')
-            throw conflict('Activate the property before reserving a unit.');
+            throw conflict('Activate the building before reserving a room.');
           const unit = (
             await tx.query(
               "SELECT id FROM units WHERE account_id=$1 AND property_id=$2 AND id=$3 AND state='active' FOR UPDATE",
@@ -1087,7 +1318,8 @@ export class PropertiesService {
             )
           ).rows[0];
           if (!unit) throw missing();
-          if (new Date(input.expiresAt).getTime() <= Date.now())
+          const expiresAt = new Date(input.expiresAt);
+          if (expiresAt.getTime() <= Date.now())
             throw bad('Reservation expiry must be in the future.');
           if (
             !(
@@ -1132,7 +1364,7 @@ export class PropertiesService {
               unitId,
               input.startOn,
               input.endExclusive,
-              input.expiresAt,
+              expiresAt,
               input.reason,
               input.tenantId ?? null,
             ],

@@ -50,12 +50,15 @@ const validRange = (x: { startOn: string; endExclusive: string | null }) =>
 export const leaseDraft = draftFields
   .extend({ tenantId: z.uuid(), unitId: z.uuid() })
   .strict()
-  .refine(validRange, 'Exclusive end must follow start.');
-export const leaseEdit = draftFields.refine(validRange, 'Exclusive end must follow start.');
+  .refine(validRange, { path: ['endExclusive'], message: 'Lease end date must be after the start date.' });
+export const leaseEdit = draftFields.refine(validRange, {
+  path: ['endExclusive'],
+  message: 'Lease end date must be after the start date.',
+});
 export const leaseRenewal = draftFields
   .extend({ confirmed: z.literal(true) })
   .strict()
-  .refine(validRange, 'Exclusive end must follow start.');
+  .refine(validRange, { path: ['endExclusive'], message: 'Lease end date must be after the start date.' });
 export const leaseAmendment = z
   .object({
     effectiveFrom: businessDate,
@@ -112,5 +115,5 @@ export const moveOutInput = z
     (x) =>
       x.intendedVacatingOn >= x.noticeOn &&
       (!x.actualVacatingOn || x.actualVacatingOn >= x.noticeOn),
-    'Vacating cannot precede notice.',
+    { path: ['intendedVacatingOn'], message: 'Vacating date cannot be earlier than the notice date.' },
   );

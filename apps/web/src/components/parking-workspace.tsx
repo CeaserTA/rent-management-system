@@ -1,4 +1,5 @@
 'use client';
+import { paymentMethods, type PaymentMethod } from '@/lib/payment-methods';
 import { useCallback, useEffect, useState } from 'react';
 import { Banknote, Car, CheckCircle2, ParkingSquare, Plus, Settings2 } from 'lucide-react';
 import { foundationClient } from '@/lib/foundation-client';
@@ -86,7 +87,7 @@ export function ParkingWorkspace({ accountId, readOnly = false }: { accountId: s
   const [payAmount, setPayAmount] = useState('');
   const [payDate, setPayDate] = useState(todayIso);
   const [payPeriod, setPayPeriod] = useState(currentMonth);
-  const [payMethod, setPayMethod] = useState<'cash' | 'bank_transfer' | 'mobile_money'>('cash');
+  const [payMethod, setPayMethod] = useState<PaymentMethod>('cash');
   const [payRef, setPayRef] = useState('');
   const [payRemarks, setPayRemarks] = useState('');
 
@@ -563,10 +564,8 @@ export function ParkingWorkspace({ accountId, readOnly = false }: { accountId: s
               <Input maxLength={40} value={payPeriod} onChange={(e) => setPayPeriod(e.target.value)} required />
             </Field>
             <Field label="Payment method">
-              <Select value={payMethod} onChange={(e) => setPayMethod(e.target.value as 'cash' | 'bank_transfer' | 'mobile_money')}>
-                <option value="cash">Cash</option>
-                <option value="mobile_money">Mobile money</option>
-                <option value="bank_transfer">Bank transfer</option>
+              <Select value={payMethod} onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}>
+                {Object.entries(paymentMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </Select>
             </Field>
             <Field label="Reference (optional)">

@@ -329,7 +329,7 @@ export class FilesService {
     const file = await this.metadata(ctx, id);
     const objectKey = this.objectKey(file);
     if (!objectKey)
-      throw conflict('File is quarantined or unavailable.');
+      throw conflict('File is held for review or unavailable.');
     return this.db.tx(async (tx) => {
       await this.policy.resource(
         tx,

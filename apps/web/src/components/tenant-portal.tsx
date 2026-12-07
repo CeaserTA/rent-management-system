@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { tenantsClient, type Portal } from '@/lib/tenants-client';
 import { formatChannel, formatDateTime, formatEnumLabel, formatLanguage } from '@/lib/display';
 import { Alert, Badge, Button, Card, Drawer, Form, PageHeading } from './ui';
-import { ContactFields, readContacts } from './tenant-workspace';
+import { ContactFields, readContacts, validateTenantContacts } from './tenant-workspace';
 export function TenantPortal({ accountId }: { accountId: string }) {
   const [profile, setProfile] = useState<Portal | null>(null),
     [editing, setEditing] = useState(false),
@@ -75,6 +75,7 @@ export function TenantPortal({ accountId }: { accountId: string }) {
         >
           <Form
             submit="Save my contact details"
+            validate={validateTenantContacts}
             onCancel={() => setEditing(false)}
             onSubmit={async (f) => {
               await tenantsClient.editPortal(accountId, profile, readContacts(f));

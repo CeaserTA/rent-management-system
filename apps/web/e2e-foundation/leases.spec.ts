@@ -74,18 +74,18 @@ async function open(p: Page, id = fixture.leaseId, own = false) {
 async function newDraft(p: Page) {
   await p
     .getByRole('navigation', { name: 'Landlord workspace' })
-    .getByRole('link', { name: 'Buildings', exact: true })
+    .getByRole('link', { name: 'Rooms', exact: true })
     .click();
   const portfolio = p.getByRole('region', { name: 'Building portfolio', exact: true });
   await expect(portfolio.getByText('Selected', { exact: true })).toBeVisible();
-  await portfolio.getByRole('button', { name: 'Add unit', exact: true }).click();
+  await portfolio.getByRole('button', { name: 'Add room', exact: true }).click();
   let d = p.getByRole('dialog');
   const name = 'Browser Phase 5 unit ' + randomUUID();
-  await d.getByLabel('Unit name', { exact: true }).fill(name);
+  await d.getByLabel('Room name', { exact: true }).fill(name);
   await d.getByLabel('Base rent', { exact: true }).fill('310000');
   await d.getByLabel('Default security deposit', { exact: true }).fill('600000');
   const u = p.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/units'));
-  await d.getByRole('button', { name: 'Save unit', exact: true }).click();
+  await d.getByRole('button', { name: 'Save room', exact: true }).click();
   const unit = (await (await u).json()).data;
   await expect(d).toBeHidden();
   await p
@@ -93,27 +93,25 @@ async function newDraft(p: Page) {
     .getByRole('link', { name: 'Leases', exact: true })
     .click();
   await region(p).getByRole('button', { name: 'Create lease', exact: true }).first().click();
-  d = p.getByRole('dialog', { name: 'Create lease draft' });
-  await d.getByLabel('Lease tenant', { exact: true }).selectOption(fixture.tenantId);
-  await d.getByLabel('Lease unit', { exact: true }).selectOption(unit.id);
+  d = p.getByRole('dialog', { name: 'Create lease', exact: true });
+  await d.getByLabel('Tenant', { exact: true }).selectOption(fixture.tenantId);
+  await d.getByLabel('Building', { exact: true }).selectOption(unit.propertyId);
+  await d.getByLabel('Room', { exact: true }).selectOption(unit.id);
   await d.getByLabel('Lease start date', { exact: true }).fill(day());
-  await d.getByLabel('Lease end date (exclusive)', { exact: true }).fill(months(day(), 6));
+  await d.getByLabel('Lease end date (optional)', { exact: true }).fill(months(day(), 6));
+  await d.getByText('More terms', { exact: true }).click();
   await d.getByLabel('Billing cycle', { exact: true }).selectOption('monthly');
   await d.getByLabel('Rent per billing period', { exact: true }).fill('310000');
-  await d.getByLabel('Agreed security deposit', { exact: true }).fill('600000');
+  await d.getByLabel('Security deposit', { exact: true }).fill('600000');
   await d.getByLabel('Due day in period-start month', { exact: true }).fill('5');
   await d.getByLabel('Grace days', { exact: true }).fill('3');
   await d.getByLabel('One-time late fee rule', { exact: true }).selectOption('percentage');
   await d.getByLabel('Late fee percentage', { exact: true }).fill('5');
   await d.getByLabel('Proration rule', { exact: true }).selectOption('actual_days');
-  await d
-    .getByLabel('Reason for lease change', { exact: true })
-    .fill('Synthetic browser lease agreement');
-  await d.getByRole('checkbox').check();
   const created = p.waitForResponse(
     (r) => r.request().method() === 'POST' && /\/leases$/.test(r.url()),
   );
-  await d.getByRole('button', { name: 'Save lease draft', exact: true }).click();
+  await d.getByRole('button', { name: 'Save as draft', exact: true }).click();
   const result = (await (await created).json()).data;
   await expect(d).toBeHidden();
   await expect(
@@ -123,13 +121,6 @@ async function newDraft(p: Page) {
 }
 async function activate(p: Page) {
   await sheet(p).getByRole('button', { name: 'Activate lease', exact: true }).click();
-  const d = p.getByRole('dialog', { name: 'Review lease activation' });
-  await d
-    .getByLabel('Reason for lease change', { exact: true })
-    .fill('Synthetic browser activation');
-  await d.getByRole('checkbox').check();
-  await d.getByRole('button', { name: 'Confirm lease activation', exact: true }).click();
-  await expect(d).toBeHidden();
   await expect(
     sheet(p).getByText('Lease activated. Occupancy commitment recorded.', { exact: true }),
   ).toBeVisible();

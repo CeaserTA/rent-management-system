@@ -3411,6 +3411,44 @@ td .badge {
 .connected-shell{min-height:100vh;background:var(--bg)}
 .landlord-workspace .nav-item{width:100%;text-align:left}
 .landlord-workspace .period-label .landlord-period-name{margin:0;font-size:13px;color:var(--muted);font-weight:500}
+.dashboard-setup-progress { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; }
+.dashboard-setup-progress progress { flex:1 1 8rem; max-width:18rem; height:12px; accent-color:var(--brand-accent); }
+.dashboard-setup > .card-heading { display:flex; align-items:center; justify-content:space-between; }
+.dashboard-setup-steps { list-style:none; padding:0; margin:12px 0 0; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap:8px; }
+.dashboard-setup-progress, .dashboard-setup-steps { margin-inline:18px; }
+.dashboard-setup-steps { margin-bottom:18px; }
+.dashboard-setup-steps li { border:1px solid var(--line); border-radius:10px; padding:10px; display:grid; align-content:start; justify-items:start; gap:8px; min-width:0; }
+.dashboard-setup-steps li > span { display:flex; align-items:center; gap:6px; font-size:13px; }
+.dashboard-setup-steps small, .dashboard-task-list small { display:block; color:var(--muted); }
+.dashboard-setup-steps .button { text-align:left; white-space:normal; }
+.dashboard-attention > section { margin-inline:18px; }
+.dashboard-attention > section:last-of-type { margin-bottom:14px; }
+.dashboard-attention > section + section { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+.dashboard-attention h3 { margin:0; font-size:15px; }
+.dashboard-attention p { margin:6px 0; }
+.dashboard-task-list { padding:0; margin:4px 0 0; list-style:none; }
+.dashboard-task-list li { padding:10px 0; display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; overflow-wrap:anywhere; }
+.dashboard-task-list li + li { border-top:1px solid var(--line); }
+.dashboard-task-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.dashboard-task-actions .button { min-height:34px; padding:6px 9px; font-size:13px; }
+.payment-entry { display:grid; grid-template-columns:minmax(0, 1.15fr) minmax(0, 1fr); align-items:start; gap:20px; }
+.finance-workspace .payment-entry { padding:0 18px 18px; }
+.payment-entry-fields, .payment-entry-pair { display:grid; gap:12px; min-width:0; }
+.payment-entry-pair { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.payment-entry-context { border:1px solid var(--line); border-radius:12px; padding:14px; overflow-wrap:anywhere; }
+.payment-entry-context dl { display:grid; gap:10px; margin:0 0 8px; }
+.payment-entry-context dl > div { display:grid; gap:4px; }
+.payment-entry-context dt { color:var(--muted); font-size:13px; }
+.payment-entry-context dd { margin:0; font-weight:600; }
+.payment-entry-context p { margin:8px 0; }
+@media (max-width:600px) {
+  .payment-entry { grid-template-columns:minmax(0, 1fr); }
+  .payment-entry-context { grid-row:1; }
+}
+@media (max-width:600px) {
+  .dashboard-setup-steps { grid-template-columns:minmax(0,1fr); }
+  .dashboard-setup-steps li { grid-template-columns:4.25rem minmax(0,1fr); align-items:center; padding:6px 8px; }
+}
 .landlord-workspace .period-label>.field{margin:0 0 0 auto;max-width:180px}
 .landlord-workspace .period-label>.field label{font-size:11px}
 .landlord-workspace .period-label input{min-height:34px;font-size:12px}
@@ -4611,6 +4649,9 @@ tr.row-selected td:first-child {
   justify-content: space-between;
   list-style: none;
 }
+.lease-more-terms > .form-fields {
+  padding: 0 18px 18px;
+}
 .invoice-tech-details > summary::-webkit-details-marker {
   display: none;
 }
@@ -5570,7 +5611,7 @@ tr.row-selected td:first-child {
     border-bottom: 1px solid var(--line);
   }
   .property-unit-table td { padding: 0; border: 0; min-width: 0; }
-  .property-unit-table td[data-label='Unit'] { grid-column: 1 / -1; grid-row: 1; padding-right: 85px; }
+  .property-unit-table td[data-label='Room'] { grid-column: 1 / -1; grid-row: 1; padding-right: 85px; }
   .property-unit-table td[data-label='Availability'] { grid-column: 2; grid-row: 1; text-align: right; }
   .property-unit-table td[data-label='Default rent / deposit'] { grid-column: 1; grid-row: 2; text-align: left; }
   .property-unit-table td[data-label='Actions'] { grid-column: 2; grid-row: 2; }
@@ -5588,7 +5629,7 @@ tr.row-selected td:first-child {
   border-bottom: 1px solid var(--line);
 }
 .property-unit-table:has([data-wide-label]) td { padding: 0; border: 0; min-width: 0; }
-.property-unit-table:has([data-wide-label]) td[data-label='Unit'] { grid-column: 1 / -1; grid-row: 1; padding-right: 85px; }
+.property-unit-table:has([data-wide-label]) td[data-label='Room'] { grid-column: 1 / -1; grid-row: 1; padding-right: 85px; }
 .property-unit-table:has([data-wide-label]) td[data-label='Availability'] { grid-column: 2; grid-row: 1; text-align: right; }
 .property-unit-table:has([data-wide-label]) td[data-label='Default rent / deposit'] { grid-column: 1; grid-row: 2; text-align: left; }
 .property-unit-table:has([data-wide-label]) td[data-label='Actions'] { grid-column: 2; grid-row: 2; }
@@ -5860,3 +5901,443 @@ tr.row-selected td:first-child {
 .plan-feature-panel summary{min-height:44px;padding:12px 20px;cursor:pointer;font-weight:600}
 .plan-feature-panel summary:focus-visible{outline:3px solid var(--teal);outline-offset:-3px}
 .account-plan-editor .button{transition-property:border-color,transform}
+
+/* Landlord sidebar groups and workspace section tabs */
+.landlord-workspace .sidebar .nav-group {
+  margin: 0;
+  text-transform: uppercase;
+  padding-block: 12px 4px;
+}
+.nav-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 14px;
+  margin-top: 2px;
+}
+.nav-subitem {
+  font-size: 13.5px;
+  padding-block: 8px;
+}
+.landlord-workspace .sidebar .nav-sublist .nav-group {
+  padding-block-start: 7px;
+}
+.workspace-section-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--line, #dbe5e7);
+  margin: 0 0 18px;
+  padding-bottom: 8px;
+}
+.workspace-section-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted, #52666b);
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.workspace-section-tab:hover {
+  background: #edf5f2;
+  color: #0f2f2b;
+}
+.workspace-section-tab.active {
+  background: #e3f2ee;
+  color: #087a6d;
+  border-color: #b7ddd4;
+  font-weight: 600;
+}
+.workspace-section-tab:focus-visible {
+  outline: 3px solid var(--teal, #087a6d);
+  outline-offset: 2px;
+}
+.field-error {
+  display: block;
+  color: #b42318;
+  font-size: 12.5px;
+  font-weight: 500;
+  margin-top: 4px;
+}
+.field-has-error input,
+.field-has-error select,
+.field-has-error textarea {
+  border-color: #d92d20;
+}
+.report-advanced-panel {
+  border: 1px solid var(--line, #dbe5e7);
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: #f9fbfb;
+}
+.report-advanced-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #365057;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+/* Round 2 Part 3: Rooms table sorting and responsive layout */
+.rooms-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+}
+.rooms-sort-btn.active {
+  color: var(--teal, #087a6d);
+}
+.rooms-status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+@media (max-width: 760px) {
+  .rooms-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .rooms-table,
+  .rooms-table tbody,
+  .rooms-table tr,
+  .rooms-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .rooms-table tbody tr {
+    padding: 14px 12px;
+    border-bottom: 1px solid var(--line, #dbe5e7);
+  }
+  .rooms-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 0;
+    border: 0;
+    text-align: right;
+  }
+  .rooms-table td::before {
+    content: attr(data-label);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted, #52666b);
+    text-align: left;
+  }
+  .rooms-table td.numeric {
+    text-align: right;
+  }
+  .rooms-status-cell {
+    align-items: flex-end;
+  }
+}
+.building-advanced-filters {
+  margin: 0 23px 16px;
+}
+.building-advanced-filters summary {
+  width: fit-content;
+  padding-block: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.building-advanced-filters .form-grid {
+  max-width: 520px;
+}
+.building-table-card {
+  min-width: 0;
+}
+.building-table table {
+  min-width: 850px;
+}
+.building-name-link {
+  text-align: left;
+  font-weight: 600;
+}
+.building-ownership-heading {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.building-ownership-menu {
+  display: none;
+}
+@media (max-width: 760px) {
+  .building-table td:last-child, .building-table th:last-child {
+    position: sticky;
+    right: 0;
+    background: var(--surface, white);
+    box-shadow: -1px 0 var(--line);
+  }
+  .building-ownership-actions {
+    display: none;
+  }
+  .building-ownership-menu {
+    display: block;
+  }
+  .building-ownership-menu .app-action-dropdown {
+    position: static;
+    margin-top: 4px;
+  }
+}
+
+
+/* Part 4 — Resumable Unassign tenant flow */
+.unassign-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.unassign-subtable {
+  overflow-x: auto;
+  margin: 0.75rem 0;
+}
+
+.unassign-subtable table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.unassign-subtable th,
+.unassign-subtable td {
+  padding: 0.5rem 0.625rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.unassign-deposit-form {
+  margin-top: 1rem;
+  padding: 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle, #f8fafc);
+}
+
+.unassign-gates,
+.unassign-checks {
+  margin-bottom: 1rem;
+}
+
+.unassign-gates h4,
+.unassign-checks h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+.unassign-gate-list,
+.unassign-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.unassign-gate-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.unassign-gate-list li p {
+  margin: 0.125rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.unassign-checks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.unassign-check-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.875rem;
+}
+
+.unassign-check-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+
+/* Rooms primary action + stacked secondary details */
+.rooms-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.rooms-cell-stack-end {
+  align-items: flex-end;
+}
+
+.rooms-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .rooms-cell-stack-end {
+    align-items: flex-start;
+  }
+  .rooms-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+
+/* Part 5 — Tenants table & Notification preferences */
+.tenant-name-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.tenant-name-link:hover strong {
+  text-decoration: underline;
+}
+
+.tenant-notif-prefs {
+  margin: 0.5rem 0;
+  padding: 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.tenant-notif-prefs legend {
+  padding: 0 0.375rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 760px) {
+  .tenants-table thead {
+    display: none;
+  }
+  .tenants-table,
+  .tenants-table tbody,
+  .tenants-table tr,
+  .tenants-table td {
+    display: block;
+    width: 100%;
+  }
+  .tenants-table tr {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem;
+    margin-bottom: 0.75rem;
+    background: var(--surface, #fff);
+  }
+  .tenants-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.35rem 0;
+    border-bottom: 0;
+    text-align: right;
+  }
+  .tenants-table td::before {
+    content: attr(data-label);
+    font-weight: 500;
+    color: var(--muted, #64748b);
+    text-align: left;
+    flex-shrink: 0;
+  }
+}
+
+
+.btn-compact {
+  padding: 0.35rem 0.65rem !important;
+  font-size: 0.8125rem !important;
+  min-height: 32px !important;
+}
+
+
+.tenants-table th,
+.tenants-table td {
+  padding: 0.65rem 0.55rem;
+  font-size: 0.84rem;
+}
+
+.tenants-table td[data-label='Email'] {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+/* Tenant detail 5-tab bar */
+.tenant-detail-sheet .app-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.tenant-detail-sheet .app-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted, #475569);
+  cursor: pointer;
+}
+
+.tenant-detail-sheet .app-tab:hover {
+  background: var(--surface-subtle, #f1f5f9);
+  color: var(--text, #0f172a);
+}
+
+.tenant-detail-sheet .app-tab.active {
+  background: #e6f4ef;
+  border-color: #a7dfd0;
+  color: #0b6b53;
+}

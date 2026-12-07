@@ -36,7 +36,7 @@ const readCodes = [
   'tenants.invite',
 ];
 const columns =
-  't.id,t.full_name AS "fullName",t.phone,t.email,t.preferred_channel AS "preferredChannel",t.language,t.state,t.current_identity_id AS "currentIdentityId",t.version,t.archived_at AS "archivedAt"';
+  't.id,t.full_name AS "fullName",t.phone,t.email,t.preferred_channel AS "preferredChannel",t.language,t.state,t.current_identity_id AS "currentIdentityId",t.version,t.archived_at AS "archivedAt",t.contact_person_name AS "contactPersonName",t.contact_person_phone AS "contactPersonPhone",t.contact_person_email AS "contactPersonEmail"';
 export class TenantsService {
   readonly policy = new Policy();
   constructor(
@@ -202,12 +202,13 @@ export class TenantsService {
     return this.db.tx(async (tx) => {
       await this.scope(tx, ctx);
       if (ctx.contextType !== 'membership' || ctx.role === 'coowner') throw denied();
+      const principal = await this.principal(tx, ctx);
       const all = await this.can(tx, ctx, readCodes);
       const rows = (
         await tx.query(
           'SELECT ' +
             columns +
-            " FROM tenants t WHERE t.account_id=$1 AND ($2::uuid IS NULL OR t.id>$2::uuid) AND ($3::boolean OR t.archived_at IS NULL) AND ($4::text IS NULL OR t.state=$4) AND ($5::text IS NULL OR position(lower($5) in lower(t.full_name||' '||coalesce(t.phone,'')||' '||coalesce(t.email,'')))>0) AND ($6::boolean OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=t.account_id AND g.membership_id=$7 AND g.permission_code=ANY($8::text[]) AND (g.resource_id IS NULL OR g.resource_id=t.id))) ORDER BY t.id LIMIT 100",
+            " FROM tenants t WHERE t.account_id=$1 AND ($2::uuid IS NULL OR t.id>$2::uuid) AND ($3::boolean OR t.archived_at IS NULL) AND ($4::text IS NULL OR t.state=$4) AND ($5::text IS NULL OR position(lower($5) in lower(t.full_name||' '||coalesce(t.phone,'')||' '||coalesce(t.email,'')||' '||coalesce(t.contact_person_name,'')))>0) AND ($6::boolean OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=t.account_id AND g.membership_id=$7 AND g.permission_code=ANY($8::text[]) AND (g.resource_id IS NULL OR g.resource_id=t.id))) ORDER BY t.id LIMIT 100",
           [
             ctx.accountId,
             f.after ?? null,
@@ -220,7 +221,163 @@ export class TenantsService {
           ],
         )
       ).rows;
-      return { items: rows, nextAfter: rows.length === 100 ? rows.at(-1)!.id : null };
+
+      if (!rows.length) {
+        return { items: [], nextAfter: null };
+      }
+
+      const tenantIds = rows.map((r: any) => r.id as string);
+      const canReadAllLeases =
+        principal ||
+        (await this.can(tx, ctx, ['leases.read', 'leases.manage', 'properties.read', 'properties.manage']));
+      const canReadAllBalances =
+        principal ||
+        (await this.can(tx, ctx, ['invoices.read', 'invoices.manage', 'payments.read', 'payments.record']));
+      const canManageAll = principal || (await this.can(tx, ctx, ['tenants.manage']));
+      const canInviteAll = principal || (await this.can(tx, ctx, ['tenants.invite']));
+      const canRecordPayAll = principal || (await this.can(tx, ctx, ['payments.record']));
+      const canAssignAll = principal || (await this.can(tx, ctx, ['leases.manage']));
+
+      // Scoped active leases (current Building & Room)
+      const leaseRows = (
+        await tx.query(
+          `SELECT l.tenant_id AS "tenantId", l.id AS "leaseId", l.property_id AS "propertyId",
+                  p.name AS "propertyName", l.unit_id AS "unitId", u.name AS "unitName", l.currency
+           FROM leases l
+           JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id
+           JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id
+           WHERE l.account_id=$1
+             AND l.tenant_id=ANY($2::uuid[])
+             AND l.state='active'
+             AND ($3::boolean OR EXISTS(
+               SELECT 1 FROM membership_grants g
+               WHERE g.account_id=l.account_id AND g.membership_id=$4
+                 AND g.permission_code IN('leases.read','leases.manage','properties.read','properties.manage')
+                 AND (g.resource_id IS NULL OR g.resource_id=l.property_id)
+             ))
+           ORDER BY l.start_on DESC, l.id DESC`,
+          [ctx.accountId, tenantIds, canReadAllLeases, ctx.contextId],
+        )
+      ).rows;
+      const leaseByTenant = new Map<string, any>();
+      for (const lr of leaseRows) {
+        if (!leaseByTenant.has(lr.tenantId)) leaseByTenant.set(lr.tenantId, lr);
+      }
+
+      // Scoped unpaid balances grouped by currency
+      const balRows = (
+        await tx.query(
+          `SELECT i.tenant_id AS "tenantId", i.currency, SUM(v.balance) AS "amountDue"
+           FROM rent_invoices i
+           JOIN invoice_balance_projection v ON v.account_id=i.account_id AND v.invoice_id=i.id
+           WHERE i.account_id=$1
+             AND i.tenant_id=ANY($2::uuid[])
+             AND i.document_state='issued'
+             AND v.balance > 0
+             AND ($3::boolean OR EXISTS(
+               SELECT 1 FROM membership_grants g
+               WHERE g.account_id=i.account_id AND g.membership_id=$4
+                 AND g.permission_code IN('invoices.read','invoices.manage','payments.read','payments.record')
+                 AND (g.resource_id IS NULL OR g.resource_id=i.property_id)
+             ))
+           GROUP BY i.tenant_id, i.currency
+           ORDER BY i.currency`,
+          [ctx.accountId, tenantIds, canReadAllBalances, ctx.contextId],
+        )
+      ).rows;
+      const balancesByTenant = new Map<string, Array<{ currency: string; amountDue: string }>>();
+      for (const br of balRows) {
+        const list = balancesByTenant.get(br.tenantId) ?? [];
+        list.push({ currency: br.currency, amountDue: String(br.amountDue ?? '0') });
+        balancesByTenant.set(br.tenantId, list);
+      }
+
+      // Scoped tenant-level grants (manage / invite)
+      const grantRows =
+        principal || (canManageAll && canInviteAll)
+          ? []
+          : (
+              await tx.query(
+                `SELECT resource_id AS "resourceId", permission_code AS "permissionCode"
+                 FROM membership_grants
+                 WHERE account_id=$1 AND membership_id=$2
+                   AND permission_code IN('tenants.manage','tenants.invite')
+                   AND (resource_id IS NULL OR resource_id=ANY($3::uuid[]))`,
+                [ctx.accountId, ctx.contextId, tenantIds],
+              )
+            ).rows;
+      const manageSet = new Set<string>();
+      const inviteSet = new Set<string>();
+      for (const g of grantRows) {
+        if (g.permissionCode === 'tenants.manage' && g.resourceId) manageSet.add(g.resourceId);
+        if (g.permissionCode === 'tenants.invite' && g.resourceId) inviteSet.add(g.resourceId);
+      }
+
+      // Scoped portal links & pending invitations
+      const linkRows = (
+        await tx.query(
+          `SELECT tenant_id AS "tenantId", id, state, grant_version AS version
+           FROM tenant_links
+           WHERE account_id=$1 AND tenant_id=ANY($2::uuid[])`,
+          [ctx.accountId, tenantIds],
+        )
+      ).rows;
+      const invRows = (
+        await tx.query(
+          `SELECT tenant_id AS "tenantId", id, state, expires_at AS "expiresAt"
+           FROM tenant_portal_invitations
+           WHERE account_id=$1 AND tenant_id=ANY($2::uuid[])
+             AND state='pending'`,
+          [ctx.accountId, tenantIds],
+        )
+      ).rows;
+
+      const activeLinkByTenant = new Map<string, { id: string; version: number }>();
+      const revokedLinkTenants = new Set<string>();
+      for (const l of linkRows) {
+        if (l.state === 'active') activeLinkByTenant.set(l.tenantId, { id: l.id, version: Number(l.version) });
+        else if (l.state === 'revoked') revokedLinkTenants.add(l.tenantId);
+      }
+      const pendingInviteTenants = new Set<string>();
+      const nowMs = Date.now();
+      for (const inv of invRows) {
+        if (new Date(inv.expiresAt).getTime() > nowMs) pendingInviteTenants.add(inv.tenantId);
+      }
+
+      const items = rows.map((r: any) => {
+        const activeLease = leaseByTenant.get(r.id) ?? null;
+        const canInvite = canInviteAll || inviteSet.has(r.id);
+        const activeLink = activeLinkByTenant.get(r.id) ?? null;
+        let portalStatus: 'active' | 'invited' | 'revoked' | 'not_invited' | null = null;
+        if (canInvite) {
+          if (activeLink) portalStatus = 'active';
+          else if (pendingInviteTenants.has(r.id)) portalStatus = 'invited';
+          else if (revokedLinkTenants.has(r.id)) portalStatus = 'revoked';
+          else portalStatus = 'not_invited';
+        }
+        return {
+          ...r,
+          contactPersonName: r.contactPersonName ?? null,
+          contactPersonPhone: r.contactPersonPhone ?? null,
+          contactPersonEmail: r.contactPersonEmail ?? null,
+          currentLeaseId: activeLease?.leaseId ?? null,
+          currentPropertyId: activeLease?.propertyId ?? null,
+          currentPropertyName: activeLease?.propertyName ?? null,
+          currentUnitId: activeLease?.unitId ?? null,
+          currentUnitName: activeLease?.unitName ?? null,
+          currentCurrency: activeLease?.currency ?? null,
+          balances: balancesByTenant.get(r.id) ?? [],
+          portalStatus,
+          activePortalLinkId: canInvite ? (activeLink?.id ?? null) : null,
+          activePortalLinkVersion: canInvite ? (activeLink?.version ?? null) : null,
+          canManage: canManageAll || manageSet.has(r.id),
+          canInvite,
+          canRecordPayment: canRecordPayAll,
+          canAssignLease: canAssignAll,
+        };
+      });
+
+      return { items, nextAfter: rows.length === 100 ? rows.at(-1)!.id : null };
     }, ctx.accountId);
   }
   async detail(ctx: Context, id: string) {
@@ -284,7 +441,7 @@ export class TenantsService {
             [ctx.accountId, id, input.fullName],
           );
           await tx.query(
-            'INSERT INTO tenants(id,account_id,resource_id,full_name,phone,email,preferred_channel,language) VALUES($1,$2,$1,$3,$4,$5,$6,$7)',
+            'INSERT INTO tenants(id,account_id,resource_id,full_name,phone,email,preferred_channel,language,contact_person_name,contact_person_phone,contact_person_email) VALUES($1,$2,$1,$3,$4,$5,$6,$7,$8,$9,$10)',
             [
               id,
               ctx.accountId,
@@ -293,6 +450,9 @@ export class TenantsService {
               input.email || null,
               input.preferredChannel,
               input.language,
+              input.contactPersonName ?? null,
+              input.contactPersonPhone ?? null,
+              input.contactPersonEmail ?? null,
             ],
           );
           await this.saveIdentifiers(tx, ctx, id, input);
@@ -331,8 +491,20 @@ export class TenantsService {
           const row = await this.row(tx, ctx, id, true);
           this.mutable(row);
           this.version(row.version, version);
+          const nextContactName =
+            input.contactPersonName === undefined
+              ? (row.contactPersonName ?? null)
+              : input.contactPersonName;
+          const nextContactPhone =
+            input.contactPersonPhone === undefined
+              ? (row.contactPersonPhone ?? null)
+              : input.contactPersonPhone;
+          const nextContactEmail =
+            input.contactPersonEmail === undefined
+              ? (row.contactPersonEmail ?? null)
+              : input.contactPersonEmail;
           await tx.query(
-            'UPDATE tenants SET full_name=$3,phone=$4,email=$5,preferred_channel=$6,language=$7,version=version+1,updated_at=now() WHERE account_id=$1 AND id=$2',
+            'UPDATE tenants SET full_name=$3,phone=$4,email=$5,preferred_channel=$6,language=$7,contact_person_name=$8,contact_person_phone=$9,contact_person_email=$10,version=version+1,updated_at=now() WHERE account_id=$1 AND id=$2',
             [
               ctx.accountId,
               id,
@@ -341,6 +513,9 @@ export class TenantsService {
               input.email || null,
               input.preferredChannel,
               input.language,
+              nextContactName,
+              nextContactPhone,
+              nextContactEmail,
             ],
           );
           await tx.query(

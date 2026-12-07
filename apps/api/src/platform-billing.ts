@@ -304,7 +304,7 @@ export class PlatformBillingService {
           throw new Problem(
             409,
             'LIMIT_REDUCTION_CONFIRMATION_REQUIRED',
-            `${affected.length} subscribed account(s) currently exceed ${next.unitLimit} active units. Confirm to proceed.`,
+            `${affected.length} subscribed account(s) currently exceed ${next.unitLimit} active rooms. Confirm to proceed.`,
           );
         }
       }

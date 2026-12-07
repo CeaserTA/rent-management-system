@@ -80,7 +80,7 @@ export function PlatformOverview({
       <div className="between" style={{ marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <PageHeading
           title="Platform Overview"
-          description="High-level summary of landlord accounts, registered units, subscriptions, and incoming enquiries across the system."
+          description="High-level summary of landlord accounts, registered rooms, subscriptions, and incoming enquiries across the system."
         />
         <Button variant="secondary" onClick={() => void load()}>
           Refresh
@@ -111,7 +111,7 @@ export function PlatformOverview({
                 onClick: () => onNavigate('accounts'),
               },
               {
-                label: 'Total Active Units',
+                label: 'Total Active Rooms',
                 value: m.totalActiveUnits,
                 sub: `Across ${m.totalBuildings} building(s) · ${m.totalTenants} tenant(s)`,
                 icon: Home,
@@ -200,7 +200,7 @@ export function PlatformOverview({
                 columns={[
                   { label: 'Account', render: (a) => <strong>{a.name}</strong> },
                   { label: 'Plan', render: (a) => a.planName },
-                  { label: 'Units', render: (a) => String(a.activeUnits) },
+                  { label: 'Rooms', render: (a) => String(a.activeUnits) },
                   {
                     label: 'Status',
                     render: (a) => (

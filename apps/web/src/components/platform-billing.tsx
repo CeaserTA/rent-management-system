@@ -75,7 +75,7 @@ type AuditRow = {
 };
 
 const INCLUDED_FEATURES = [
-  'Building and unit management',
+  'Building and room management',
   'Tenant and lease management',
   'Rent billing and collection',
   'Deposits and expenses',
@@ -339,7 +339,7 @@ export function PlatformBilling() {
             subTab === 'plans'
               ? 'Create and manage the pricing tiers offered to landlords. Every plan includes all platform features.'
               : subTab === 'subscriptions'
-                ? 'Manage individual landlord subscriptions, unit overrides, and manual renewals across the platform.'
+                ? 'Manage individual landlord subscriptions, room overrides, and manual renewals across the platform.'
                 : subTab === 'preview'
                   ? 'Review the pricing and details shown for active plans.'
                   : subTab === 'settings'
@@ -457,7 +457,7 @@ export function PlatformBilling() {
                           ? `${plan.currency} ${plan.priceYearly.toLocaleString('en')} / yr`
                           : 'Not set',
                     ],
-                    ['Active unit limit', plan.unitLimit === null ? 'Unlimited' : `${plan.unitLimit} units`],
+                    ['Active room limit', plan.unitLimit === null ? 'Unlimited' : `${plan.unitLimit} ${plan.unitLimit === 1 ? 'room' : 'rooms'}`],
                     ['All features', 'Included'],
                     ['Currency', plan.currency],
                     ['Subscribers', String(plan.subscriberCount)],
@@ -552,7 +552,7 @@ export function PlatformBilling() {
             {[
               { label: 'Total Subscriptions', value: subStats.total, icon: Briefcase, tint: '#eef2ff', color: '#4338ca' },
               { label: 'Active / Trial', value: subStats.activeOrTrial, icon: CheckCircle2, tint: '#e7f6f2', color: '#087a6d' },
-              { label: 'Near Unit Limit', value: subStats.nearLimit, icon: AlertTriangle, tint: '#fff7ed', color: '#c2410c' },
+              { label: 'Near Room Limit', value: subStats.nearLimit, icon: AlertTriangle, tint: '#fff7ed', color: '#c2410c' },
               { label: 'Past Due / Cancelled', value: subStats.pastDueOrCancelled, icon: XCircle, tint: '#fef2f2', color: '#b91c1c' },
             ].map((kpi) => {
               const Icon = kpi.icon;
@@ -625,7 +625,7 @@ export function PlatformBilling() {
                   ),
                 },
                 {
-                  label: 'Units Used',
+                  label: 'Rooms Used',
                   render: (s) => (
                     <span>
                       {s.usage} / {s.effectiveLimit === null ? 'Unlimited' : s.effectiveLimit}
@@ -704,7 +704,7 @@ export function PlatformBilling() {
                         color: dark ? '#e6f4f1' : '#294a40',
                       }}
                     >
-                      {plan.unitLimit === null ? 'Unlimited units' : `Up to ${plan.unitLimit} units`}
+                      {plan.unitLimit === null ? 'Unlimited rooms' : `Up to ${plan.unitLimit} ${plan.unitLimit === 1 ? 'room' : 'rooms'}`}
                     </span>
                   </div>
                   {dark ? (
@@ -747,7 +747,7 @@ export function PlatformBilling() {
             })}
           </div>
           <p className="muted" style={{ marginTop: 14, fontSize: 12.5 }}>
-            All units count toward your limit, whether vacant or occupied. When you reach your limit, we&apos;ll prompt
+            All rooms count toward your limit, whether vacant or occupied. When you reach your limit, we&apos;ll prompt
             you to upgrade.
           </p>
         </Card>
@@ -886,7 +886,7 @@ export function PlatformBilling() {
       {creating && (
         <Drawer
           title="Create subscription plan"
-          description="Add a new unit-based plan tier. Active plan limits must increase with sort order."
+          description="Add a new room-based plan tier. Active plan limits must increase with sort order."
           onClose={() => setCreating(false)}
         >
           <div className="form-fields">
@@ -906,10 +906,10 @@ export function PlatformBilling() {
                 checked={newPlan.unlimited}
                 onChange={(e) => setNewPlan({ ...newPlan, unlimited: e.target.checked })}
               />{' '}
-              Unlimited active units
+              Unlimited active rooms
             </label>
             {!newPlan.unlimited && (
-              <Field label="Active unit limit">
+              <Field label="Active room limit">
                 <Input type="number" min={1} value={newPlan.unitLimit} onChange={(e) => setNewPlan({ ...newPlan, unitLimit: e.target.value })} />
               </Field>
             )}
@@ -975,8 +975,8 @@ export function PlatformBilling() {
             {lowerConfirm && (
               <Alert tone="error">
                 <strong>Confirm limit reduction:</strong> {lowerConfirm.affectedCount} subscribed account(s) currently
-                exceed the new unit limit (
-                {lowerConfirm.affectedAccounts.map((a) => `${a.accountName}: ${a.activeUnits} units`).join(', ')}).
+                exceed the new room limit (
+                {lowerConfirm.affectedAccounts.map((a) => `${a.accountName}: ${a.activeUnits} ${a.activeUnits === 1 ? 'room' : 'rooms'}`).join(', ')}).
                 <div className="inline-actions" style={{ marginTop: 8 }}>
                   <Button disabled={busy} onClick={() => void savePlanEdit(editing, true)}>
                     Confirm &amp; lower limit
@@ -999,10 +999,10 @@ export function PlatformBilling() {
                 checked={editing.unitLimit === null}
                 onChange={(e) => setEditing({ ...editing, unitLimit: e.target.checked ? null : 30 })}
               />{' '}
-              Unlimited active units
+              Unlimited active rooms
             </label>
             {editing.unitLimit !== null && (
-              <Field label="Active unit limit">
+              <Field label="Active room limit">
                 <Input
                   type="number"
                   min={1}

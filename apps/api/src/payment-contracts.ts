@@ -1,11 +1,14 @@
 import { z } from 'zod';
 import { businessDate } from './property-contracts.js';
+import { paymentMethods } from './payment-methods.js';
 
 const amount = z.string().regex(/^(0|[1-9]\d{0,15})(\.\d{1,4})?$/);
 
 export const recordCashInput = z
   .object({
     leaseId: z.uuid(),
+    invoiceId: z.uuid().optional(),
+    method: z.enum(paymentMethods).optional(),
     amount,
     receivedAt: businessDate,
     reference: z.string().trim().max(150).optional(),
@@ -30,7 +33,7 @@ export const recordCashInput = z
     confirmed: z.literal(true),
   })
   .strict()
-  .refine((x) => Number(x.amount) > 0, 'Amount must be positive.')
+  .refine((x) => Number(x.amount) > 0, { path: ['amount'], message: 'Amount must be greater than zero.' })
   .refine(
     (x) =>
       x.purpose !== 'advance' ||
@@ -48,7 +51,7 @@ export const refundInput = z
     confirmed: z.literal(true),
   })
   .strict()
-  .refine((x) => Number(x.amount) > 0, 'Amount must be positive.');
+  .refine((x) => Number(x.amount) > 0, { path: ['amount'], message: 'Amount must be greater than zero.' });
 
 export const paymentReversalInput = z
   .object({
@@ -71,14 +74,14 @@ export const depositEntryInput = z
     confirmed: z.literal(true),
   })
   .strict()
-  .refine((x) => Number(x.amount) > 0, 'Amount must be positive.')
+  .refine((x) => Number(x.amount) > 0, { path: ['amount'], message: 'Amount must be greater than zero.' })
   .refine(
     (x) => x.type !== 'receipt' || x.receiptMethod === 'cash',
     'Receipt requires cash method.',
   )
   .refine(
     (x) => x.type === 'receipt' || (Boolean(x.reason) && x.reason!.length >= 3),
-    'Deduction and refund require a reason.',
+    { path: ['reason'], message: 'Deduction and refund require a reason (at least 3 characters).' },
   );
 
 export const depositRenewalTransferInput = z
@@ -90,7 +93,7 @@ export const depositRenewalTransferInput = z
     confirmed: z.literal(true),
   })
   .strict()
-  .refine((x) => Number(x.amount) > 0, 'Amount must be positive.')
+  .refine((x) => Number(x.amount) > 0, { path: ['amount'], message: 'Amount must be greater than zero.' })
   .refine((x) => x.fromLeaseId !== x.toLeaseId, 'Source and destination lease must differ.');
 
 export const moveOutReviewCheckInput = z

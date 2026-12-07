@@ -46,7 +46,7 @@ test('REP-001 ACC-010 LP-11 LP-39: a new landlord automatically opens the real o
   await expect(main(page).getByText('No buildings in this currency', { exact: true })).toBeVisible();
   await expect(page.locator('.metric')).toHaveCount(4);
   await expect(page.locator('.metric').filter({ hasText: 'Cash received' }).locator('strong')).toContainText('0');
-  await expect(page.locator('.metric').filter({ hasText: 'Occupancy' })).toContainText('0 of 0 units');
+  await expect(page.locator('.metric').filter({ hasText: 'Occupancy' })).toContainText('0 of 0 rooms');
   await expect(page.getByText('Connection status', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Frontend preview', { exact: false })).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Preview role' })).toHaveCount(0);
@@ -153,7 +153,7 @@ test('AUTH-004 ACC-006 LP-11 LP-39: every landlord sidebar page opens its connec
   await page.getByRole('combobox', { name: 'Authorized landlord account', exact: true }).selectOption({ label: accountName + ' · landlord' });
   const pages = [
     ['Tenants', 'Add tenant'], ['Leases', 'Create lease'], ['Invoices', 'Refresh invoices'],
-    ['Cash records', 'Record cash payment'], ['Deposits', 'Security deposits'], ['Expenses', 'Confirm & authorize expense'],
+    ['Cash records', 'Record payment'], ['Deposits', 'Security deposits'], ['Expenses', 'Confirm & authorize expense'],
     ['Approvals', 'Expense approvals'], ['Move-outs', 'Move-out financial closure'], ['Reports', 'Export'],
     ['Notifications', 'Save SMS config'], ['Team & access', 'Invite member'], ['Activity & audit', 'Recent activity'], ['Settings', 'Edit landlord profile'],
   ];

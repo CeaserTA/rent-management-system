@@ -340,7 +340,7 @@ mariaTest('Override beats plan limit, undersized downgrade/override is rejected,
   // Override below current usage (25 < 30) is rejected with exact excess count (5)
   await assert.rejects(
     accounts.assignPlan(opCtx, accountId, { version: 1, planId: 'starter', unitLimitOverride: 25, months: 1, reason: 'Too small' }, `small-${randomUUID()}`, randomUUID()),
-    (err) => err.status === 409 && err.code === 'PLAN_LIMIT_TOO_SMALL' && /5 units/.test(err.message),
+    (err) => err.status === 409 && err.code === 'PLAN_LIMIT_TOO_SMALL' && /5 rooms/.test(err.message),
   );
 
   // Override above plan limit (32) beats Starter's 30-unit limit
@@ -352,7 +352,7 @@ mariaTest('Override beats plan limit, undersized downgrade/override is rejected,
   // Removing override (null) while at 31 units on Starter (30) is rejected saying 1 unit exceeds limit
   await assert.rejects(
     accounts.assignPlan(opCtx, accountId, { version: updated.version, planId: 'starter', unitLimitOverride: null, months: 1, reason: 'Drop override' }, `drop-${randomUUID()}`, randomUUID()),
-    (err) => err.status === 409 && err.code === 'PLAN_LIMIT_TOO_SMALL' && /1 units/.test(err.message),
+    (err) => err.status === 409 && err.code === 'PLAN_LIMIT_TOO_SMALL' && /1 room\./.test(err.message),
   );
 
   // Assigning Enterprise makes effectiveLimit null (unlimited)

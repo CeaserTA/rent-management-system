@@ -5,6 +5,7 @@ import { Download, FileSpreadsheet, FileText } from 'lucide-react';
 import {
   financeClient,
   formatDepositSummaryRows,
+  paymentLeaseLabels,
   type ConnectedPayment,
   type DepositSummaryResponse,
 } from '@/lib/finance-client';
@@ -14,6 +15,8 @@ import {
   formatMoney,
   isCompleteIsoDate,
 } from '@/lib/display';
+import { paymentMethodLabel } from '@/lib/payment-methods';
+import { RecordPaymentDrawer, RecordPaymentForm, usePaymentOptions } from './record-payment';
 import {
   ActionMenu,
   Alert,
@@ -25,9 +28,11 @@ import {
   DateInput,
   DateRangeField,
   DisabledActionHint,
+  Drawer,
   Empty,
   Field,
   FilterBar,
+  Form,
   Input,
   KV,
   RefreshButton,
@@ -64,6 +69,8 @@ export function FinanceWorkspace({
   onChanged,
   view = 'all',
   planFeatures,
+  timezone = 'UTC',
+  canWritePayments = true,
 }: {
   accountId: string;
   leases: LeaseOption[];
@@ -72,14 +79,13 @@ export function FinanceWorkspace({
   onChanged?: () => void;
   view?: 'all' | 'payments' | 'deposits' | 'move-outs';
   planFeatures?:string[];
+  timezone?: string;
+  canWritePayments?: boolean;
 }) {
   const included=(feature:string)=>!planFeatures||planFeatures.includes(feature);
+  const paymentOptions = usePaymentOptions(accountId, role !== 'coowner' && included('cash_records') && (view === 'all' || view === 'payments'));
   const [payments, setPayments] = useState<ConnectedPayment[]>([]);
   const [leaseId, setLeaseId] = useState(leases[0]?.id ?? '');
-  const [cashAmount, setCashAmount] = useState('');
-  const [cashDate, setCashDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [cashRef, setCashRef] = useState('');
-  const [cashNotes, setCashNotes] = useState('');
   const [filterLeaseId, setFilterLeaseId] = useState('');
   const [filterState, setFilterState] = useState('');
   const [filterFrom, setFilterFrom] = useState('');
@@ -88,14 +94,23 @@ export function FinanceWorkspace({
   const [depType, setDepType] = useState<'receipt' | 'deduction' | 'refund'>('receipt');
   const [depAmount, setDepAmount] = useState('');
   const [depReason, setDepReason] = useState('');
+  const [depConfirmed, setDepConfirmed] = useState(false);
   const [vacateDate, setVacateDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [debtDisposition, setDebtDisposition] = useState<'none' | 'carry_as_debt' | 'write_off'>(
     'none',
   );
   const [moveOutReason, setMoveOutReason] = useState('');
+  const [moveOutConfirmed, setMoveOutConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [reversing, setReversing] = useState<ConnectedPayment | null>(null);
+  const [reversedPrompt, setReversedPrompt] = useState<{
+    receiptNumber: string;
+    leaseId: string;
+    tenantName?: string;
+  } | null>(null);
+  const [correctedLeaseId, setCorrectedLeaseId] = useState<string | null>(null);
 
   const dateFilterTimer = useRef<number | null>(null);
   const leaseMetaRef = useRef<
@@ -233,53 +248,12 @@ export function FinanceWorkspace({
     if (included('deposits')&&leaseId && (view === 'all' || view === 'deposits')) void loadDeposit(leaseId);
   }, [accountId, leaseId, refreshVersion,planFeatures]);
 
-  async function handleRecordCash() {
-    if (!leaseId || !cashAmount) return;
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      const res = await financeClient.recordCash(accountId, {
-        leaseId,
-        amount: cashAmount,
-        receivedAt: cashDate,
-        reference: cashRef || undefined,
-        notes: cashNotes || undefined,
-        confirmed: true,
-      });
-      const receiptNo = 'payment' in res ? res.payment.receiptNumber : res.receiptNumber;
-      setMessage(`Cash receipt ${receiptNo} posted and allocated.`);
-      setCashAmount('');
-      setCashRef('');
-      setCashNotes('');
-      await loadPayments();
-      onChanged?.();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleApplyCredit() {
-    if (!leaseId) return;
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      await financeClient.applyCredit(accountId, leaseId);
-      setMessage('Ordinary credit carryforward applied to open invoices.');
-      await loadPayments();
-      onChanged?.();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const depNeedsConfirmation = depType === 'deduction' || depType === 'refund';
 
   async function handleDepositEntry() {
     if (!leaseId || !depAmount) return;
+    const trimmedReason = depReason.trim();
+    if (depNeedsConfirmation && (trimmedReason.length < 3 || !depConfirmed)) return;
     setBusy(true);
     setError('');
     setMessage('');
@@ -289,12 +263,19 @@ export function FinanceWorkspace({
         type: depType,
         amount: depAmount,
         receiptMethod: depType === 'receipt' ? 'cash' : undefined,
-        reason: depReason || `${depType} recorded`,
+        reason: trimmedReason || 'Security deposit received',
         confirmed: true,
       });
-      setMessage(`Deposit ${depType} recorded.`);
+      setMessage(
+        depType === 'receipt'
+          ? 'Security deposit receipt recorded.'
+          : depType === 'deduction'
+            ? 'Deposit deduction recorded.'
+            : 'Deposit refund recorded.',
+      );
       setDepAmount('');
       setDepReason('');
+      setDepConfirmed(false);
       await loadDeposit(leaseId);
       onChanged?.();
     } catch (e) {
@@ -305,19 +286,24 @@ export function FinanceWorkspace({
   }
 
   async function handleCompleteMoveOut() {
-    if (!leaseId || !moveOutReason) return;
+    if (!leaseId || moveOutReason.trim().length < 3 || !moveOutConfirmed) return;
     setBusy(true);
     setError('');
     setMessage('');
     try {
       await financeClient.completeMoveOut(accountId, leaseId, {
-        actualVacatingOn: vacateDate,
-        residualDebtDisposition: debtDisposition,
-        reason: moveOutReason,
+        outcome: moveOutReason.trim(),
+        residualDebtDisposition:
+          debtDisposition === 'carry_as_debt'
+            ? 'carried_over'
+            : debtDisposition === 'write_off'
+              ? 'written_off'
+              : 'none',
         confirmed: true,
       });
-      setMessage('Move-out financial closure completed and unit released.');
+      setMessage('Move-out financial closure completed and room released.');
       setMoveOutReason('');
+      setMoveOutConfirmed(false);
       onChanged?.();
     } catch (e) {
       setError((e as Error).message);
@@ -336,94 +322,44 @@ export function FinanceWorkspace({
       isCompleteIsoDate(filterTo) &&
       filterTo < filterFrom,
   );
-  const recordCashDisabledReason = !leaseId
-    ? 'Select a lease to record a cash payment.'
-    : !cashAmount
-      ? 'Enter an amount to record a payment.'
-      : undefined;
 
   return (
     <section className="finance-workspace">
       {error && <Alert tone="error">{error}</Alert>}
       {message && <Alert tone="success">{message}</Alert>}
+      {reversedPrompt && (
+        <Alert tone="success">
+          <div className="between" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span>
+              Receipt <strong>{reversedPrompt.receiptNumber}</strong> has been reversed and remains
+              in history. Affected invoice balances have been refreshed.
+            </span>
+            {canWritePayments && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setCorrectedLeaseId(reversedPrompt.leaseId)}
+              >
+                Record corrected payment
+              </Button>
+            )}
+          </div>
+        </Alert>
+      )}
 
       {included('cash_records')&&(view === 'all' || view === 'payments') && (
         <>
-          <Card
-            title="Record cash payment"
-            subtitle="Post a cash receipt and allocate it oldest-first against issued invoices on the selected lease."
-          >
-            <div className="app-inline-form-grid">
-              <Field label="Lease">
-                <Select
-                  value={leaseId}
-                  onChange={(e) => setLeaseId(e.target.value)}
-                  disabled={busy}
-                >
-                  <option value="">Select lease…</option>
-                  {leases.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {formatLeaseResourceName(l, leaseMetaRef.current.get(l.id))}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Cash amount">
-                <Input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={cashAmount}
-                  onChange={(e) => setCashAmount(e.target.value)}
-                  placeholder="0"
-                  disabled={busy}
-                />
-              </Field>
-              <DateInput
-                label="Received date"
-                value={cashDate}
-                onChange={setCashDate}
-                disabled={busy}
-              />
-              <Field label="Reference">
-                <Input
-                  value={cashRef}
-                  onChange={(e) => setCashRef(e.target.value)}
-                  placeholder="Optional receipt ref"
-                  disabled={busy}
-                />
-              </Field>
-              <Field label="Notes">
-                <Input
-                  value={cashNotes}
-                  onChange={(e) => setCashNotes(e.target.value)}
-                  placeholder="Optional payment note"
-                  disabled={busy}
-                />
-              </Field>
-              <div className="app-inline-form-actions">
-                <DisabledActionHint
-                  disabled={busy || !leaseId || !cashAmount}
-                  reason={!busy ? recordCashDisabledReason : undefined}
-                >
-                  <Button
-                    onClick={() => void handleRecordCash()}
-                    disabled={busy || !leaseId || !cashAmount}
-                    disabledReason={recordCashDisabledReason}
-                  >
-                    Record cash payment
-                  </Button>
-                </DisabledActionHint>
-                <Button
-                  variant="secondary"
-                  onClick={() => void handleApplyCredit()}
-                  disabled={busy || !leaseId}
-                  disabledReason={!leaseId ? 'Select a lease to apply unallocated credit.' : undefined}
-                >
-                  Apply ordinary credit
-                </Button>
-              </div>
-            </div>
+          <Card title="Record payment">
+            <RecordPaymentForm accountId={accountId} timezone={timezone} canWrite={canWritePayments} optionsState={paymentOptions}
+              onRecorded={(text) => {
+                setMessage(text);
+                if (onChanged) onChanged();
+                else void loadPayments();
+              }}
+              onCreditApplied={() => {
+                if (onChanged) onChanged();
+                else void loadPayments();
+              }} />
           </Card>
 
           <Card
@@ -471,7 +407,7 @@ export function FinanceWorkspace({
                   : undefined
               }
             >
-              <Field label="Lease">
+              <Field label="Filter by lease">
                 <Select
                   value={filterLeaseId}
                   onChange={(e) => {
@@ -487,10 +423,8 @@ export function FinanceWorkspace({
                   disabled={busy}
                 >
                   <option value="">All leases</option>
-                  {leases.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {formatLeaseResourceName(l, leaseMetaRef.current.get(l.id))}
-                    </option>
+                  {paymentLeaseLabels(paymentOptions.options?.filterLeases ?? []).map((lease) => (
+                    <option key={lease.id} value={lease.id}>{lease.label}</option>
                   ))}
                 </Select>
               </Field>
@@ -559,7 +493,7 @@ export function FinanceWorkspace({
               emptyDescription={
                 hasActivePaymentFilters
                   ? 'Clear or adjust the filters above to see all recorded receipts.'
-                  : 'Use Record cash payment above when you receive rent in cash. Issued bills live on the Invoices page.'
+                  : 'Use Record payment above to save a receipt. Issued bills live on the Invoices page.'
               }
               emptyAction={
                 hasActivePaymentFilters ? (
@@ -582,7 +516,7 @@ export function FinanceWorkspace({
                   ),
                 },
                 {
-                  label: 'Tenancy / allocations',
+                  label: 'Lease / allocations',
                   render: (p) => (
                     <span>
                       {p.tenantName ? (
@@ -609,7 +543,7 @@ export function FinanceWorkspace({
                 },
                 {
                   label: 'Method',
-                  render: (p) => <Badge tone="neutral">{formatEnumLabel(p.method)}</Badge>,
+                  render: (p) => <Badge tone="neutral">{paymentMethodLabel(p.method)}</Badge>,
                 },
                 {
                   label: 'Status',
@@ -631,13 +565,28 @@ export function FinanceWorkspace({
                   label: 'Action',
                   className: 'numeric',
                   render: (p) => (
-                    <Button
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => void handleDownloadReceipt(p)}
-                    >
-                      Download receipt PDF
-                    </Button>
+                    <div className="inline-actions" style={{ justifyContent: 'flex-end' }}>
+                      <Button
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => void handleDownloadReceipt(p)}
+                      >
+                        Download receipt PDF
+                      </Button>
+                      {p.state === 'posted' && canWritePayments && (
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => {
+                            setError('');
+                            setMessage('');
+                            setReversing(p);
+                          }}
+                        >
+                          Reverse receipt
+                        </Button>
+                      )}
+                    </div>
                   ),
                 },
               ]}
@@ -649,7 +598,7 @@ export function FinanceWorkspace({
       {included('deposits')&&(view === 'all' || view === 'deposits') && (
         <Card
           title="Security deposits"
-          subtitle="Track held security deposits, authorized deductions and refunds separately from rent income."
+          subtitle="Track held security deposits, deposit deductions and refunds separately from rent income."
         >
           <div className="app-inline-form-grid">
             <Field label="Lease">
@@ -669,13 +618,14 @@ export function FinanceWorkspace({
             <Field label="Deposit entry">
               <Select
                 value={depType}
-                onChange={(e) =>
-                  setDepType(e.target.value as 'receipt' | 'deduction' | 'refund')
-                }
+                onChange={(e) => {
+                  setDepType(e.target.value as 'receipt' | 'deduction' | 'refund');
+                  setDepConfirmed(false);
+                }}
                 disabled={busy}
               >
                 <option value="receipt">Receipt (cash)</option>
-                <option value="deduction">Authorized deduction</option>
+                <option value="deduction">Deduct from deposit</option>
                 <option value="refund">Refund</option>
               </Select>
             </Field>
@@ -690,34 +640,66 @@ export function FinanceWorkspace({
                 disabled={busy}
               />
             </Field>
-            <Field label="Reason">
+            <Field label={depNeedsConfirmation ? 'Reason' : 'Notes (optional)'}>
               <Input
                 value={depReason}
                 onChange={(e) => setDepReason(e.target.value)}
-                placeholder="Reason for deposit entry"
+                placeholder={depNeedsConfirmation ? 'Explain this deduction or refund' : 'Optional deposit note'}
+                required={depNeedsConfirmation}
                 disabled={busy}
               />
             </Field>
+            {depNeedsConfirmation && (
+              <label className="confirm" style={{ gridColumn: '1 / -1' }}>
+                <input
+                  type="checkbox"
+                  checked={depConfirmed}
+                  onChange={(e) => setDepConfirmed(e.target.checked)}
+                  disabled={busy}
+                />
+                {depType === 'deduction'
+                  ? 'I confirm this deposit deduction and its reason.'
+                  : 'I confirm this deposit refund and its reason.'}
+              </label>
+            )}
             <div className="app-inline-form-actions">
               <DisabledActionHint
-                disabled={busy || !leaseId || !depAmount}
+                disabled={
+                  busy ||
+                  !leaseId ||
+                  !depAmount ||
+                  (depNeedsConfirmation && (depReason.trim().length < 3 || !depConfirmed))
+                }
                 reason={
                   !leaseId
                     ? 'Select a lease first.'
                     : !depAmount
                       ? 'Enter an amount to record a deposit entry.'
-                      : undefined
+                      : depNeedsConfirmation && depReason.trim().length < 3
+                        ? 'Enter a reason (at least 3 characters).'
+                        : depNeedsConfirmation && !depConfirmed
+                          ? 'Confirm this deposit change first.'
+                          : undefined
                 }
               >
                 <Button
                   onClick={() => void handleDepositEntry()}
-                  disabled={busy || !leaseId || !depAmount}
+                  disabled={
+                    busy ||
+                    !leaseId ||
+                    !depAmount ||
+                    (depNeedsConfirmation && (depReason.trim().length < 3 || !depConfirmed))
+                  }
                   disabledReason={
                     !leaseId
                       ? 'Select a lease first.'
                       : !depAmount
                         ? 'Enter an amount to record a deposit entry.'
-                        : undefined
+                        : depNeedsConfirmation && depReason.trim().length < 3
+                          ? 'Enter a reason (at least 3 characters).'
+                          : depNeedsConfirmation && !depConfirmed
+                            ? 'Confirm this deposit change first.'
+                            : undefined
                   }
                 >
                   Record deposit entry
@@ -787,7 +769,7 @@ export function FinanceWorkspace({
         <Card
           title="Move-out financial closure"
           className="move-out-closure-card"
-          subtitle="Settle final balances, deposits and vacating dates to close an active lease and release its unit."
+          subtitle="Settle final balances, deposits and vacating dates to close an active lease and release its room."
         >
           <div className="app-inline-form-grid move-out-closure-grid">
             <Field
@@ -815,7 +797,7 @@ export function FinanceWorkspace({
               onChange={setVacateDate}
               disabled={busy}
             />
-            <Field label="Residual debt disposition">
+            <Field label="Unpaid balance at move-out">
               <Select
                 value={debtDisposition}
                 onChange={(e) =>
@@ -823,9 +805,9 @@ export function FinanceWorkspace({
                 }
                 disabled={busy}
               >
-                <option value="none">None (fully settled)</option>
-                <option value="carry_as_debt">Carry as residual debt</option>
-                <option value="write_off">Write off (landlord approved)</option>
+                <option value="none">None, fully paid</option>
+                <option value="carry_as_debt">Keep as debt owed</option>
+                <option value="write_off">Write off</option>
               </Select>
             </Field>
             <div className="move-out-closure-reason">
@@ -839,26 +821,39 @@ export function FinanceWorkspace({
                 />
               </Field>
             </div>
+            <label className="confirm" style={{ gridColumn: '1 / -1' }}>
+              <input
+                type="checkbox"
+                checked={moveOutConfirmed}
+                onChange={(e) => setMoveOutConfirmed(e.target.checked)}
+                disabled={busy}
+              />
+              I confirm final move-out closure, room release and the balance disposition selected above.
+            </label>
             <div className="app-inline-form-actions move-out-closure-actions">
               <DisabledActionHint
-                disabled={busy || !leaseId || !moveOutReason}
+                disabled={busy || !leaseId || moveOutReason.trim().length < 3 || !moveOutConfirmed}
                 reason={
                   !leaseId
                     ? 'Select a lease to close.'
-                    : !moveOutReason
-                      ? 'Enter a closure reason to complete financial move-out.'
-                      : undefined
+                    : moveOutReason.trim().length < 3
+                      ? 'Enter a closure reason (at least 3 characters).'
+                      : !moveOutConfirmed
+                        ? 'Confirm final move-out closure first.'
+                        : undefined
                 }
               >
                 <Button
                   onClick={() => void handleCompleteMoveOut()}
-                  disabled={busy || !leaseId || !moveOutReason}
+                  disabled={busy || !leaseId || moveOutReason.trim().length < 3 || !moveOutConfirmed}
                   disabledReason={
                     !leaseId
                       ? 'Select a lease to close.'
-                      : !moveOutReason
-                        ? 'Enter a closure reason to complete financial move-out.'
-                        : undefined
+                      : moveOutReason.trim().length < 3
+                        ? 'Enter a closure reason (at least 3 characters).'
+                        : !moveOutConfirmed
+                          ? 'Confirm final move-out closure first.'
+                          : undefined
                   }
                 >
                   Complete financial move-out
@@ -891,6 +886,91 @@ export function FinanceWorkspace({
             page.
           </Alert>
         </Card>
+      )}
+      {reversing && (
+        <Drawer
+          title={`Reverse receipt ${reversing.receiptNumber}`}
+          description="This receipt will remain in your payment history as Reversed. Any invoice allocations will be undone so affected invoice balances update."
+          onClose={() => setReversing(null)}
+        >
+          <KV
+            items={[
+              ['Receipt', reversing.receiptNumber],
+              ['Tenant', reversing.tenantName ?? reversing.tenantId],
+              [
+                'Building / Room',
+                [reversing.propertyName, reversing.unitName].filter(Boolean).join(' · ') || '—',
+              ],
+              ['Amount', formatMoney(reversing.amountReceived, reversing.currency)],
+              ['Date received', formatDate(reversing.receivedAt)],
+              ['Method', paymentMethodLabel(reversing.method)],
+            ]}
+          />
+          <Form
+            submit="Confirm reversal"
+            confirm="I confirm I want to reverse this receipt. The original receipt will remain in history."
+            onCancel={() => setReversing(null)}
+            onSubmit={async (f) => {
+              const reason = String(f.get('reason') ?? '').trim();
+              const result = await financeClient.reversePayment(accountId, {
+                paymentId: reversing.id,
+                reason,
+                confirmed: true,
+              });
+              const reversed = reversing;
+              setReversing(null);
+              if (result.status === 'pending_approval') {
+                setReversedPrompt(null);
+                setMessage(
+                  `Reversal request for receipt ${reversed.receiptNumber} submitted for landlord approval.`,
+                );
+              } else {
+                setMessage('');
+                setReversedPrompt({
+                  receiptNumber: reversed.receiptNumber,
+                  leaseId: reversed.leaseId,
+                  tenantName: reversed.tenantName,
+                });
+              }
+              await loadPayments();
+              onChanged?.();
+            }}
+          >
+            <Field label="Reason for reversal">
+              <textarea
+                name="reason"
+                className="input"
+                rows={3}
+                required
+                minLength={3}
+                maxLength={1000}
+                placeholder="Explain why this receipt is being reversed (e.g. wrong amount or wrong lease)"
+              />
+            </Field>
+          </Form>
+        </Drawer>
+      )}
+      {correctedLeaseId && (
+        <RecordPaymentDrawer
+          accountId={accountId}
+          timezone={timezone}
+          target={{ leaseId: correctedLeaseId }}
+          optionsState={paymentOptions}
+          canWrite={canWritePayments}
+          onCancel={() => setCorrectedLeaseId(null)}
+          onRecorded={(text) => {
+            setCorrectedLeaseId(null);
+            setReversedPrompt(null);
+            setMessage(text);
+            if (onChanged) onChanged();
+            else void loadPayments();
+          }}
+          onCreditApplied={() => {
+            setCorrectedLeaseId(null);
+            if (onChanged) onChanged();
+            else void loadPayments();
+          }}
+        />
       )}
     </section>
   );

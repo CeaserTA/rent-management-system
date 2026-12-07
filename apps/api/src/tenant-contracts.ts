@@ -3,8 +3,46 @@ const phone = z
   .string()
   .trim()
   .transform((v) => v.replace(/[ ()-]/g, ''))
-  .pipe(z.union([z.literal(''), z.string().regex(/^\+[1-9]\d{6,14}$/)]));
-const email = z.union([z.literal(''), z.email().max(254)]).transform((v) => v.trim().toLowerCase());
+  .pipe(
+    z.union([
+      z.literal(''),
+      z
+        .string()
+        .regex(
+          /^\+[1-9]\d{6,14}$/,
+          'Enter a valid international phone number starting with + (for example, +256700000001).',
+        ),
+    ]),
+  );
+const email = z
+  .union([z.literal(''), z.email('Enter a valid email address.').max(254)])
+  .transform((v) => v.trim().toLowerCase());
+
+function checkPreferredContact(
+  v: { phone: string; email: string; preferredChannel: 'sms' | 'email' },
+  ctx: z.RefinementCtx,
+) {
+  if (v.preferredChannel === 'sms' && !v.phone) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['phone'],
+      message: 'Enter a phone number to use SMS as the preferred contact channel.',
+    });
+  } else if (v.preferredChannel === 'email' && !v.email) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['email'],
+      message: 'Enter an email address to use Email as the preferred contact channel.',
+    });
+  } else if (!v.phone && !v.email) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['phone'],
+      message: 'Enter a phone number or email address.',
+    });
+  }
+}
+
 export const contactInput = z
   .object({
     phone,
@@ -21,15 +59,23 @@ export const contactInput = z
         } catch {
           return false;
         }
-      }),
+      }, 'Choose a valid language.'),
   })
   .strict()
-  .refine((v) => Boolean(v.phone || v.email), 'A usable contact is required.')
-  .refine(
-    (v) => (v.preferredChannel === 'sms' ? Boolean(v.phone) : Boolean(v.email)),
-    'Preferred channel needs its contact.',
-  );
+  .superRefine(checkPreferredContact);
 const identifier = z.string().trim().max(100).regex(/^[A-Za-z0-9 ./-]*$/);
+const optionalContactName = z
+  .union([z.null(), z.string().trim().max(200)])
+  .transform((v) => (v ? v : null))
+  .optional();
+const optionalContactPhone = z
+  .union([z.null(), phone])
+  .transform((v) => (v ? v : null))
+  .optional();
+const optionalContactEmail = z
+  .union([z.null(), email])
+  .transform((v) => (v ? v : null))
+  .optional();
 export const tenantInput = z
   .object({
     fullName: z.string().trim().min(1).max(200),
@@ -49,14 +95,13 @@ export const tenantInput = z
         } catch {
           return false;
         }
-      }),
+      }, 'Choose a valid language.'),
+    contactPersonName: optionalContactName,
+    contactPersonPhone: optionalContactPhone,
+    contactPersonEmail: optionalContactEmail,
   })
   .strict()
-  .refine((v) => Boolean(v.phone || v.email), 'A usable contact is required.')
-  .refine(
-    (v) => (v.preferredChannel === 'sms' ? Boolean(v.phone) : Boolean(v.email)),
-    'Preferred channel needs its contact.',
-  );
+  .superRefine(checkPreferredContact);
 export const tenantFilter = z
   .object({
     after: z.uuid().optional(),

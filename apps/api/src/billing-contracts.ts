@@ -6,7 +6,7 @@ export const billingBatch = billingAction.extend({ afterLease: z.uuid().optional
 export const invoiceCharge = z
   .object({ description: z.string().trim().min(1).max(255), amount, confirmed: z.literal(true) })
   .strict()
-  .refine((x) => Number(x.amount) > 0, 'Charge must be positive.');
+  .refine((x) => Number(x.amount) > 0, { path: ['amount'], message: 'Charge amount must be greater than zero.' });
 export const correctionInput = z
   .object({
     kind: z.enum(['void', 'waive', 'adjustment', 'fee_waiver']),

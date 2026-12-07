@@ -25,7 +25,9 @@ import {
 import {
   Children,
   cloneElement,
+  createContext,
   isValidElement,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -36,6 +38,9 @@ import {
   type ReactNode,
 } from 'react';
 import { badgeToneFor, formatDate, isCompleteIsoDate } from '@/lib/display';
+import { ApiFailure } from '@/lib/foundation-client';
+
+const FormErrorsContext = createContext<Record<string, string>>({});
 
 export function Button({
   children,
@@ -273,25 +278,56 @@ export function Field({
   label,
   children,
   hint,
+  error,
+  fieldName,
 }: {
   label: string;
   children: ReactNode;
   hint?: string;
+  error?: string;
+  fieldName?: string;
 }) {
   const generated = useId();
   const controlId = 'field-' + generated;
+  const formErrors = useContext(FormErrorsContext);
+  const firstChild = Children.toArray(children)[0];
+  const childName =
+    fieldName ??
+    (isValidElement(firstChild)
+      ? ((firstChild.props as { name?: string }).name ?? undefined)
+      : undefined);
+  const resolvedError = error ?? (childName ? formErrors[childName] : undefined);
+  const describedBy = [
+    hint ? controlId + '-hint' : null,
+    resolvedError ? controlId + '-error' : null,
+  ]
+    .filter(Boolean)
+    .join(' ') || undefined;
   return (
-    <div className="field">
+    <div className={'field' + (resolvedError ? ' field-has-error' : '')}>
       <label htmlFor={controlId}>{label}</label>
       {Children.map(children, (child, index) =>
         isValidElement(child) && index === 0
           ? cloneElement(
-              child as React.ReactElement<{ id?: string; 'aria-describedby'?: string }>,
-              { id: controlId, 'aria-describedby': hint ? controlId + '-hint' : undefined },
+              child as React.ReactElement<{
+                id?: string;
+                'aria-describedby'?: string;
+                'aria-invalid'?: boolean;
+              }>,
+              {
+                id: controlId,
+                'aria-describedby': describedBy,
+                ...(resolvedError ? { 'aria-invalid': true } : {}),
+              },
             )
           : child,
       )}
       {hint && <small id={controlId + '-hint'}>{hint}</small>}
+      {resolvedError && (
+        <small id={controlId + '-error'} className="field-error" role="alert">
+          {resolvedError}
+        </small>
+      )}
     </div>
   );
 }
@@ -648,38 +684,81 @@ export function CopyReference({
 export function Form({
   children,
   onSubmit,
+  validate,
   submit = 'Save changes',
+  secondarySubmit,
   submitVariant = 'primary',
   cancelLabel = 'Cancel',
   onCancel,
   confirm,
 }: {
   children: ReactNode;
-  onSubmit: (f: FormData) => Promise<void> | void;
+  onSubmit: (f: FormData, intent: 'primary' | 'secondary') => Promise<void> | void;
+  validate?: (f: FormData) => Record<string, string> | null;
   submit?: string;
+  secondarySubmit?: string;
   submitVariant?: 'primary' | 'danger';
   cancelLabel?: string;
   onCancel: () => void;
   confirm?: string;
 }) {
   const [error, setError] = useState(''),
+    [fieldErrors, setFieldErrors] = useState<Record<string, string>>({}),
     [busy, setBusy] = useState(false);
   const [hydrated,setHydrated]=useState(false);
+  const saving = useRef(false);
   useEffect(()=>{setHydrated(true);},[]);
   async function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (saving.current) return;
+    const formEl = e.currentTarget;
+    const data = new FormData(formEl);
+    if (validate) {
+      const localErrors = validate(data);
+      if (localErrors && Object.keys(localErrors).length > 0) {
+        setFieldErrors(localErrors);
+        setError('');
+        const firstKey = Object.keys(localErrors)[0];
+        formEl.querySelector<HTMLElement>(`[name="${firstKey}"]`)?.focus();
+        return;
+      }
+    }
+    saving.current = true;
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    const intent = submitter?.getAttribute('data-form-intent') === 'secondary' ? 'secondary' : 'primary';
     setBusy(true);
     setError('');
+    setFieldErrors({});
     try {
-      await onSubmit(new FormData(e.currentTarget));
+      await onSubmit(data, intent);
     } catch (err) {
+      if (err instanceof ApiFailure && err.fields && Object.keys(err.fields).length > 0) {
+        setFieldErrors(err.fields);
+        const firstKey = Object.keys(err.fields)[0];
+        formEl.querySelector<HTMLElement>(`[name="${firstKey}"]`)?.focus();
+      }
       setError(err instanceof Error ? err.message : 'The change could not be saved.');
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
   return (
-      <form method="post" onSubmit={send}>
+    <FormErrorsContext.Provider value={fieldErrors}>
+      <form
+        method="post"
+        onSubmit={send}
+        onChange={(e) => {
+          const name = (e.target as unknown as HTMLInputElement)?.name;
+          if (name && fieldErrors[name]) {
+            setFieldErrors((prev) => {
+              const next = { ...prev };
+              delete next[name];
+              return next;
+            });
+          }
+        }}
+      >
         <fieldset disabled={busy || !hydrated} className="form-fields">
         {children}
         {confirm && (
@@ -694,9 +773,13 @@ export function Form({
             {cancelLabel}
           </Button>
           <Button type="submit" variant={submitVariant}>{busy ? 'Saving…' : submit}</Button>
+          {secondarySubmit && (
+            <Button type="submit" variant="secondary" data-form-intent="secondary">{secondarySubmit}</Button>
+          )}
         </div>
       </fieldset>
     </form>
+    </FormErrorsContext.Provider>
   );
 }
 

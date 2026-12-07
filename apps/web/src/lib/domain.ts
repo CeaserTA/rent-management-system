@@ -157,7 +157,7 @@ export function propertyForLease(s: State, l: Lease) {
 export function leaseError(s: State, l: Lease) {
   const unit = s.units.find((u) => u.id === l.unitId && u.accountId === l.accountId),
     tenant = s.tenants.find((t) => t.id === l.tenantId && t.accountId === l.accountId);
-  if (!unit || !tenant) return 'Select a tenant and unit from this landlord account.';
+  if (!unit || !tenant) return 'Select a tenant and room from this landlord account.';
   if (l.end && l.start > l.end) return 'End date must be on or after start date.';
   if (l.rent <= 0 || l.deposit < 0) return 'Check rent and deposit amounts.';
   if (
@@ -172,7 +172,7 @@ export function leaseError(s: State, l: Lease) {
         (x.end || '9999-12-31') >= l.start,
     )
   )
-    return 'This unit has an overlapping active lease.';
+    return 'This room has an overlapping active lease.';
   return '';
 }
 export function allocate(

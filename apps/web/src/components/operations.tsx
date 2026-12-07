@@ -163,7 +163,7 @@ export function Reports() {
       currency,
     ]);
   } else if (type === 'Rent roll') {
-    columns = ['Building', 'Unit', 'Tenant', 'Cycle', 'Rent', 'Currency'];
+    columns = ['Building', 'Room', 'Tenant', 'Cycle', 'Rent', 'Currency'];
     values = s.leases
       .filter(
         (l) => l.status === 'Active' && leaseIds.has(l.id) && ids.has(propertyForLease(s, l).id),
@@ -289,13 +289,13 @@ export function Reports() {
             ))}
           </Select>
         </Field>
-        <Field label="Unit">
+        <Field label="Room">
           <Select
             disabled={['Ownership shares', 'Expenses'].includes(type)}
             value={unit}
             onChange={(e) => setUnit(e.target.value)}
           >
-            <option value="All">All units</option>
+            <option value="All">All rooms</option>
             {s.units.map((u) => (
               <option key={u.id} value={u.id}>
                 {s.properties.find((p) => p.id === u.propertyId)?.name} · {u.name}
@@ -718,7 +718,7 @@ export function Settings() {
       ) : tab === 'Final policies' ? (
         <Card
           title="Approved policy baseline"
-          subtitle="R-01–R-10 are finalized; these are not new configuration choices."
+          subtitle="Core operating rules are finalized; these are not new configuration choices."
         >
           <KV
             items={[

@@ -109,6 +109,13 @@ export function stripNumericTrailingZeros(value: string | number | null | undefi
   return raw.replace(/\.?0+$/, '') || '0';
 }
 
+export function dateInTimezone(timezone: string, date = new Date()): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en', {
+    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 /**
  * Formats percentages cleanly: "100.000000" -> "100%", "33.333333" -> "33.333333%", "12.50" -> "12.5%".
  */
@@ -217,6 +224,32 @@ export function formatDateRange(
   return `${formatDate(startOn)} to ${formatDate(endOn)}`;
 }
 
+/**
+ * Calendar date shift in pure UTC (no local DST drift).
+ * API and database store lease `endExclusive` as an exclusive end date (the day after the lease ends).
+ * UI forms and summaries display the inclusive last day ("Lease ends on") by subtracting 1 calendar day,
+ * and convert the entered inclusive last day back to `endExclusive` (+1 calendar day) on submission.
+ */
+export function shiftIsoDate(iso: string, deltaDays: number): string {
+  const parts = parseIsoDateParts(iso);
+  if (!parts) return iso;
+  const d = new Date(Date.UTC(parts.year, parts.monthIdx, parts.day + deltaDays));
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function exclusiveEndToLastDay(endExclusive: string | null | undefined): string {
+  if (!endExclusive) return '';
+  return shiftIsoDate(endExclusive, -1);
+}
+
+export function lastDayToExclusiveEnd(lastDay: string | null | undefined): string | null {
+  if (!lastDay || !lastDay.trim()) return null;
+  return shiftIsoDate(lastDay.trim(), 1);
+}
+
 export const formatBillingPeriodRange = (
   periodStart: string | null | undefined,
   endExclusive: string | null | undefined,
@@ -229,6 +262,8 @@ export function capitalizeWords(raw: string): string {
 }
 
 const ENUM_LABELS: Record<string, string> = {
+  unit: 'Room',
+  unit_reservation: 'Room reservation',
   // Lifecycle & document states
   active: 'Active',
   draft: 'Draft',
@@ -260,16 +295,19 @@ const ENUM_LABELS: Record<string, string> = {
   paid: 'Paid',
   part_paid: 'Partly paid',
   unpaid: 'Unpaid',
-  settled: 'Settled (no payment)',
+  settled: 'Nothing to pay',
   upcoming: 'Upcoming',
   due_today: 'Due today',
   within_grace: 'In grace period',
   overdue: 'Overdue',
   none: 'None',
   clean: 'Clean',
-  quarantine: 'Quarantined',
-  quarantined: 'Quarantined',
-  infected: 'Blocked',
+  quarantine: 'Held for review',
+  quarantined: 'Held for review',
+  infected: 'Blocked: virus found',
+  scan_failed: 'Blocked: could not be scanned',
+  scan_error: 'Blocked: could not be scanned',
+  unavailable: 'Blocked: scanner unavailable',
   sent: 'Sent',
   delivered: 'Delivered',
   failed: 'Failed',
@@ -308,12 +346,12 @@ const ENUM_LABELS: Record<string, string> = {
 
   // Deposit & residual debt
   receipt: 'Receipt (cash)',
-  deduction: 'Authorized deduction',
+  deduction: 'Deduct from deposit',
   refund: 'Refund',
   transfer_in: 'Renewal carryover in',
   transfer_out: 'Renewal carryover out',
-  carry_as_debt: 'Carry as residual debt',
-  write_off: 'Write off (landlord approved)',
+  carry_as_debt: 'Keep as debt owed',
+  write_off: 'Write off',
 
   // Billing cycles & rules
   weekly: 'Weekly',
@@ -321,7 +359,7 @@ const ENUM_LABELS: Record<string, string> = {
   quarterly: 'Quarterly',
   semi_annual: 'Semi-annual',
   annual: 'Annual',
-  actual_days: 'Actual days',
+  actual_days: 'Charge for days used',
   half_up: 'Half-up',
 
   // Expense categories
@@ -377,7 +415,7 @@ export function badgeToneFor(raw: string | null | undefined): BadgeTone {
     return 'green';
   }
   if (
-    /draft|prospect|schedul|partly paid|part paid|upcoming|due today|grace|pending|invit|awaiting|reserv|quarantin|queued|running|working|notice given|inspection needed|required|unknown|configuration pending/.test(
+    /draft|prospect|schedul|partly paid|part paid|upcoming|due today|grace|pending|invit|awaiting|reserv|quarantin|held for review|queued|running|working|notice given|inspection needed|required|unknown|configuration pending/.test(
       t,
     )
   ) {
@@ -489,7 +527,7 @@ export function formatNotificationEvent(eventType: string): string {
 }
 
 export function formatAuditAction(action: string): string {
-  return capitalizeWords(action);
+  return capitalizeWords(action.replace(/(^|[._])unit(?=[._]|$)/gi, '$1room'));
 }
 
 export function formatAuditTarget(targetType: string): string {
@@ -526,7 +564,7 @@ export function deriveInvoiceStatus(invoice: {
     return { primaryLabel: 'Paid', primaryTone: 'green', documentLabel, documentTone };
   }
   if (invoice.paymentState === 'settled') {
-    return { primaryLabel: 'Settled (no payment)', primaryTone: 'neutral', documentLabel, documentTone };
+    return { primaryLabel: 'Nothing to pay', primaryTone: 'neutral', documentLabel, documentTone };
   }
   if (invoice.delinquency === 'overdue') {
     return {
@@ -619,12 +657,12 @@ export function formatProrationSummary(
   if (typeof usedDays === 'number' && typeof fullDays === 'number') {
     if (prorationRule === 'none' || usedDays === fullDays) {
       return prorationRule === 'none'
-        ? `None (full ${usedDays} of ${fullDays} days)`
-        : `Full period (${usedDays} of ${fullDays} days, actual-days rule)`;
+        ? `Charge full rent (${usedDays} of ${fullDays} days)`
+        : `Full period (${usedDays} of ${fullDays} days, charge for days used)`;
     }
-    return `Prorated by actual days (${usedDays} of ${fullDays} days)`;
+    return `Charge for days used (${usedDays} of ${fullDays} days)`;
   }
-  return prorationRule === 'actual_days' ? 'Prorated by actual days' : 'None (full period)';
+  return prorationRule === 'actual_days' ? 'Charge for days used' : 'Charge full rent';
 }
 
 export function formatRoundingRule(rounding: string, minorUnits: number): string {
@@ -639,4 +677,48 @@ export function amountsDiffer(a: string | number, b: string | number): boolean {
     return Math.abs(na - nb) > 0.000001;
   }
   return String(a).trim() !== String(b).trim();
+}
+
+export function formatTrialBanner(plan: {
+  planName: string;
+  endsAt: string | null;
+  trialBannerText?: string | null;
+  trialBannerContact?: string | null;
+}): string {
+  const ends = plan.endsAt ? formatDate(plan.endsAt) : 'soon';
+  const template = plan.trialBannerText || process.env.NEXT_PUBLIC_TRIAL_BANNER_TEXT || '';
+  if (template.trim()) {
+    return template
+      .replaceAll('{planName}', plan.planName)
+      .replaceAll('{endsAt}', ends);
+  }
+  const contact =
+    plan.trialBannerContact ||
+    process.env.NEXT_PUBLIC_TRIAL_BANNER_CONTACT ||
+    'Contact Support to choose a plan and continue. No payment is collected automatically.';
+  return `Your ${plan.planName} free trial ends on ${ends}. ${contact}`;
+}
+
+export function formatSmsOutcome(
+  status: string,
+  recipient: string,
+  suppressReason?: string | null,
+): { message: string; outcome: 'success' | 'warning' } {
+  const s = (status || '').toLowerCase();
+  if (s === 'sent' || s === 'delivered') {
+    return { message: `Message sent to ${recipient}.`, outcome: 'success' };
+  }
+  if (s === 'queued') {
+    return { message: 'Message is queued; check Status for delivery.', outcome: 'success' };
+  }
+  if (s === 'suppressed') {
+    return {
+      message: `Message to ${recipient} was skipped${suppressReason ? ` (${suppressReason})` : ''}. Check Status for details.`,
+      outcome: 'warning',
+    };
+  }
+  return {
+    message: `Message was not sent to ${recipient}. Check Status for delivery details.`,
+    outcome: 'warning',
+  };
 }

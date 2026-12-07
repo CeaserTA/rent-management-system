@@ -1,15 +1,23 @@
 'use client';
 import Link from 'next/link';
 import { BrandLogo } from './brand-logo';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AccountAdministration } from './account-administration';
 import { PlatformWorkspace } from './platform-workspace';
-import { LandlordLayout, landlordNavigation, type LandlordSection } from './landlord-layout';
+import {
+  LandlordLayout,
+  landlordNavigation,
+  moneySections,
+  tenantsLeasesSections,
+  type LandlordSection,
+} from './landlord-layout';
 import { LandlordDashboard } from './landlord-dashboard';
+import type { DashboardAction } from './dashboard-tasks';
 import { LandlordSupport } from './support';
 import { ConnectedAudit } from './connected-audit';
 import { PropertyWorkspace } from './property-workspace';
+import { RoomsWorkspace } from './rooms-workspace';
 import { ParkingWorkspace, TenantParkingSection } from './parking-workspace';
 import { TenantWorkspace } from './tenant-workspace';
 import { TenantPortal } from './tenant-portal';
@@ -39,7 +47,7 @@ import {
   type AccountPlan,
 } from '@/lib/foundation-client';
 import { Alert, Badge, Button, Card, DataTable, Field, FileUploadBox, KV, LogoutConfirmDialog, PageHeading, Select } from './ui';
-import { formatDateTime, formatEnumLabel } from '@/lib/display';
+import { formatDateTime, formatEnumLabel, formatTrialBanner } from '@/lib/display';
 type Foundation = Awaited<ReturnType<typeof foundationClient.foundation>>;
 export function ConnectedWorkspace() {
   const [plan,setPlan]=useState<AccountPlan|null>(null);
@@ -54,19 +62,54 @@ export function ConnectedWorkspace() {
   const [platformView, setPlatformView] = useState(true);
   const [section, setSection] = useState<LandlordSection>('overview');
   const [requestedProperty, setRequestedProperty] = useState('');
+  const [requestedOwnership, setRequestedOwnership] = useState(false);
+  const [dashboardRequest, setDashboardRequest] = useState<{ context: string; action: DashboardAction } | null>(null);
+  const closeDashboardRequest = useCallback(() => setDashboardRequest(null), []);
   useEffect(() => {
+    const aliases: Record<string, LandlordSection> = {
+      'move-outs': 'leases',
+      'tenants-leases': 'tenants',
+      money: 'invoices',
+      buildings: 'properties',
+      units: 'rooms',
+      'cash-records': 'payments',
+    };
     const changed = () => {
       const value = window.location.hash.slice(1);
+      const search = new URLSearchParams(window.location.search);
+      setRequestedProperty(search.get('building') ?? '');
+      setRequestedOwnership(search.get('tab') === 'ownership');
+      if (Object.hasOwn(aliases, value)) {
+        const mapped = aliases[value];
+        setSection(mapped);
+        const url = new URL(window.location.href);
+        url.hash = mapped;
+        window.history.replaceState(window.history.state, '', url);
+        return;
+      }
       const fallback = !value && new URLSearchParams(window.location.search).has('lease') ? 'leases' : 'overview';
       setSection(landlordNavigation.some((item) => item.id === value) ? value as LandlordSection : fallback);
     };
     changed();
     window.addEventListener('hashchange', changed);
-    return () => window.removeEventListener('hashchange', changed);
+    window.addEventListener('popstate', changed);
+    return () => {
+      window.removeEventListener('hashchange', changed);
+      window.removeEventListener('popstate', changed);
+    };
   }, []);
-  function navigate(next: LandlordSection) {
+  function navigate(next: LandlordSection, buildingId = '', ownership = false) {
+    closeDashboardRequest();
     setSection(next);
-    window.location.hash = next;
+    setRequestedProperty(buildingId);
+    setRequestedOwnership(ownership);
+    const url = new URL(window.location.href);
+    url.hash = next;
+    if (buildingId) url.searchParams.set('building', buildingId);
+    else url.searchParams.delete('building');
+    if (ownership) url.searchParams.set('tab', 'ownership');
+    else if (url.searchParams.get('tab') === 'ownership') url.searchParams.delete('tab');
+    if (url.href !== window.location.href) window.history.pushState(window.history.state, '', url);
   }
   const [platformPermissions, setPlatformPermissions] = useState<string[]>([]);
   const [user, setUser] = useState<ConnectedUser | null>(null),
@@ -97,6 +140,19 @@ export function ConnectedWorkspace() {
     const interval=setInterval(refresh,30000);window.addEventListener('focus',refresh);
     return()=>{live=false;clearInterval(interval);window.removeEventListener('focus',refresh);};
   },[active?.accountId]);
+  useEffect(() => {
+    if (!active || propertyRefreshVersion === 0) return;
+    let live = true;
+    void foundationClient
+      .foundation(active.accountId)
+      .then((next) => {
+        if (live) setDetails(next);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [active?.accountId, propertyRefreshVersion]);
   useEffect(() => {
     let current = true;
     (async () => {
@@ -140,7 +196,6 @@ export function ConnectedWorkspace() {
     setBusy(true);
     setError('');
     setActive(null);
-    setRequestedProperty('');
     activeContextRef.current = null;
     setDetails(null);
     setPlan(null);
@@ -232,19 +287,33 @@ export function ConnectedWorkspace() {
       }} />;
   }
   const isLandlord = Boolean(user && (active ? active.role === 'landlord' : contexts.some((context) => context.role === 'landlord')));
-  const featureForSection:Partial<Record<LandlordSection,string>>={overview:'dashboard',properties:'buildings',tenants:'tenants',leases:'leases',invoices:'invoices',payments:'cash_records',deposits:'deposits',expenses:'expenses',approvals:'approvals','move-outs':'leases',reports:'reports',notifications:'reminders',support:'support',team:'team',audit:'audit'};
+  const featureForSection:Partial<Record<LandlordSection,string>>={overview:'dashboard',properties:'buildings',rooms:'buildings',tenants:'tenants',leases:'leases',invoices:'invoices',payments:'cash_records',deposits:'deposits',expenses:'expenses',approvals:'approvals',reports:'reports',notifications:'reminders',support:'support',team:'team',audit:'audit'};
   const roleAvailable=Boolean(plan&&(active?.contextType==='tenant'?plan.features.includes('tenant_portal'):active?.role==='landlord'||(plan.features.includes('team')&&(active?.role!=='coowner'||plan.features.includes('coowner_access')))));
-  const allowed=(section:LandlordSection)=>section==='settings'||(section==='support'&&plan?.state==='expired')||Boolean(plan&&!plan.blocked&&roleAvailable&&(!featureForSection[section]||plan.features.includes(featureForSection[section]!))&&(section!=='move-outs'||['leases','deposits','cash_records'].every(feature=>plan.features.includes(feature))));
+  const allowed=(section:LandlordSection)=>section==='settings'||(section==='support'&&plan?.state==='expired')||Boolean(plan&&!plan.blocked&&roleAvailable&&(!featureForSection[section]||plan.features.includes(featureForSection[section]!)));
+  const showParkingNav = Boolean(details?.navigation?.hasParkingSlots);
+  const showApprovalsNav = Boolean(details?.navigation?.hasStaff || details?.navigation?.hasPendingApprovals);
   const visible = (sections: LandlordSection[]) => sections.some(allowed)&&(!isLandlord || sections.includes(section));
+  const canCloseMoveOut = Boolean(plan && !plan.readOnly && !plan.blocked && ['leases', 'deposits', 'cash_records'].every((feature) => plan.features.includes(feature)));
+  const dashboardAction = dashboardRequest?.context === active?.contextId ? dashboardRequest?.action : undefined;
+  function dashboardWorkflow(action: DashboardAction) {
+    if (!active || plan?.readOnly || plan?.blocked) return;
+    const target = action.kind === 'building' ? 'properties' : action.kind === 'unit' ? 'rooms'
+      : action.kind === 'tenant' ? 'tenants' : 'leases';
+    if (!allowed(target)) return;
+    navigate(target, action.kind === 'unit' && 'id' in action ? action.id : '');
+    setDashboardRequest({ context: active.contextId, action });
+  }
   // The Move-outs composition shares already-loaded lease labels for display only.
   // Keep the resource options, ordering, IDs, requests and command callbacks intact.
   const financeWorkspace = (displayLeases: readonly Lease[] = []) => active && (
     <FinanceWorkspace
       planFeatures={plan?.features}
       key={'finance:' + active.contextId + (isLandlord ? section : '')}
-      view={isLandlord ? section as 'payments' | 'deposits' | 'move-outs' : 'all'}
+      view={isLandlord ? section as 'payments' | 'deposits' : 'all'}
       accountId={active.accountId}
       role={active.role}
+      timezone={details?.account.timezone}
+      canWritePayments={allowed('payments') && !plan?.readOnly}
       leases={resources.filter((r) => r.leaseRecord).map((r) => {
         const label = displayLeases.find((lease) => lease.id === r.id);
         return {
@@ -279,7 +348,7 @@ export function ConnectedWorkspace() {
         )}
         {active && plan && !plan.readOnly && !plan.blocked && plan.nearLimit && plan.effectiveLimit !== null && plan.effectiveLimit !== undefined && (
           <Alert>
-            <strong>Active unit limit ({plan.usage ?? 0} / {plan.effectiveLimit}):</strong> You are nearing your {plan.planName} unit limit. Existing units, tenants, invoices, and payments remain unaffected; contact the platform administrator to upgrade before adding more units.
+            <strong>Active room limit ({plan.usage ?? 0} / {plan.effectiveLimit}):</strong> You are nearing your {plan.planName} room limit. Existing rooms, tenants, invoices, and payments remain unaffected; contact the platform administrator to upgrade before adding more rooms.
           </Alert>
         )}
         {!isLandlord&&active&&plan&&(!roleAvailable||plan.blocked)&&<Alert>This account plan does not currently include your workspace access. Contact the landlord or platform administrator. Your sign-in and account security remain available.</Alert>}
@@ -303,11 +372,58 @@ export function ConnectedWorkspace() {
             {isLandlord && active && section !== 'overview' && <PageHeading
               title={landlordNavigation.find((item) => item.id === section)?.label ?? 'Workspace'}
               description={active.accountName} />}
+            {isLandlord && active && tenantsLeasesSections.includes(section) && (
+              <div className="workspace-section-tabs" role="tablist" aria-label="Tenants and Leases">
+                {tenantsLeasesSections.filter(allowed).map((tab) => {
+                  const item = landlordNavigation.find((n) => n.id === tab)!;
+                  const activeTab = section === tab;
+                  return (
+                    <a
+                      key={tab}
+                      role="tab"
+                      aria-selected={activeTab}
+                      href={'/connected#' + tab}
+                      className={'workspace-section-tab ' + (activeTab ? 'active' : '')}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        navigate(tab);
+                      }}
+                    >
+                      {item.label}
+                    </a>
+                  );
+                })}
+              </div>
+            )}
+            {isLandlord && active && moneySections.includes(section) && (
+              <div className="workspace-section-tabs" role="tablist" aria-label="Finances">
+                {moneySections.filter(allowed).map((tab) => {
+                  const item = landlordNavigation.find((n) => n.id === tab)!;
+                  const activeTab = section === tab;
+                  return (
+                    <a
+                      key={tab}
+                      role="tab"
+                      aria-selected={activeTab}
+                      href={'/connected#' + tab}
+                      className={'workspace-section-tab ' + (activeTab ? 'active' : '')}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        navigate(tab);
+                      }}
+                    >
+                      {item.label}
+                    </a>
+                  );
+                })}
+              </div>
+            )}
             {isLandlord && active && details && section === 'overview' && <LandlordDashboard
-              key={active.contextId} accountId={active.accountId} name={user.displayName}
+              key={active.contextId} accountId={active.accountId} userId={user.id} name={user.displayName}
               defaultCurrency={details.account.currency} timezone={details.account.timezone}
+              canWrite={Boolean(plan && !plan.readOnly && !plan.blocked)} canOpen={allowed} onWorkflow={dashboardWorkflow}
               refreshVersion={propertyRefreshVersion} onNavigate={navigate}
-              onProperty={(id) => { setRequestedProperty(id); navigate('properties'); }} />}
+              onProperty={(id) => navigate('properties', id)} />}
             {isLandlord && active && section === 'audit' && <ConnectedAudit key={active.contextId} accountId={active.accountId} />}
             {isLandlord && active && section === 'support' && <section aria-label="Support workspace">
               <LandlordSupport key={active.contextId} accountId={active.accountId} />
@@ -472,14 +588,22 @@ export function ConnectedWorkspace() {
             )}
             {active?.contextType === 'membership' && details && visible(['properties']) && (
               <PropertyWorkspace
-                key={'properties:' + active.contextId}
+                key={active.contextId + ':properties:' + requestedProperty + ':' + requestedOwnership}
+                view="buildings"
                 initialPropertyId={requestedProperty}
+                initialOwnership={requestedOwnership}
+                readOnly={Boolean(plan?.readOnly)}
+                onOpenRooms={(id) => navigate('rooms', id)}
+                onOpenOwnership={(id) => navigate('properties', id, true)}
+                setupAction={dashboardAction?.kind === 'building' ? 'building' : undefined}
+                onSetupOpened={closeDashboardRequest}
                 accountId={active.accountId}
                 refreshVersion={propertyRefreshVersion}
                 currency={details.account.currency}
                 timezone={details.account.timezone}
                 onChanged={() => {
                   const context = active;
+                  setPropertyRefreshVersion((v) => v + 1);
                   void Promise.all([
                     foundationClient.resources(context.accountId),
                     foundationClient.files(context.accountId),
@@ -502,12 +626,70 @@ export function ConnectedWorkspace() {
                 }}
               />
             )}
+            {active?.contextType === 'membership' && details && visible(['rooms']) && (
+              <RoomsWorkspace
+                key={active.contextId + ':rooms:' + requestedProperty}
+                accountId={active.accountId}
+                initialPropertyId={requestedProperty}
+                setupAction={dashboardAction?.kind === 'unit' ? 'unit' : undefined}
+                onSetupOpened={closeDashboardRequest}
+                readOnly={Boolean(plan?.readOnly)}
+                refreshVersion={propertyRefreshVersion}
+                timezone={details.account.timezone}
+                canCloseMoveOut={canCloseMoveOut}
+                canRecordPayment={allowed('payments') && !plan?.readOnly}
+                canManageDeposit={allowed('deposits') && !plan?.readOnly}
+                onOpenBuildings={() => navigate('properties')}
+                onOpenBuildingSetup={(propertyId) => navigate('properties', propertyId, true)}
+                onOpenLease={(leaseId) => {
+                  if (leaseId) {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('building');
+                    url.searchParams.set('lease', leaseId);
+                    url.hash = 'leases';
+                    window.history.replaceState(null, '', url);
+                  }
+                  navigate('leases');
+                }}
+                onChanged={() => {
+                  const context = active;
+                  setPropertyRefreshVersion((v) => v + 1);
+                  void Promise.all([
+                    foundationClient.resources(context.accountId),
+                    foundationClient.files(context.accountId),
+                  ])
+                    .then(([parents, rows]) => {
+                      if (
+                        activeContextRef.current ===
+                        context.accountId + ':' + context.contextType + ':' + context.contextId
+                      ) {
+                        setResources(parents);
+                        setFiles(rows);
+                      }
+                    })
+                    .catch(() => {});
+                }}
+              />
+            )}
             {active?.contextType === 'membership' && visible(['tenants']) && (
               <TenantWorkspace
                 key={'tenants:' + active.contextId}
                 accountId={active.accountId}
                 accountName={active.accountName}
+                openSetupForm={dashboardAction?.kind === 'tenant'}
+                onSetupOpened={closeDashboardRequest}
                 onNavigate={isLandlord ? navigate : undefined}
+                onOpenLease={(leaseId) => {
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete('building');
+                  url.searchParams.set('lease', leaseId);
+                  url.hash = 'leases';
+                  window.history.replaceState(null, '', url);
+                  navigate('leases');
+                }}
+                timezone={details?.account.timezone}
+                canRecordPayment={allowed('payments') && !plan?.readOnly}
+                readOnly={Boolean(plan?.readOnly)}
                 onChanged={() => {
                   const context = active,
                     contextKey =
@@ -534,13 +716,19 @@ export function ConnectedWorkspace() {
                 <TenantParkingSection key={'tparking:' + active.contextId} accountId={active.accountId} />
               </>
             )}
-            {active && (active.contextType === 'membership' || active.tenantId) && visible(['leases', 'move-outs']) && (
+            {active && (active.contextType === 'membership' || active.tenantId) && visible(['leases']) && (
               <LeaseWorkspace
                 key={'leases:' + active.contextId}
-                moveOutView={isLandlord && section === 'move-outs'}
-                children={isLandlord && section === 'move-outs' ? financeWorkspace : undefined}
+                canCloseMoveOut={canCloseMoveOut}
+                canRecordPayment={allowed('payments') && !plan?.readOnly}
+                canManageDeposit={allowed('deposits') && !plan?.readOnly}
+                timezone={details?.account.timezone}
+                readOnly={Boolean(plan?.readOnly)}
                 accountId={active.accountId}
                 tenantView={active.contextType === 'tenant'}
+                setupAction={dashboardAction?.kind === 'lease' ? { kind: 'create' }
+                  : dashboardAction?.kind === 'renew' && 'id' in dashboardAction ? { kind: 'renew', id: dashboardAction.id } : undefined}
+                onSetupOpened={closeDashboardRequest}
                 onChanged={() => {
                   const context = active,
                     contextKey =
@@ -562,10 +750,12 @@ export function ConnectedWorkspace() {
                 accountId={active.accountId}
                 tenantView={active.contextType === 'tenant'}
                 refreshVersion={propertyRefreshVersion}
+                accountTimezone={details?.account.timezone}
+                canWritePayments={allowed('payments') && !plan?.readOnly}
               />
             )}
-            {active?.contextType === 'membership' && visible(['payments', 'deposits', 'move-outs']) &&
-              !(isLandlord && section === 'move-outs') && financeWorkspace()}
+            {active?.contextType === 'membership' && visible(['payments', 'deposits']) &&
+              financeWorkspace()}
             {active && (active.contextType === 'membership' || active.tenantId) && visible(['notifications']) && (
               <NotificationsWorkspace
                 key={'notifications:' + active.contextId}
@@ -664,13 +854,40 @@ export function ConnectedWorkspace() {
         )}
   </>);
   const trialNoticeId = plan?.state === 'trial' ? `${active?.accountId}:${plan.endsAt}` : null;
+  const sidebarAllowedSections = plan
+    ? landlordNavigation
+        .filter((item) => {
+          if (!allowed(item.id)) return false;
+          if (item.id === 'parking' && !showParkingNav) return false;
+          if (item.id === 'approvals' && !showApprovalsNav) return false;
+          return true;
+        })
+        .map((item) => item.id)
+    : (['settings'] as LandlordSection[]);
   if (isLandlord && user) return <LandlordLayout user={user} contexts={contexts} active={active}
-    allowedSections={plan?landlordNavigation.filter(item=>allowed(item.id)).map(item=>item.id):['settings']}
+    allowedSections={sidebarAllowedSections}
     section={section} busy={busy} onSelect={select} onNavigate={navigate} onSignOut={signOut}
     onPlatform={platformPermissions.includes('accounts.provision') ? () => setPlatformView(true) : undefined}>
     {plan?.state === 'trial' && dismissedTrial !== trialNoticeId && (
       <div className="lease-trial-banner">
-        <p>{plan.planName} free trial ends {formatDateTime(plan.endsAt)}. A platform administrator can activate a plan. No payment is collected automatically.</p>
+        <p>
+          {formatTrialBanner(plan)}
+          {allowed('support') && !plan.trialBannerText && !plan.trialBannerContact && (
+            <>
+              {' '}
+              <a
+                className="text-link"
+                href="/connected#support"
+                onClick={(event) => {
+                  event.preventDefault();
+                  navigate('support');
+                }}
+              >
+                Open Support
+              </a>
+            </>
+          )}
+        </p>
         <button type="button" className="icon-button" aria-label="Dismiss trial banner" onClick={() => setDismissedTrial(trialNoticeId)}>
           <X size={16} aria-hidden="true" />
         </button>

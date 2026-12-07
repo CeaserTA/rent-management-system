@@ -34,7 +34,7 @@ test('LP-18/21/29/31/32 TEN-013 LEASE-001 DEP-005 MOVE-008: tenancy to settled m
     .filter({ hasText: 'Zara Frontend Tenant' });
   const tenantId = (await option.getAttribute('value'))!;
   await d.getByRole('combobox', { name: 'Tenant', exact: true }).selectOption(tenantId);
-  await d.getByRole('combobox', { name: 'Building / unit', exact: true }).selectOption('u-2');
+  await d.getByRole('combobox', { name: 'Building / room', exact: true }).selectOption('u-2');
   await d.getByLabel('Due day (weekly uses period start)', { exact: true }).fill('25');
   await d.getByRole('button', { name: 'Save lease draft', exact: true }).click();
   await expect(d).toBeHidden();

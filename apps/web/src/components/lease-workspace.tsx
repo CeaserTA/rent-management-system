@@ -14,6 +14,7 @@ import {
   type LeaseInput,
 } from '@/lib/leases-client';
 import {
+  exclusiveEndToLastDay,
   formatBillingCycle,
   formatDate,
   formatDateRange,
@@ -25,8 +26,12 @@ import {
   formatMoveOutCheck,
   formatProrationSummary,
   isCompleteIsoDate,
+  lastDayToExclusiveEnd,
+  stripNumericTrailingZeros,
 } from '@/lib/display';
 import { foundationClient } from '@/lib/foundation-client';
+import { financeClient } from '@/lib/finance-client';
+import { tenantsClient, type TenantInput } from '@/lib/tenants-client';
 import {
   Alert,
   AlertDialog,
@@ -51,6 +56,10 @@ import {
 import { LeaseActionsMenu } from './leases/lease-actions-menu';
 import { LeaseDetailSheet, type LeaseDetailTab, type LeaseTab } from './leases/lease-detail-sheet';
 import { LeaseSummaryGrid } from './leases/lease-summary-grid';
+import { UnassignTenantFlow } from './unassign-tenant-flow';
+
+const initialActivationReason = 'Initial lease created and activated';
+const draftActivationReason = 'Lease activated after reviewing the draft';
 
 function leaseFromLocation() {
   return new URLSearchParams(window.location.search).get('lease') || null;
@@ -67,20 +76,36 @@ export function LeaseWorkspace({
   accountId,
   tenantView = false,
   moveOutView = false,
+  canCloseMoveOut = false,
+  canRecordPayment = false,
+  canManageDeposit = false,
+  timezone = 'Africa/Kampala',
+  readOnly = false,
   children,
   onChanged,
+  setupAction,
+  onSetupOpened,
 }: {
   accountId: string;
   tenantView?: boolean;
   moveOutView?: boolean;
+  canCloseMoveOut?: boolean;
+  canRecordPayment?: boolean;
+  canManageDeposit?: boolean;
+  timezone?: string;
+  readOnly?: boolean;
   children?: (displayLeases: readonly Lease[]) => ReactNode;
   onChanged?: () => void;
+  setupAction?: { kind: 'create' } | { kind: 'renew'; id: string };
+  onSetupOpened?: () => void;
 }) {
   const [cap, setCap] = useState<{ readLeases: boolean; createLease: boolean } | null>(null),
     [rows, setRows] = useState<Lease[]>([]),
     [sheetId, setSheetId] = useState<string | null>(null),
     [selected, setSelected] = useState<LeaseDetail | null>(null),
     [options, setOptions] = useState<LeaseOptions>({ units: [], tenants: [] }),
+    [canAddTenant, setCanAddTenant] = useState(false),
+    [activateNewLeaseId, setActivateNewLeaseId] = useState<string | null>(null),
     [files, setFiles] = useState<LeaseFile[]>([]),
     [moveout, setMoveout] = useState<MoveOut | null>(null),
     [schedule, setSchedule] = useState<Schedule | null>(null),
@@ -122,18 +147,18 @@ export function LeaseWorkspace({
     setBusy(true);
     setError('');
     try {
-      const d = await leasesClient.detail(accountId, id),
-        p = await leasesClient.preview(accountId, id);
+      const d = await leasesClient.detail(accountId, id);
       if (n !== seq.current || selectedId.current !== id) return;
       setSelected(d);
-      setSchedule(p);
-      const [f, m] = await Promise.all([
+      const [p, f, m] = await Promise.all([
+        leasesClient.preview(accountId, id),
         tenantView || d.permissions.documents
           ? leasesClient.files(accountId, id)
           : Promise.resolve([]),
         tenantView ? Promise.resolve(null) : leasesClient.moveout(accountId, id),
       ]);
       if (n === seq.current && selectedId.current === id) {
+        setSchedule(p);
         setFiles(f);
         setMoveout(m);
       }
@@ -161,7 +186,7 @@ export function LeaseWorkspace({
       if (n !== seq.current) return;
       setRows(list);
       const chosen = id ?? leaseFromLocation();
-      if (chosen && list.some((l) => l.id === chosen)) await open(chosen);
+      if (chosen && (id || list.some((l) => l.id === chosen))) await open(chosen);
       else {
         if (selectedId.current) closeLease();
         setSelected(null);
@@ -229,10 +254,99 @@ export function LeaseWorkspace({
   async function prepare(next: string) {
     setError('');
     try {
-      if (next === 'create') setOptions(await leasesClient.options(accountId));
+      if (next === 'create') {
+        const [available, tenants] = await Promise.all([
+          leasesClient.options(accountId),
+          tenantsClient.capabilities(accountId).catch(() => null),
+        ]);
+        setOptions(available);
+        setCanAddTenant(Boolean(tenants?.createTenant));
+      }
       setMode(next);
     } catch (e) {
       setError((e as Error).message);
+    }
+  }
+
+  useEffect(() => {
+    if (!setupAction || !cap?.readLeases || busy || tenantView) return;
+    onSetupOpened?.();
+    if (setupAction.kind === 'create' && cap.createLease) {
+      void prepare('create');
+    } else if (setupAction.kind === 'renew') {
+      void (async () => {
+        await open(setupAction.id);
+        if (selectedId.current === setupAction.id) setRequestedRenewal(setupAction.id);
+      })();
+    }
+  }, [busy, cap, onSetupOpened, setupAction, tenantView]);
+
+  const [requestedRenewal, setRequestedRenewal] = useState('');
+  useEffect(() => {
+    if (!requestedRenewal) return;
+    setRequestedRenewal('');
+    if (selected?.id === requestedRenewal && selected.storedState === 'active' && selected.permissions.manage && selected.endExclusive) {
+      setMode('renew');
+    }
+  }, [requestedRenewal, selected]);
+
+  function activationNotice(lease: LeaseDetail, fromCreate: boolean) {
+    return fromCreate ? `Lease created and activated for ${lease.tenantName} in ${lease.propertyName} · ${lease.unitName}.`
+      : 'Lease activated. Occupancy commitment recorded.';
+  }
+
+  async function activateLease(lease: LeaseDetail, fromCreate: boolean, reservation?: { id: string; version: number }) {
+    try {
+      await leasesClient.activate(accountId, lease, fromCreate ? initialActivationReason : draftActivationReason, reservation);
+    } catch (error) {
+      // A lost response can follow a committed activation. Re-read the record before saying it is a draft.
+      const current = await leasesClient.detail(accountId, lease.id).catch(() => null);
+      if (current?.storedState !== 'active') throw error;
+    }
+    setActivateNewLeaseId(null);
+    await done(activationNotice(lease, fromCreate), lease.id);
+  }
+
+  async function activateSavedDraft(lease: LeaseDetail) {
+    setError('');
+    setBusy(true);
+    try {
+      const current = await leasesClient.detail(accountId, lease.id);
+      if (current.conversionReservations?.length) {
+        setSelected(current);
+        setMode('activate');
+      } else {
+        await activateLease(current, activateNewLeaseId === current.id);
+      }
+    } catch (error) {
+      if (selectedId.current === lease.id) setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createLease(input: LeaseInput, activate: boolean) {
+    const draft = await leasesClient.create(accountId, input);
+    if (!activate) {
+      await done('Lease draft created.', draft.id);
+      return;
+    }
+    try {
+      const lease = await leasesClient.detail(accountId, draft.id);
+      if (!lease.permissions.activate) {
+        await done('Lease draft saved. Someone with permission to activate leases can finish it.', draft.id);
+        return;
+      }
+      setActivateNewLeaseId(draft.id);
+      if (lease.conversionReservations?.length) {
+        await done('Lease draft saved. Choose whether to use an existing reservation.', draft.id);
+        setMode('activate');
+        return;
+      }
+      await activateLease(lease, true);
+    } catch (error) {
+      await done('Lease draft saved.', draft.id);
+      setError((error as Error).message);
     }
   }
 
@@ -269,7 +383,7 @@ export function LeaseWorkspace({
         <div className="lease-toolbar">
           <div className="lease-toolbar-heading">
             <h2 ref={workspaceHeading} tabIndex={-1}>{tenantView ? 'My leases' : 'Leases'}</h2>
-            <p>{tenantView ? 'Rental terms, schedules and shared documents.' : 'Lease agreements, renewals and move-out readiness.'}</p>
+            <p>{tenantView ? 'Rental terms, schedules and shared documents.' : 'Leases, renewals and move-out readiness.'}</p>
           </div>
           <div className="lease-toolbar-filters">
             <Field label="Status">
@@ -300,7 +414,7 @@ export function LeaseWorkspace({
             <RefreshButton label="Refresh leases" busy={busy} onClick={() => void load()} />
             {cap?.createLease && (
               <Button variant={moveOutView ? 'secondary' : 'primary'} disabled={busy} onClick={() => void prepare('create')}>
-                <Plus size={16} aria-hidden="true" /> Create lease
+                <Plus size={16} aria-hidden="true" /> New lease
               </Button>
             )}
           </div>
@@ -319,7 +433,7 @@ export function LeaseWorkspace({
           search={true}
           searchOnlyWhenPaginated={true}
           searchLabel="Search leases"
-          placeholder="Search tenant, building or unit…"
+          placeholder="Search tenant, building or room…"
           selectedId={sheetId}
           onRowClick={(l) => void open(l.id)}
           hasActiveFilters={hasActiveFilters}
@@ -333,7 +447,7 @@ export function LeaseWorkspace({
           emptyDescription={
             tenantView
               ? 'Your active lease agreement will appear here once shared by your landlord.'
-              : 'Create a lease draft to agree rent, deposit terms and occupancy dates for a tenant and unit.'
+              : 'Create a lease draft to agree rent, deposit terms and occupancy dates for a tenant and room.'
           }
           emptyAction={
             hasActiveFilters ? (
@@ -342,13 +456,13 @@ export function LeaseWorkspace({
               </Button>
             ) : cap?.createLease ? (
               <Button type="button" variant={moveOutView ? 'secondary' : 'primary'} onClick={() => void prepare('create')}>
-                Create lease
+                New lease
               </Button>
             ) : undefined
           }
           columns={[
             {
-              label: 'Tenancy',
+              label: 'Lease',
               render: (l) => (
                 <span className="invoice-cell-primary" data-lease-id={l.id}>
                   <strong title={l.tenantName} className="lease-tenant-name">{l.tenantName}</strong>
@@ -360,19 +474,18 @@ export function LeaseWorkspace({
             },
             {
               label: 'Dates',
-              render: (l) => (
-                <span
-                  className="lease-date-range"
-                  title={
-                    l.endExclusive
-                      ? `End date ${formatDate(l.endExclusive)} is not included`
-                      : undefined
-                  }
-                >
-                  <span>{formatDate(l.startOn)}</span>
-                  <span className="lease-date-end">– {l.endExclusive ? formatDate(l.endExclusive) : 'Open-ended'}</span>
-                </span>
-              ),
+              render: (l) => {
+                const lastDay = exclusiveEndToLastDay(l.endExclusive);
+                return (
+                  <span
+                    className="lease-date-range"
+                    title={lastDay ? `Lease ends on ${formatDate(lastDay)}` : undefined}
+                  >
+                    <span>{formatDate(l.startOn)}</span>
+                    <span className="lease-date-end">– {lastDay ? formatDate(lastDay) : 'Open-ended'}</span>
+                  </span>
+                );
+              },
             },
             {
               label: 'Status',
@@ -418,6 +531,10 @@ export function LeaseWorkspace({
           }}
           actions={selected && (
             <LeaseActionsMenu lease={selected} tenantView={tenantView} busy={busy} onAction={(action) => {
+              if (action === 'activate') {
+                void activateSavedDraft(selected);
+                return;
+              }
               if (action === 'moveout' && moveout) setDetailTab('moveout');
               setMode(action);
             }} />
@@ -775,80 +892,24 @@ export function LeaseWorkspace({
                 className="app-tab-body"
                 tabIndex={0}
               >
-                <div className="invoice-subtable-block">
-                  <h3>Move-out review</h3>
-                  {moveout ? (
-                    <>
-                      <dl className="invoice-calc-dl">
-                        <div>
-                          <dt>Notice date</dt>
-                          <dd>{formatDate(moveout.noticeOn)}</dd>
-                        </div>
-                        <div>
-                          <dt>Intended vacating</dt>
-                          <dd>{formatDate(moveout.intendedVacatingOn)}</dd>
-                        </div>
-                        <div>
-                          <dt>Actual vacating</dt>
-                          <dd>
-                            {moveout.actualVacatingOn
-                              ? formatDate(moveout.actualVacatingOn)
-                              : 'Not recorded yet'}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Inspection status</dt>
-                          <dd>
-                            <Badge>{formatEnumLabel(moveout.inspectionState)}</Badge>
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Keys returned</dt>
-                          <dd>{moveout.keysReturned ? 'Yes' : 'No'}</dd>
-                        </div>
-                      </dl>
-                      <DataTable
-                        search={false}
-                        rows={moveout.checks.map((c) => ({ ...c, id: c.code }))}
-                        columns={[
-                          { label: 'Review item', render: (c) => formatMoveOutCheck(c.code) },
-                          {
-                            label: 'Status',
-                            render: (c) => <Badge>{formatEnumLabel(c.state)}</Badge>,
-                          },
-                          { label: 'Details', render: (c) => c.notes },
-                        ]}
-                      />
-                      <Alert>
-                        Financial completion is unavailable here until final charges, credit,
-                        advance, deposit, authorization and remaining debt are settled on the{' '}
-                        <Link
-                          className="text-link"
-                          href="/connected#move-outs"
-                          onClick={() => {
-                            closeLease();
-                            window.location.hash = 'move-outs';
-                          }}
-                        >
-                          Move-outs
-                        </Link>{' '}
-                        page. The unit remains protected from false vacancy until closed.
-                      </Alert>
-                    </>
-                  ) : (
-                    <Empty
-                      title="No move-out review recorded yet"
-                      description="Record notice dates, building inspection status and key return before completing financial move-out."
-                      action={
-                        selected.permissions.moveout && selected.storedState === 'active' ? (
-                          <Button type="button" onClick={() => setMode('moveout')}>
-                            Record move-out review
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  )}
-                </div>
+                <UnassignTenantFlow
+                  key={selected.id + ':' + (moveout?.version ?? 0)}
+                  accountId={accountId}
+                  lease={selected}
+                  timezone={timezone}
+                  initialMoveOut={moveout}
+                  canCloseMoveOut={canCloseMoveOut}
+                  canRecordPayment={canRecordPayment}
+                  canManageDeposit={canManageDeposit}
+                  readOnly={readOnly}
+                  onUpdated={async () => {
+                    await open(selected.id);
+                    onChanged?.();
+                  }}
+                  onCompleted={async () => {
+                    await done('Move-out financial closure completed and room released.');
+                  }}
+                />
               </div>
             )}
           </>}
@@ -859,14 +920,19 @@ export function LeaseWorkspace({
 
       {['create', 'edit', 'amend', 'renew'].includes(mode ?? '') && (
         <LeaseForm
+          key={mode}
           mode={mode!}
           options={options}
           lease={selected}
+          onAddTenant={canAddTenant ? async (input) => {
+            const tenant = await tenantsClient.create(accountId, input);
+            onChanged?.();
+            return tenant;
+          } : undefined}
           onCancel={() => setMode(null)}
-          onSave={async (input, effective) => {
+          onSave={async (input, effective, activate) => {
             if (mode === 'create') {
-              const r = await leasesClient.create(accountId, input as LeaseInput);
-              await done('Lease draft created.', r.id);
+              await createLease(input as LeaseInput, activate === true);
             } else if (mode === 'edit' && selected) {
               await leasesClient.edit(accountId, selected, input);
               await done('Draft terms saved with history.');
@@ -881,10 +947,10 @@ export function LeaseWorkspace({
         />
       )}
 
-      {selected && mode === 'activate' && (
+      {selected && mode === 'activate' && Boolean(selected.conversionReservations?.length) && (
         <Drawer
           title="Review lease activation"
-          description="Review the selected lease and confirm with a reason."
+          description="Choose whether to use an existing reservation for this lease."
           onClose={() => setMode(null)}
         >
           <Form
@@ -892,8 +958,7 @@ export function LeaseWorkspace({
             onCancel={() => setMode(null)}
             onSubmit={async (f) => {
               const reservation = selected.conversionReservations?.find((r) => r.id === String(f.get('reservation')));
-              await leasesClient.activate(accountId, selected, String(f.get('reason')), reservation);
-              await done('Lease activated. Occupancy commitment recorded.');
+              await activateLease(selected, activateNewLeaseId === selected.id, reservation);
             }}
           >
             <p>
@@ -903,7 +968,7 @@ export function LeaseWorkspace({
               {formatDateRange(selected.startOn, selected.endExclusive)}
             </p>
                 <Alert>
-                  Building ownership coverage and unit availability are
+                  Building ownership coverage and room availability are
                   checked when this activation runs.
                 </Alert>
                 <Field label="Reservation to convert">
@@ -916,8 +981,6 @@ export function LeaseWorkspace({
                     ))}
                   </Select>
                 </Field>
-            <Reason />
-            <Confirmation />
           </Form>
         </Drawer>
       )}
@@ -967,7 +1030,7 @@ export function LeaseWorkspace({
       {mode === 'moveout' && selected && (
         <Drawer
           title="Record move-out review"
-          description="Record operational evidence. Saving does not close the lease or make the unit vacant."
+          description="Record operational evidence. Saving does not close the lease or make the room vacant."
           onClose={() => setMode(null)}
         >
           <Form
@@ -1022,7 +1085,6 @@ export function LeaseWorkspace({
             <Field label="Operational notes">
               <Input name="notes" maxLength={1000} defaultValue={moveout?.notes} />
             </Field>
-            <Confirmation />
           </Form>
         </Drawer>
       )}
@@ -1030,123 +1092,191 @@ export function LeaseWorkspace({
   );
 }
 
-function LeaseForm({
+export type LockedRoomTarget = {
+  propertyId: string;
+  propertyName: string;
+  unitId: string;
+  unitName: string;
+  currency: string;
+  baseRent: string;
+  defaultDeposit: string;
+};
+
+export function LeaseForm({
   mode,
   options,
   lease,
+  lockedRoom,
+  onAddTenant,
   onCancel,
   onSave,
 }: {
   mode: string;
   options: LeaseOptions;
   lease: LeaseDetail | null;
+  lockedRoom?: LockedRoomTarget;
+  onAddTenant?: (input: TenantInput) => Promise<{ id: string; fullName: string }>;
   onCancel: () => void;
   onSave: (
     input: Omit<LeaseInput, 'tenantId' | 'unitId'> & { tenantId?: string; unitId?: string },
     effective?: string,
+    activate?: boolean,
   ) => Promise<void>;
 }) {
-  const initial = mode === 'create' ? undefined : lease?.termsVersions.at(-1),
+  const creating = mode === 'create';
+  const initial = creating ? undefined : lease?.termsVersions.at(-1),
     buildings = Array.from(
       new Map(options.units.map((u) => [u.propertyId, { id: u.propertyId, name: u.propertyName }])).values(),
     ).sort((a, b) => a.name.localeCompare(b.name)),
-    [buildingId, setBuildingId] = useState(buildings.length === 1 ? buildings[0].id : ''),
-    [unit, setUnit] = useState(''),
+    [buildingId, setBuildingId] = useState(lockedRoom?.propertyId ?? ''),
+    [tenantId, setTenantId] = useState(''),
+    [createdTenants, setCreatedTenants] = useState<LeaseOptions['tenants']>([]),
+    [addingTenant, setAddingTenant] = useState(false),
+    [startDate, setStartDate] = useState(''),
+    [unit, setUnit] = useState(lockedRoom?.unitId ?? ''),
+    [rent, setRent] = useState(lockedRoom ? stripNumericTrailingZeros(lockedRoom.baseRent) : ''),
+    [deposit, setDeposit] = useState(lockedRoom ? stripNumericTrailingZeros(lockedRoom.defaultDeposit) : ''),
     buildingUnits = buildingId ? options.units.filter((u) => u.propertyId === buildingId) : [],
     selectedUnit = buildingUnits.find((u) => u.id === unit);
+  const rentEdited = useRef(false), depositEdited = useRef(false);
+  const moreTerms = useRef<HTMLDetailsElement>(null);
+  const currency = lockedRoom?.currency ?? selectedUnit?.currency ?? (creating ? undefined : lease?.currency);
+
+  function chooseUnit(next: string) {
+    setUnit(next);
+    const defaults = buildingUnits.find((option) => option.id === next);
+    if (!rentEdited.current) setRent(defaults ? stripNumericTrailingZeros(defaults.baseRent) : '');
+    if (!depositEdited.current) setDeposit(defaults ? stripNumericTrailingZeros(defaults.defaultDeposit) : '');
+  }
+
   return (
     <Drawer
       wide
       title={
-        mode === 'create'
-          ? 'Create lease draft'
+        creating
+          ? lockedRoom
+            ? 'Assign tenant'
+            : 'New lease'
           : mode === 'edit'
             ? 'Edit lease draft'
             : mode === 'amend'
               ? 'Amend future lease terms'
               : 'Create linked lease renewal'
       }
-      description="Agree rent, security deposit and dates for one tenant and one unit. Saved revisions remain in history."
+      description={
+        creating
+          ? lockedRoom
+            ? `Assign a tenant to ${lockedRoom.propertyName} · ${lockedRoom.unitName}, then confirm dates and amounts.`
+            : 'Choose a tenant and room, then check the dates and amounts.'
+          : 'Agree rent, security deposit and dates for one tenant and one room. Saved revisions remain in history.'
+      }
       onClose={onCancel}
     >
       <Form
         submit={
-          mode === 'amend'
+          creating ? 'Save & activate' : mode === 'amend'
             ? 'Save future amendment'
             : mode === 'renew'
               ? 'Save renewal draft'
               : 'Save lease draft'
         }
+        secondarySubmit={creating ? 'Save as draft' : undefined}
         onCancel={onCancel}
-        onSubmit={async (f) => {
+        onSubmit={async (f, intent) => {
           const term = readTerms(f),
             start = String(f.get('start')),
             end = String(f.get('end')) || null;
+          // Convert inclusive "Lease ends on" date entered by landlord to API exclusive end date (+1 day).
           const input = {
             startOn: mode === 'amend' ? lease!.startOn : start,
-            endExclusive: mode === 'amend' ? lease!.endExclusive : end,
+            endExclusive: mode === 'amend' ? lease!.endExclusive : lastDayToExclusiveEnd(end),
             terms: term,
-            reason: String(f.get('reason')),
-            ...(mode === 'create' ? { unitId: unit, tenantId: String(f.get('tenant')) } : {}),
+            reason: creating
+              ? 'Initial lease details recorded'
+              : mode === 'edit'
+                ? 'Draft lease terms updated'
+                : mode === 'renew'
+                  ? 'Linked renewal lease draft created'
+                  : String(f.get('reason')),
+            ...(creating ? { unitId: unit, tenantId } : {}),
           };
-          await onSave(input, mode === 'amend' ? String(f.get('effective')) : undefined);
+          try {
+            await onSave(input, mode === 'amend' ? String(f.get('effective')) : undefined, creating && intent === 'primary');
+          } catch (error) {
+            const text = (error as Error).message;
+            const feeHasPrecisionError = f.get('fee') !== 'none' && /currency precision/i.test(text);
+            if (moreTerms.current && (feeHasPrecisionError ||
+              /\bterms\b|late fee|due day|grace|prorat|advance|billing cycle/i.test(text))) {
+              moreTerms.current.open = true;
+            }
+            throw error;
+          }
         }}
       >
-        {mode === 'create' && (
+        {creating && (
           <>
-            <Field label="Lease tenant">
-              <Select name="tenant" required defaultValue="">
+            <Field label="Tenant">
+              <Select name="tenant" required value={tenantId} onChange={(event) => {
+                if (event.target.value === 'new-tenant') setAddingTenant(true);
+                else setTenantId(event.target.value);
+              }}>
                 <option value="">Choose an authorized tenant</option>
-                {options.tenants.map((t) => (
+                {onAddTenant && <option value="new-tenant">Add new tenant</option>}
+                {[...options.tenants, ...createdTenants].map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.fullName}
                   </option>
                 ))}
               </Select>
             </Field>
-            <div className="form-grid">
-              <Field label="Building">
-                <Select
-                  name="building"
-                  required
-                  value={buildingId}
-                  onChange={(e) => {
-                    setBuildingId(e.target.value);
-                    setUnit('');
-                  }}
-                >
-                  <option value="">Choose a building</option>
-                  {buildings.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
+            {lockedRoom ? (
+              <div className="form-grid">
+                <Field label="Building">
+                  <Input name="building" value={lockedRoom.propertyName} readOnly disabled />
+                </Field>
+                <Field label="Room">
+                  <Input name="unit" value={`${lockedRoom.unitName} · ${lockedRoom.currency}`} readOnly disabled />
+                </Field>
+              </div>
+            ) : (
+              <div className="form-grid">
+                <Field label="Building">
+                  <Select
+                    name="building"
+                    required
+                    value={buildingId}
+                    onChange={(e) => {
+                      setBuildingId(e.target.value);
+                      chooseUnit('');
+                    }}
+                  >
+                    <option value="">Choose a building</option>
+                    {buildings.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Room">
+                  <Select
+                    name="unit"
+                    required
+                    disabled={!buildingId}
+                    value={unit}
+                    onChange={(e) => chooseUnit(e.target.value)}
+                  >
+                    <option value="">
+                      {buildingId ? 'Choose a room in this building' : 'Choose a building first'}
                     </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Lease unit">
-                <Select
-                  name="unit"
-                  required
-                  disabled={!buildingId}
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value)}
-                >
-                  <option value="">
-                    {buildingId ? 'Choose a unit in this building' : 'Choose a building first'}
-                  </option>
-                  {buildingUnits.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} · {u.currency}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-            {selectedUnit && (
-              <p className="muted">
-                Unit defaults: rent {formatMoney(selectedUnit.baseRent, selectedUnit.currency)} ·
-                security deposit {formatMoney(selectedUnit.defaultDeposit, selectedUnit.currency)}
-              </p>
+                    {buildingUnits.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} · {u.currency}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
             )}
           </>
         )}
@@ -1170,26 +1300,113 @@ function LeaseForm({
               label="Lease start date"
               name="start"
               required
-              defaultValue={mode === 'renew' ? (lease?.endExclusive ?? '') : lease?.startOn}
+              defaultValue={creating ? undefined : mode === 'renew' ? (lease?.endExclusive ?? '') : lease?.startOn}
+              onChange={creating ? setStartDate : undefined}
               readOnly={mode === 'renew'}
             />
             <DateInput
-              label="Lease end date (exclusive)"
+              label="Lease ends on"
               name="end"
-              defaultValue={mode === 'renew' ? '' : (lease?.endExclusive ?? '')}
+              defaultValue={creating || mode === 'renew' ? '' : exclusiveEndToLastDay(lease?.endExclusive)}
               placeholder="Open-ended if left blank"
-              hint="Leave blank for an open-ended lease. End date is the day the next period can start."
+              hint="The last day of the lease. Leave blank for an open-ended lease."
             />
           </div>
         )}
-        <TermsFields
-          key={mode}
-          initial={initial}
-          currency={selectedUnit?.currency ?? lease?.currency}
-          stableCycle={mode === 'amend'}
-        />
-        <Reason />
-        <Confirmation />
+        {creating ? (
+          <>
+            <div className="form-grid">
+              <Field label="Rent per billing period" hint={currency ? `Amount in ${currency}` : undefined}>
+                <Input name="rent" inputMode="decimal" required value={rent} onChange={(event) => {
+                  rentEdited.current = true;
+                  setRent(event.target.value);
+                }} />
+              </Field>
+              <Field label="Security deposit" hint={currency ? `Amount in ${currency}` : undefined}>
+                <Input name="deposit" inputMode="decimal" required value={deposit} onChange={(event) => {
+                  depositEdited.current = true;
+                  setDeposit(event.target.value);
+                }} />
+              </Field>
+            </div>
+            <details className="invoice-tech-details lease-more-terms" ref={moreTerms} onInvalidCapture={(event) => {
+              event.currentTarget.open = true;
+            }}>
+              <summary>More terms</summary>
+              <div className="form-fields">
+                <TermsFields currency={currency} startDate={startDate} />
+              </div>
+            </details>
+          </>
+        ) : (
+          <>
+            <TermsFields initial={initial} currency={currency} stableCycle={mode === 'amend'} />
+            {mode === 'amend' && (
+              <>
+                <Reason />
+                <Confirmation />
+              </>
+            )}
+          </>
+        )}
+      </Form>
+      {addingTenant && onAddTenant && (
+        <NewLeaseTenant onCancel={() => setAddingTenant(false)} onSave={async (input) => {
+          const tenant = await onAddTenant(input);
+          setCreatedTenants((items) => [...items, tenant]);
+          setTenantId(tenant.id);
+          setAddingTenant(false);
+        }} />
+      )}
+    </Drawer>
+  );
+}
+
+function NewLeaseTenant({ onCancel, onSave }: { onCancel: () => void; onSave: (input: TenantInput) => Promise<void> }) {
+  return (
+    <Drawer title="Add new tenant" description="Enter the tenant’s full name and at least one contact (phone number or email)." onClose={onCancel}>
+      <Form
+        submit="Save tenant"
+        validate={(f) => {
+          const phone = String(f.get('phone') ?? '').trim();
+          const email = String(f.get('email') ?? '').trim();
+          const errors: Record<string, string> = {};
+          if (phone && !/^\+[1-9]\d{6,14}$/.test(phone.replace(/[ ()-]/g, ''))) {
+            errors.phone =
+              'Enter a valid international phone number starting with + (for example, +256700000001).';
+          }
+          if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            errors.email = 'Enter a valid email address.';
+          }
+          if (!phone && !email) {
+            errors.phone = 'Enter a phone number or an email';
+            errors.email = 'Enter a phone number or an email';
+          }
+          return Object.keys(errors).length ? errors : null;
+        }}
+        onCancel={onCancel}
+        onSubmit={async (f) => {
+          const phone = String(f.get('phone') ?? '').trim();
+          const email = String(f.get('email') ?? '').trim();
+          await onSave({
+            fullName: String(f.get('name')),
+            phone,
+            email,
+            preferredChannel: phone ? 'sms' : 'email',
+            language: 'en',
+          });
+        }}
+      >
+        <p className="muted" style={{ fontSize: 13, margin: '0 0 4px' }}>
+          Enter a phone number or an email. SMS is used automatically when a phone number is provided.
+        </p>
+        <Field label="Tenant full name"><Input name="name" required maxLength={200} /></Field>
+        <Field label="Tenant phone" hint="Include the country code (for example, +256700000001).">
+          <Input name="phone" type="tel" maxLength={30} />
+        </Field>
+        <Field label="Tenant email">
+          <Input name="email" type="email" maxLength={254} />
+        </Field>
       </Form>
     </Drawer>
   );
@@ -1199,15 +1416,22 @@ function TermsFields({
   initial,
   currency,
   stableCycle,
+  startDate,
 }: {
   initial?: LeaseTerms;
   currency?: string;
-  stableCycle: boolean;
+  stableCycle?: boolean;
+  startDate?: string;
 }) {
-  const [cycle, setCycle] = useState(initial?.billingCycle ?? ''),
+  const creating = startDate !== undefined;
+  const [cycle, setCycle] = useState(initial?.billingCycle ?? (creating ? 'monthly' : '')),
     [fee, setFee] = useState(
-      initial ? (initial.feeEnabled ? (initial.feeType ?? '') : 'none') : '',
-    );
+      initial ? (initial.feeEnabled ? (initial.feeType ?? '') : 'none') : creating ? 'none' : '',
+    ),
+    [customDueDay, setCustomDueDay] = useState<string | null>(null);
+  const startDay = Number(startDate?.slice(8, 10));
+  const defaultDueDay = String(Math.max(1, Math.min(31, startDay || 1)));
+  const grace = initial?.graceDays ?? (creating ? 0 : undefined);
   const currencySuffix = currency ? ` (${currency})` : '';
   return (
     <>
@@ -1228,49 +1452,52 @@ function TermsFields({
         </Select>
       </Field>
       {stableCycle && <input type="hidden" name="cycle" value={cycle} />}
-      <div className="form-grid">
+      {!creating && <div className="form-grid">
         <Field label="Rent per billing period" hint={currency ? `Amount in ${currency}` : undefined}>
           <Input name="rent" inputMode="decimal" required defaultValue={initial?.rent} />
         </Field>
         <Field label="Agreed security deposit" hint={currency ? `Amount in ${currency}` : undefined}>
           <Input name="deposit" inputMode="decimal" required defaultValue={initial?.deposit} />
         </Field>
-      </div>
+      </div>}
       {cycle === 'weekly' ? (
         <p className="muted">Weekly rent is due on the first day of each weekly period.</p>
       ) : (
         <div className="form-grid">
-          <Field label="Due day in period-start month">
+          <Field label="Rent due on day">
             <Input
               name="due"
               type="number"
               required
               min={1}
               max={31}
-              defaultValue={initial?.dueDay ?? undefined}
+              {...(creating ? {
+                value: customDueDay ?? defaultDueDay,
+                onChange: (event: React.ChangeEvent<HTMLInputElement>) => setCustomDueDay(event.target.value),
+              } : { defaultValue: initial?.dueDay ?? undefined })}
             />
           </Field>
-          <Field label="Grace days">
+          <Field label="Days before rent is late">
             <Input
               name="grace"
               type="number"
               required
               min={0}
               max={365}
-              defaultValue={initial?.graceDays}
+              defaultValue={grace}
             />
           </Field>
         </div>
       )}
       {cycle === 'weekly' && (
-        <Field label="Grace days">
+        <Field label="Days before rent is late">
           <Input
             name="grace"
             type="number"
             required
             min={0}
             max={365}
-            defaultValue={initial?.graceDays}
+            defaultValue={grace}
           />
         </Field>
       )}
@@ -1288,16 +1515,16 @@ function TermsFields({
         </Field>
       )}
       <div className="form-grid">
-        <Field label="Proration rule" hint="Choose whether partial periods are prorated by days.">
-          <Select name="proration" required defaultValue={initial?.prorationRule ?? ''}>
-            <option value="">Choose a proration rule</option>
-            <option value="none">No proration</option>
-            <option value="actual_days">Actual days</option>
+        <Field label="Partial first month" hint="Choose whether a partial first month charges only for days used or full rent.">
+          <Select name="proration" required defaultValue={initial?.prorationRule ?? (creating ? 'none' : '')}>
+            <option value="">Choose an option</option>
+            <option value="none">Charge full rent</option>
+            <option value="actual_days">Charge for days used</option>
           </Select>
         </Field>
         <Field
-          label="Agreed advance periods"
-          hint="Contract term only; record cash separately in Cash records."
+          label="Months paid in advance"
+          hint="Contract term only; record payments separately in Money → Payments."
         >
           <Input
             name="advance"

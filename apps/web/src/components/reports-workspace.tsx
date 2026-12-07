@@ -144,8 +144,8 @@ export function AccountingReportsWorkspace({
       });
       setMessage(
         created.status === 'authorized'
-          ? 'Expense authorized and posted (R-04).'
-          : 'Expense submitted for landlord approval (R-04).',
+          ? 'Expense authorized and posted.'
+          : 'Expense submitted for landlord approval.',
       );
       setExpAmount('');
       setExpVendor('');
@@ -190,7 +190,7 @@ export function AccountingReportsWorkspace({
         periodEnd,
         propertyId: filterPropertyId || null,
       });
-      setMessage(`Immutable report snapshot issued (rev ${snap.revisionNumber}, SHA-256 ${snap.snapshotSha256.slice(0, 12)}…).`);
+      setMessage(`Locked report copy saved (revision ${snap.revisionNumber}).`);
       await loadAll();
     } catch (e) {
       setError((e as Error).message);
@@ -419,11 +419,6 @@ export function AccountingReportsWorkspace({
                 },
               ]}
             />
-            {role !== 'coowner' && includes('report_snapshots') && includes('ownership_reports') && (
-              <Button variant="secondary" onClick={() => handleIssueSnapshot('ownership_share_summary')} disabled={busy}>
-                Issue immutable snapshot
-              </Button>
-            )}
           </div>
         </div>
 
@@ -432,7 +427,7 @@ export function AccountingReportsWorkspace({
             <h4>Portfolio & Financial Overview</h4>
             <KV
               items={[
-                ['Buildings / Units', `${dashboard.portfolio.propertiesCount} properties · ${dashboard.portfolio.totalUnits} units (${dashboard.portfolio.occupiedUnits} occupied, ${dashboard.portfolio.vacantUnits} vacant)`],
+                ['Buildings / Rooms', `${dashboard.portfolio.propertiesCount} ${dashboard.portfolio.propertiesCount === 1 ? 'building' : 'buildings'} · ${dashboard.portfolio.totalUnits} rooms (${dashboard.portfolio.occupiedUnits} occupied, ${dashboard.portfolio.vacantUnits} vacant)`],
                 ['Occupancy rate', formatPercent(dashboard.portfolio.occupancyRatePercent)],
                 ['Overdue invoices', `${dashboard.overdueSummary.overdueInvoicesCount}`],
                 ...dashboard.financialByCurrency.map(
@@ -448,7 +443,7 @@ export function AccountingReportsWorkspace({
 
         {shares && shares.breakdowns.length > 0 && (
           <div style={{ marginTop: 16 }}>
-            <h4>Ownership-Share Attribution (R-06 / R-08)</h4>
+            <h4>Ownership-share attribution</h4>
             <p className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
               {shares.disclaimer}
             </p>
@@ -498,34 +493,54 @@ export function AccountingReportsWorkspace({
           </div>
         )}
 
-        {issued.length > 0 && (
-          <div style={{ marginTop: 16 }}>
-            <h4>Issued Immutable Reports History</h4>
-            <DataTable
-              search={false}
-              rows={issued}
-              columns={[
-                {
-                  label: 'Report',
-                  render: (r) => (
-                    <span>
-                      <strong>{formatEnumLabel(r.reportType)}</strong>
-                      <small>
-                        {formatDate(r.periodStart)} to {formatDate(r.periodEnd)} · revision {r.revisionNumber}
-                      </small>
-                    </span>
-                  ),
-                },
-                {
-                  label: 'Checksum',
-                  render: (r) => (
-                    <CopyReference value={r.snapshotSha256} buttonLabel="Copy checksum" revealLabel={r.snapshotSha256.slice(0, 12) + '…'} />
-                  ),
-                },
-                { label: 'Issued', render: (r) => formatDateTime(r.issuedAt) },
-              ]}
-            />
-          </div>
+        {((role !== 'coowner' && includes('report_snapshots') && includes('ownership_reports')) || issued.length > 0) && (
+          <details className="report-advanced-panel" style={{ marginTop: 18 }}>
+            <summary>Advanced</summary>
+            <div style={{ paddingTop: 12 }}>
+              {role !== 'coowner' && includes('report_snapshots') && includes('ownership_reports') && (
+                <div className="between" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
+                  <div>
+                    <strong>Save a locked copy of this report</strong>
+                    <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>
+                      Creates a permanent, read-only copy of the current ownership-share report with a SHA-256 checksum for verification.
+                    </p>
+                  </div>
+                  <Button variant="secondary" onClick={() => handleIssueSnapshot('ownership_share_summary')} disabled={busy}>
+                    Save a locked copy of this report
+                  </Button>
+                </div>
+              )}
+              {issued.length > 0 && (
+                <div>
+                  <h4>Saved locked report copies</h4>
+                  <DataTable
+                    search={false}
+                    rows={issued}
+                    columns={[
+                      {
+                        label: 'Report',
+                        render: (r) => (
+                          <span>
+                            <strong>{formatEnumLabel(r.reportType)}</strong>
+                            <small>
+                              {formatDate(r.periodStart)} to {formatDate(r.periodEnd)} · revision {r.revisionNumber}
+                            </small>
+                          </span>
+                        ),
+                      },
+                      {
+                        label: 'SHA-256 checksum',
+                        render: (r) => (
+                          <CopyReference value={r.snapshotSha256} buttonLabel="Copy checksum" revealLabel={r.snapshotSha256.slice(0, 12) + '…'} />
+                        ),
+                      },
+                      { label: 'Saved on', render: (r) => formatDateTime(r.issuedAt) },
+                    ]}
+                  />
+                </div>
+              )}
+            </div>
+          </details>
         )}
       </Card>}
     </>

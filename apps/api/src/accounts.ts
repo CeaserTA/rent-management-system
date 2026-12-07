@@ -186,7 +186,7 @@ export class AccountsService {
       const override=input.unitLimitOverride === undefined ? (samePlan ? current.unitLimitOverride : null) : input.unitLimitOverride;
       const limit=override ?? plan.unit_limit;
       if(limit!==null && current.usage>limit)throw new Problem(409,'PLAN_LIMIT_TOO_SMALL',
-        `Current usage exceeds the proposed limit by ${current.usage-limit} units. Archive units or set a sufficient override.`);
+        `Current usage exceeds the proposed limit by ${current.usage-limit} ${current.usage-limit === 1 ? 'room' : 'rooms'}. Archive rooms or set a sufficient override.`);
       const interval=input.months===12 ? 'yearly' : 'monthly';
       const sameTerms=samePlan && current.billingInterval===interval;
       const price=sameTerms ? current.priceAtSignup : interval==='yearly' ? plan.price_yearly : plan.price_monthly;
@@ -228,7 +228,7 @@ export class AccountsService {
       const override=input.unitLimitOverride === undefined ? (samePlan ? current.unitLimitOverride : null) : input.unitLimitOverride;
       const limit=override ?? plan.unit_limit;
       if(limit!==null && current.usage>limit)throw new Problem(409,'PLAN_LIMIT_TOO_SMALL',
-        `Current usage exceeds the proposed limit by ${current.usage-limit} units. Archive units or set a sufficient override.`);
+        `Current usage exceeds the proposed limit by ${current.usage-limit} ${current.usage-limit === 1 ? 'room' : 'rooms'}. Archive rooms or set a sufficient override.`);
       const interval=input.billingInterval ?? (current.billingInterval as 'monthly'|'yearly') ?? 'monthly';
       const catalogPrice=interval==='yearly' ? plan.price_yearly : plan.price_monthly;
       const amount=input.amount ?? (catalogPrice !== null ? Number(catalogPrice) : null);
@@ -502,7 +502,7 @@ export class AccountsService {
     const seen = new Set<string>();
     if (role === 'coowner') {
       if (!partyId || !grants.length)
-        throw bad('Co-owner access requires an ownership party and explicit property permissions.');
+        throw bad('Co-owner access requires an ownership party and explicit building permissions.');
       if (
         !(
           await tx.query(
@@ -542,7 +542,7 @@ export class AccountsService {
             ))
         )
           throw bad(
-            'Co-owner access must be read-only and restricted to explicitly selected properties.',
+            'Co-owner access must be read-only and restricted to explicitly selected buildings.',
           );
         if (
           ['properties.read', 'properties.manage', 'ownership.activate'].includes(
@@ -607,7 +607,7 @@ export class AccountsService {
               ).rowCount)
           )
         )
-          throw bad('Invoice permissions require an actual property or committed lease.');
+          throw bad('Invoice permissions require an actual building or committed lease.');
         if (['audit.read', 'ownership.read', 'ownership.manage'].includes(grant.permission))
           throw bad('This permission is account-scoped.');
       } else if (

@@ -31,6 +31,8 @@ export interface AccountPlan {
   features: string[];
   readOnly: boolean;
   blocked: boolean;
+  trialBannerText?: string | null;
+  trialBannerContact?: string | null;
 }
 export interface ConnectedFile {
   id: string;
@@ -59,6 +61,7 @@ export class ApiFailure extends Error {
     message: string,
     readonly code?: string,
     readonly upgrade?: CapacityUpgrade,
+    readonly fields?: Record<string, string>,
   ) {
     super(message);
   }
@@ -98,6 +101,7 @@ class FoundationClient {
         envelope?.error?.message ?? 'The request could not be completed.',
         envelope?.error?.code,
         envelope?.error?.upgrade,
+        envelope?.error?.fields,
       );
     return envelope.data as T;
   }
@@ -205,6 +209,11 @@ class FoundationClient {
         recoveryTransport: string;
       };
       domainModulesConnected: boolean;
+      navigation?: {
+        hasParkingSlots: boolean;
+        hasStaff: boolean;
+        hasPendingApprovals: boolean;
+      };
     }>('/accounts/' + account + '/foundation');
   }
   async subscription(account:string){return this.request<AccountPlan>('/accounts/'+account+'/subscription');}

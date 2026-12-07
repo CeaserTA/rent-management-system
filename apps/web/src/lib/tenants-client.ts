@@ -6,6 +6,8 @@ export type Contacts = {
   preferredChannel: 'sms' | 'email';
   language: string;
 };
+export type TenantBalance = { currency: string; amountDue: string };
+export type PortalStatus = 'active' | 'invited' | 'revoked' | 'not_invited' | null;
 export type Tenant = Contacts & {
   id: string;
   fullName: string;
@@ -13,8 +15,32 @@ export type Tenant = Contacts & {
   version: number;
   archivedAt: string | null;
   currentIdentityId: string | null;
+  contactPersonName?: string | null;
+  contactPersonPhone?: string | null;
+  contactPersonEmail?: string | null;
+  currentLeaseId?: string | null;
+  currentPropertyId?: string | null;
+  currentPropertyName?: string | null;
+  currentUnitId?: string | null;
+  currentUnitName?: string | null;
+  currentCurrency?: string | null;
+  balances?: TenantBalance[];
+  portalStatus?: PortalStatus;
+  activePortalLinkId?: string | null;
+  activePortalLinkVersion?: number | null;
+  canManage?: boolean;
+  canInvite?: boolean;
+  canRecordPayment?: boolean;
+  canAssignLease?: boolean;
 };
-export type TenantInput = Contacts & { fullName: string; nin?: string; tin?: string };
+export type TenantInput = Contacts & {
+  fullName: string;
+  nin?: string;
+  tin?: string;
+  contactPersonName?: string | null;
+  contactPersonPhone?: string | null;
+  contactPersonEmail?: string | null;
+};
 export type TenantIdentifiers = { nin: string; tin: string };
 export type TenantDetail = Tenant & {
   identity: { id: string; documentType: string; issuingCountry: string } | null;

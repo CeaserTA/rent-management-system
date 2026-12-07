@@ -5,11 +5,15 @@ import type { Context } from './auth.js';
 import { Policy } from './policy.js';
 import { Commands } from './commands.js';
 import { bad, conflict, denied, missing } from './errors.js';
+import { accountPlan } from './plan-features.js';
+import { addDays } from './lease-schedule.js';
+import type { z } from 'zod';
 import type {
   ExportReportQuery,
   IssuedReportListQuery,
   IssueReportInput,
   ReportPeriodQuery,
+  dashboardTasksQuery,
 } from './reports-contracts.js';
 import {
   allocateOwnershipShares,
@@ -57,6 +61,106 @@ export class ReportsService {
       [ctx.accountId, ctx.userId],
     );
     return (res.rowCount ?? 0) > 0;
+  }
+
+  /** LP-39 / REP-001, REP-003, REP-006. Current landlord tasks are independent of the chart period. */
+  async dashboardTasks(ctx: Context, query: z.infer<typeof dashboardTasksQuery>, now = new Date()) {
+    return this.db.tx(async (tx) => {
+      await this.policy.principal(tx, ctx);
+      if (!await this.isPrincipal(tx, ctx) || !ctx.accountId) throw denied();
+      const account = ctx.accountId;
+      const plan = await accountPlan(tx, account);
+      if (plan.blocked || !plan.features.includes('dashboard')) throw denied();
+      const { timezone } = (await tx.query('SELECT timezone FROM landlord_accounts WHERE id=$1', [account])).rows[0];
+      const today = localDate(timezone, now);
+      const offset = query.list ? query.offset : 0;
+      const limit = query.list ? 25 : 5;
+      const rent = async (overdue: boolean) => {
+        const { rows } = await tx.query(
+          `SELECT i.id, i.lease_id, i.tenant_id, i.invoice_number, i.currency, i.due_on,
+                  t.full_name, u.name AS unit_name, p.name AS building_name, b.balance, l.state AS lease_state,
+                  CASE WHEN t.archived_at IS NULL AND t.state <> 'blacklisted' AND t.phone IS NOT NULL THEN 1 ELSE 0 END AS can_remind
+           FROM rent_invoices i
+           JOIN invoice_balance_projection b ON b.account_id=i.account_id AND b.invoice_id=i.id
+           JOIN leases l ON l.account_id=i.account_id AND l.id=i.lease_id
+           JOIN tenants t ON t.account_id=i.account_id AND t.id=i.tenant_id
+           JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id
+           JOIN properties p ON p.account_id=i.account_id AND p.id=i.property_id
+           WHERE i.account_id=$1 AND i.document_state='issued' AND b.balance>0
+             AND ($2::date IS NULL OR i.due_on >= $2::date) AND i.due_on < $3::date
+           ORDER BY i.due_on, i.id LIMIT $4 OFFSET $5`,
+          [account, overdue ? null : today, overdue ? today : addDays(today, 7), limit + 1, offset],
+        );
+        return {
+          more: rows.length > limit,
+          rows: rows.slice(0, limit).map((row) => {
+            const dueOn = isoDateStr(row.due_on);
+            return {
+              id: row.id, leaseId: row.lease_id, tenantId: row.tenant_id, invoiceNumber: row.invoice_number,
+              tenantName: row.full_name, buildingName: row.building_name, unitName: row.unit_name,
+              amount: String(row.balance), currency: row.currency, dueOn,
+              daysLate: overdue ? (Date.parse(today) - Date.parse(dueOn)) / 86400000 : 0,
+              canPay: ['active', 'closed'].includes(row.lease_state) && !plan.readOnly,
+              canRemind: Boolean(row.can_remind) && plan.features.includes('reminders') && !plan.readOnly,
+            };
+          }),
+        };
+      };
+      const ending = async () => {
+        if (!plan.features.includes('leases')) return { rows: [], more: false };
+        const { rows } = await tx.query(
+          `SELECT l.id, l.end_exclusive, t.full_name, u.name AS unit_name, p.name AS building_name,
+                  EXISTS(SELECT 1 FROM leases r WHERE r.account_id=l.account_id AND r.previous_lease_id=l.id
+                    AND r.state IN ('draft','active')) AS has_renewal
+           FROM leases l
+           JOIN tenants t ON t.account_id=l.account_id AND t.id=l.tenant_id
+           JOIN units u ON u.account_id=l.account_id AND u.id=l.unit_id
+           JOIN properties p ON p.account_id=l.account_id AND p.id=l.property_id
+           WHERE l.account_id=$1 AND l.state='active' AND l.end_exclusive > $2::date AND l.end_exclusive <= $3::date
+           ORDER BY l.end_exclusive, l.id LIMIT $4 OFFSET $5`,
+          [account, today, addDays(today, 90), limit + 1, offset],
+        );
+        return {
+          more: rows.length > limit,
+          rows: rows.slice(0, limit).map((row) => ({
+            id: row.id, tenantName: row.full_name, buildingName: row.building_name, unitName: row.unit_name,
+            endsOn: addDays(isoDateStr(row.end_exclusive), -1), canRenew: !row.has_renewal && !plan.readOnly,
+          })),
+        };
+      };
+      if (query.list === 'overdue') return { overdue: await rent(true) };
+      if (query.list === 'dueSoon') return { dueSoon: await rent(false) };
+      if (query.list === 'ending') return { ending: await ending() };
+
+      const { rows: [setup] } = await tx.query(
+        `SELECT
+          (SELECT p.id FROM properties p WHERE p.account_id=$1 AND p.state <> 'archived'
+           ORDER BY CASE WHEN p.state='active' THEN 0 ELSE 1 END, p.created_at, p.id LIMIT 1) AS building_id,
+          EXISTS(SELECT 1 FROM units u WHERE u.account_id=$1 AND u.state='active') AS unit_added,
+          EXISTS(SELECT 1 FROM tenants t WHERE t.account_id=$1 AND t.archived_at IS NULL) AS tenant_added,
+          (SELECT l.id FROM leases l WHERE l.account_id=$1 AND l.state='active' ORDER BY l.created_at, l.id LIMIT 1) AS lease_id,
+          EXISTS(SELECT 1 FROM payments p WHERE p.account_id=$1 AND p.state='posted') AS payment_added,
+          EXISTS(SELECT 1 FROM memberships m WHERE m.account_id=$1 AND m.role_code IN ('accountant','assistant')
+            AND m.state IN ('active','invited')) AS has_staff`, [account],
+      );
+      const approvals = setup.has_staff && plan.features.includes('approvals')
+        ? (await tx.query(`SELECT
+            (SELECT COUNT(*) FROM property_expenses WHERE account_id=$1 AND status='pending_approval') AS expenses,
+            (SELECT COUNT(*) FROM invoice_correction_requests WHERE account_id=$1 AND state='pending') AS invoices`, [account])).rows[0]
+        : {};
+      const failed = setup.has_staff && plan.features.includes('reminders')
+        ? (await tx.query("SELECT COUNT(*) AS n FROM notifications WHERE account_id=$1 AND status='failed'", [account])).rows[0].n
+        : 0;
+      return {
+        setup: {
+          buildingId: setup.building_id, unitAdded: Boolean(setup.unit_added), tenantAdded: Boolean(setup.tenant_added),
+          leaseId: setup.lease_id, paymentAdded: Boolean(setup.payment_added),
+        },
+        approvals: { expenses: Number(approvals.expenses ?? 0), invoices: Number(approvals.invoices ?? 0) },
+        failedMessages: Number(failed),
+        overdue: await rent(true), dueSoon: await rent(false), ending: await ending(),
+      };
+    }, ctx.accountId);
   }
 
   /**
@@ -854,9 +958,9 @@ export class ReportsService {
       periodStart: query.periodStart,
       periodEnd: query.periodEnd,
       recognitionRule:
-        'R-06: Rent attributed by effective ownership arrangement on recognition_date (later of cash receipt and invoice allocation in property timezone). Authorized expenses attributed by expense_date.',
+        'Rent attributed by effective ownership arrangement on recognition date (later of cash receipt and invoice allocation in building timezone). Authorized expenses attributed by expense date.',
       roundingRule:
-        'R-08: Exact currency minor-unit arithmetic; sole owner receives 100%; joint residuals allocated by largest remainder with partyId ascending tie-break.',
+        'Exact currency precision; sole owner receives 100%; joint residuals allocated by largest remainder with partyId ascending tie-break.',
       disclaimer: INFORMATIONAL_SHARE_DISCLAIMER,
       breakdowns: propertyBreakdowns,
     };
@@ -1530,7 +1634,7 @@ export class ReportsService {
         headers = [
           'Building',
           'Currency',
-          'Units',
+          'Rooms',
           'Occupied',
           'Vacant',
           'Occupancy %',
@@ -1588,7 +1692,7 @@ export class ReportsService {
       } else if (query.reportType === 'overdue_invoices') {
         title = 'Overdue Invoices Report';
         const data = await this.buildOverdueTx(tx, ctx.accountId!, allowed, query.propertyId);
-        headers = ['Invoice #', 'Building', 'Unit', 'Tenant', 'Due On', 'Days Past Due', 'Currency', 'Net Charges', 'Allocated', 'Balance'];
+        headers = ['Invoice #', 'Building', 'Room', 'Tenant', 'Due On', 'Days Past Due', 'Currency', 'Net Charges', 'Allocated', 'Balance'];
         rows = data.items.map((i) => [
           i.invoiceNumber,
           i.propertyName,
@@ -1626,8 +1730,8 @@ export class ReportsService {
           r.occurred_at instanceof Date ? r.occurred_at.toISOString() : String(r.occurred_at),
           r.actor_user_id ?? '',
           r.process_identity ?? '',
-          r.action_code,
-          r.target_type,
+          String(r.action_code).replace(/(^|[._])unit(?=[._]|$)/g, '$1room'),
+          String(r.target_type).replace(/^unit(?=_|$)/g, 'room'),
           r.target_id ?? '',
         ]);
       }

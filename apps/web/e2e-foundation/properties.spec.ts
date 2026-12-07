@@ -50,6 +50,8 @@ async function createProperty(page: Page, name: string) {
   await d.getByLabel('Street address', { exact: true }).fill('Synthetic Browser Street');
   await d.getByLabel('City', { exact: true }).fill('Jinja');
   await d.getByLabel('Building currency', { exact: true }).selectOption('RWF');
+  const coOwners = d.getByLabel('This building has co-owners');
+  if (await coOwners.isVisible()) await coOwners.check();
   await d.getByRole('button', { name: 'Save building', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(portfolio(page).getByRole('heading', { name, exact: true })).toBeVisible();
@@ -84,13 +86,13 @@ async function sole(page: Page) {
   await expect(notification).toBeHidden({ timeout: 7000 });
 }
 async function unit(page: Page, name = 'Browser Unit') {
-  await portfolio(page).getByRole('tab', { name: /^Rental units/ }).click();
-  await portfolio(page).getByRole('button', { name: 'Add unit', exact: true }).first().click();
+  await portfolio(page).getByRole('tab', { name: /^Rental rooms/ }).click();
+  await portfolio(page).getByRole('button', { name: 'Add room', exact: true }).first().click();
   const d = page.getByRole('dialog');
-  await d.getByLabel('Unit name', { exact: true }).fill(name);
+  await d.getByLabel('Room name', { exact: true }).fill(name);
   await d.getByLabel('Base rent', { exact: true }).fill('450000');
   await d.getByLabel('Default security deposit', { exact: true }).fill('450000');
-  await d.getByRole('button', { name: 'Save unit', exact: true }).click();
+  await d.getByRole('button', { name: 'Save room', exact: true }).click();
   await expect(d).toBeHidden();
   await expect(portfolio(page).getByRole('row').filter({ hasText: name })).toBeVisible();
 }
@@ -101,7 +103,7 @@ test('PROP-001 PROP-004 PROP-005 PROP-009 OWN-009 LP-16/17: connected sole build
   await createProperty(page, 'Browser Sole ' + randomUUID());
   await sole(page);
   await unit(page);
-  await portfolio(page).getByRole('button', { name: 'Reserve unit', exact: true }).click();
+  await portfolio(page).getByRole('button', { name: 'Reserve room', exact: true }).click();
   let d = page.getByRole('dialog');
   await d.getByLabel('Reservation starts', { exact: true }).fill(day());
   await d.getByLabel('Reservation ends (exclusive)', { exact: true }).fill(day(3));
@@ -169,7 +171,7 @@ test('OWN-008 AUTH-004 PROP-012 LP-16/17: co-owner sees the explicitly granted b
     region.locator('.property-list-card tbody tr'),
   ).toHaveCount(1);
   await expect(region.getByRole('button', { name: 'Edit building', exact: true })).toHaveCount(0);
-  await expect(region.getByRole('button', { name: 'Add unit', exact: true })).toHaveCount(0);
+  await expect(region.getByRole('button', { name: 'Add room', exact: true })).toHaveCount(0);
   await region.getByRole('tab', { name: /^Ownership/ }).click();
   await expect(
     region.getByRole('button', { name: 'Draft ownership arrangement', exact: true }),

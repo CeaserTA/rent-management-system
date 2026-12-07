@@ -27,6 +27,9 @@ import {
   amountsDiffer,
   badgeToneFor,
   deriveInvoiceStatus,
+  exclusiveEndToLastDay,
+  formatAuditAction,
+  formatAuditTarget,
   formatBillingPeriodRange,
   formatDateRange,
   formatEnumLabel,
@@ -37,9 +40,18 @@ import {
   formatLeaseSourceKind,
   formatPercent,
   formatProrationSummary,
+  formatSmsOutcome,
+  formatTrialBanner,
+  lastDayToExclusiveEnd,
 } from '../src/lib/display';
 import { seed } from '../src/lib/seed';
 import type { Lease, Payment, Session } from '../src/lib/types';
+
+test('room wording displays existing audit keys without changing them', () => {
+  assert.equal(formatAuditAction('unit.created'), 'Room created');
+  assert.equal(formatAuditTarget('unit'), 'Room');
+  assert.equal(formatAuditTarget('unit_reservation'), 'Room reservation');
+});
 const landlord: Session = { accountId: 'ac-1', role: 'Landlord' };
 const accountant: Session = { accountId: 'ac-1', role: 'Accountant' };
 const assistant: Session = { accountId: 'ac-1', role: 'Assistant' };
@@ -603,24 +615,76 @@ test('BILL-010 BILL-011 LP-27: invoice display helpers format currency, dates, s
   assert.equal(formatInvoiceEventName('issued'), 'Issued');
   assert.equal(formatInvoiceEventName('charge_added'), 'Additional charge added');
   assert.equal(formatInvoiceEventName('late_fee_assessed'), 'Late fee assessed');
-  assert.equal(formatProrationSummary('none', 30, 30), 'None (full 30 of 30 days)');
+  assert.equal(formatProrationSummary('none', 30, 30), 'Charge full rent (30 of 30 days)');
   assert.equal(
     formatProrationSummary('actual_days', 14, 30),
-    'Prorated by actual days (14 of 30 days)',
+    'Charge for days used (14 of 30 days)',
   );
   assert.equal(amountsDiffer('500000.0000', '500000'), false);
   assert.equal(amountsDiffer('500000.0000', '499000.0000'), true);
   assert.equal(formatPercent('100.000000'), '100%');
   assert.equal(formatPercent('60.000000%'), '60%');
   assert.equal(formatPercent('33.333333'), '33.333333%');
-  assert.equal(formatEnumLabel('quarantine'), 'Quarantined');
+  assert.equal(formatEnumLabel('quarantine'), 'Held for review');
+  assert.equal(formatEnumLabel('infected'), 'Blocked: virus found');
+  assert.equal(formatEnumLabel('scan_failed'), 'Blocked: could not be scanned');
+  assert.equal(formatEnumLabel('settled'), 'Nothing to pay');
+  assert.equal(formatEnumLabel('deduction'), 'Deduct from deposit');
+  assert.equal(formatEnumLabel('carry_as_debt'), 'Keep as debt owed');
+  assert.equal(formatEnumLabel('write_off'), 'Write off');
   assert.equal(formatEnumLabel('cash'), 'Cash');
   assert.equal(formatEnumLabel('pending_approval'), 'Pending approval');
   assert.equal(formatLeaseSourceKind('draft', true), 'Initial committed terms');
   assert.equal(formatLeaseSourceKind('draft', false), 'Draft terms');
   assert.equal(formatDateRange('2026-11-28', null), '28 Nov 2026 · Open-ended');
   assert.equal(badgeToneFor('Verified'), 'green');
-  assert.equal(badgeToneFor('Quarantined'), 'amber');
+  assert.equal(badgeToneFor('Held for review'), 'amber');
+  assert.equal(badgeToneFor('Blocked: virus found'), 'red');
   assert.equal(badgeToneFor('Cancelled'), 'red');
   assert.equal(badgeToneFor('Idle'), 'neutral');
+
+  // Phase 6 inclusive/exclusive lease end date boundary tests
+  assert.equal(exclusiveEndToLastDay('2026-02-01'), '2026-01-31');
+  assert.equal(exclusiveEndToLastDay('2026-03-01'), '2026-02-28');
+  assert.equal(exclusiveEndToLastDay('2028-03-01'), '2028-02-29'); // leap year
+  assert.equal(exclusiveEndToLastDay('2027-01-01'), '2026-12-31'); // year boundary
+  assert.equal(exclusiveEndToLastDay(null), '');
+  assert.equal(lastDayToExclusiveEnd('2026-01-31'), '2026-02-01');
+  assert.equal(lastDayToExclusiveEnd('2026-02-28'), '2026-03-01');
+  assert.equal(lastDayToExclusiveEnd('2028-02-29'), '2028-03-01'); // leap year
+  assert.equal(lastDayToExclusiveEnd('2026-12-31'), '2027-01-01'); // year boundary
+  assert.equal(lastDayToExclusiveEnd(''), null);
+
+  assert.equal(
+    formatTrialBanner({ planName: 'Starter', endsAt: '2027-01-01T00:00:00Z' }),
+    'Your Starter free trial ends on 1 Jan 2027. Contact Support to choose a plan and continue. No payment is collected automatically.',
+  );
+  assert.equal(
+    formatTrialBanner({
+      planName: 'Growth',
+      endsAt: '2027-02-15T00:00:00Z',
+      trialBannerContact: 'Email billing@example.com to continue.',
+    }),
+    'Your Growth free trial ends on 15 Feb 2027. Email billing@example.com to continue.',
+  );
+  assert.equal(
+    formatTrialBanner({
+      planName: 'Starter',
+      endsAt: '2027-01-01T00:00:00Z',
+      trialBannerText: '{planName} trial ends {endsAt}. Reach us at desk@example.com.',
+    }),
+    'Starter trial ends 1 Jan 2027. Reach us at desk@example.com.',
+  );
+  assert.deepEqual(formatSmsOutcome('sent', 'Amina'), {
+    message: 'Message sent to Amina.',
+    outcome: 'success',
+  });
+  assert.deepEqual(formatSmsOutcome('queued', 'Amina'), {
+    message: 'Message is queued; check Status for delivery.',
+    outcome: 'success',
+  });
+  assert.deepEqual(formatSmsOutcome('failed', 'Amina'), {
+    message: 'Message was not sent to Amina. Check Status for delivery details.',
+    outcome: 'warning',
+  });
 });

@@ -12,7 +12,7 @@ The separate feature overview artwork at `public/images/rental-management-overvi
 
 ## User-supplied finance screenshots
 
-The finance preview additionally uses the two actual system screenshots supplied by the user on 28 November 2026: `public/screenshots/finance-quick-stats.png` and `public/screenshots/finance-cash-records.png`. Both PNGs are copied unchanged. Their presentation uses ordinary layout scaling and mobile SVG viewports; no external screenshot provider, stock-image license or generated image is involved. The Devices.css license applies only to the device-frame styles.
+The user supplied `public/screenshots/finance-quick-stats.png` and `public/screenshots/finance-cash-records.png` on 28 November 2026. Both source PNGs are preserved unchanged. The finance preview displays the supplied cash records screenshot and `finance-room-stats.png`, a fresh capture of the dashboard with fictional data and the current Rooms wording. The Devices.css license applies only to the device-frame styles.
 
 ## Original Devices.css license
 

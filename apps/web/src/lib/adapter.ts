@@ -182,7 +182,7 @@ export function execute(source: State, session: Session, command: Command): Stat
       scoped(s.properties.find((p) => p.id === u.propertyId));
       ensure(
         u.name.trim() && Number.isFinite(u.rent) && u.rent > 0,
-        'Enter a unit name and positive rent.',
+        'Enter a room name and positive rent.',
       );
       ensure(
         !s.units.some(
@@ -191,7 +191,7 @@ export function execute(source: State, session: Session, command: Command): Stat
             x.propertyId === u.propertyId &&
             x.name.toLowerCase() === u.name.toLowerCase(),
         ),
-        'Unit names must be unique within a building.',
+        'Room names must be unique within a building.',
       );
       save('units', u);
       entity = u.id;

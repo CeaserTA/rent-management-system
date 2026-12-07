@@ -643,7 +643,7 @@ export function Deposits() {
                   </Link>
                 ),
               },
-              { label: 'Building / unit', render: (l) => <LeaseLabel lease={l} /> },
+              { label: 'Building / room', render: (l) => <LeaseLabel lease={l} /> },
               {
                 label: 'Expected',
                 render: (l) => money(l.deposit, propertyForLease(s, l).currency),
@@ -785,7 +785,7 @@ export function MoveOuts() {
         ) : (
           <Empty
             title="No move-out reviews yet"
-            description="Begin a review when a tenant gives notice. Units become vacant only after controlled closure."
+            description="Begin a review when a tenant gives notice. Rooms become vacant only after controlled closure."
             action={
               editable ? (
                 <Button onClick={() => open({ kind: 'moveout' })}>Begin review</Button>

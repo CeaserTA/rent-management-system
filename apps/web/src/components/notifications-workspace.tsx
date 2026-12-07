@@ -5,7 +5,7 @@ import {
   type ConnectedNotification,
   type SmsConfig,
 } from '@/lib/notifications-client';
-import { formatEnumLabel, formatNotificationEvent } from '@/lib/display';
+import { formatDateTime, formatEnumLabel, formatNotificationEvent, formatSmsOutcome } from '@/lib/display';
 import { Alert, Badge, Button, Card, DataTable, DisabledActionHint, Field, Input, Select } from './ui';
 
 export function NotificationsWorkspace({
@@ -73,8 +73,12 @@ export function NotificationsWorkspace({
         testAllowlist: allowlist,
         isActive,
       });
-      setConfig(updated);
-      setMessage(`SMS provider configuration saved (${updated.providerDriver}).`);
+      setConfig({
+        ...updated,
+        automaticRemindersEnabled: Boolean(updated.isActive && updated.providerDriver !== 'disabled'),
+        lastReminderRunAt: config?.lastReminderRunAt ?? null,
+      });
+      setMessage('SMS settings saved.');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -88,11 +92,13 @@ export function NotificationsWorkspace({
     setError('');
     setMessage('');
     try {
-      await notificationsClient.sendManual(accountId, {
+      const result = await notificationsClient.sendManual(accountId, {
         recipientPhone: phone,
         messageBody: body,
       });
-      setMessage('Manual SMS notice queued and processed.');
+      const feedback = formatSmsOutcome(result.status, result.tenantName || phone, result.suppressReason);
+      if (feedback.outcome === 'warning') setError(feedback.message);
+      else setMessage(feedback.message);
       setBody('');
       await load();
     } catch (e) {
@@ -109,7 +115,9 @@ export function NotificationsWorkspace({
     try {
       const res = await notificationsClient.evaluateReminders(accountId);
       setMessage(
-        `Reminder evaluation complete: generated=${res.generated}, sent=${res.sent}, suppressed=${res.suppressed}, failed=${res.failed}.`,
+        res.generated === 0
+          ? 'No rent reminders are due right now.'
+          : `Due reminders checked: ${res.sent} sent, ${res.suppressed} skipped, ${res.failed} failed.`,
       );
       await load();
     } catch (e) {
@@ -124,8 +132,12 @@ export function NotificationsWorkspace({
     setError('');
     setMessage('');
     try {
-      await notificationsClient.retry(accountId, id);
-      setMessage('Retry attempt executed.');
+      const existing = items.find((item) => item.id === id);
+      const res = (await notificationsClient.retry(accountId, id)) as Partial<ConnectedNotification> | null;
+      const recipient = existing?.tenantName || existing?.recipientPhone || 'recipient';
+      const feedback = formatSmsOutcome(res?.status ?? 'queued', recipient, res?.suppressReason);
+      if (feedback.outcome === 'warning') setError(feedback.message);
+      else setMessage(feedback.message);
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -149,7 +161,33 @@ export function NotificationsWorkspace({
       {message && <Alert tone="success">{message}</Alert>}
 
       {!tenantView && config && (
-        <div className="connected-upload">
+        <>
+          <div className="between" style={{ gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+            <div className="inline-actions" style={{ gap: 10 }}>
+              <Badge
+                tone={
+                  (config.automaticRemindersEnabled ?? (config.isActive && config.providerDriver !== 'disabled'))
+                    ? 'green'
+                    : 'neutral'
+                }
+              >
+                {(config.automaticRemindersEnabled ?? (config.isActive && config.providerDriver !== 'disabled'))
+                  ? 'Automatic reminders: On'
+                  : 'Automatic reminders: Off'}
+              </Badge>
+              <span className="muted" style={{ fontSize: 13 }}>
+                Last run: {config.lastReminderRunAt ? formatDateTime(config.lastReminderRunAt) : 'Not run yet'}
+              </span>
+            </div>
+          </div>
+          {driver === 'mock' && (
+            <Alert>
+              <strong>Test mode:</strong> Messages are only sent to numbers listed in{' '}
+              <strong>Approved test numbers</strong>. Messages to any other number are skipped so you
+              can verify reminders without texting tenants.
+            </Alert>
+          )}
+          <div className="connected-upload">
           <Field label="SMS Provider Driver">
             <Select value={driver} onChange={(e) => setDriver(e.target.value)} disabled={busy}>
               <option value="mock">Test mode (approved numbers only)</option>
@@ -189,7 +227,8 @@ export function NotificationsWorkspace({
           <Button variant="secondary" onClick={evaluateReminders} disabled={busy}>
             Run due reminders now
           </Button>
-        </div>
+          </div>
+        </>
       )}
 
       {!tenantView && (

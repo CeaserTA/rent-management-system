@@ -14,7 +14,7 @@ test('LAND-001 LAND-003 LAND-004 LP-11 LP-40: closing sections, themes and keybo
     for (const width of [1440,768,375]) {
       await page.setViewportSize({width,height:width < 768 ? 844 : 1000});
       await page.goto('/');
-      await expect(page.locator('.finance-stats-preview')).toHaveAttribute('href','/screenshots/finance-quick-stats.png');
+      await expect(page.locator('.finance-stats-preview')).toHaveAttribute('href','/screenshots/finance-room-stats.png');
       await expect(page.locator('.finance-records-preview')).toHaveAttribute('href','/screenshots/finance-cash-records.png');
       await expect(page.locator('.finance-records-preview')).toHaveAttribute('target','_blank');
       await expect(page.locator('.finance-records-preview img')).toBeVisible();

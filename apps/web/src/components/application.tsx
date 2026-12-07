@@ -550,7 +550,7 @@ export function Application() {
       {help && (
         <Drawer title="Your rental workspace" onClose={() => setHelp(false)}>
           <p>
-            Use Buildings to add units and ownership, Tenants to record contacts, TIN and NIN,
+            Use Buildings to add rooms and ownership, Tenants to record contacts, TIN and NIN,
             and Leases to set rental terms.
           </p>
           <p>
@@ -645,7 +645,7 @@ function Auth() {
               }}>
                 <Field label="Plan">
                   <Select name="planId" value={selectedPlan} onChange={e=>setSelectedPlan(e.target.value)}>
-                    {signupCatalog.plans.map(plan=><option key={plan.id} value={plan.id}>{plan.name}{plan.unitLimit!==null?` — Up to ${plan.unitLimit} units`:' — Unlimited units'}</option>)}
+                    {signupCatalog.plans.map(plan=><option key={plan.id} value={plan.id}>{plan.name}{plan.unitLimit!==null?` — Up to ${plan.unitLimit} ${plan.unitLimit === 1 ? 'room' : 'rooms'}`:' — Unlimited rooms'}</option>)}
                   </Select>
                 </Field>
                 <Field label="Billing preference" hint="Used after your free trial when an administrator activates your plan.">

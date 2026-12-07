@@ -205,7 +205,7 @@ export class BillingService {
       const title = `RENT INVOICE - ${r.invoiceNumber}`;
       const subtitleLines = [
         `Landlord Account: ${acctRow?.name ?? ctx.accountId} | Document State: ${String(r.documentState).toUpperCase()}`,
-        `Property: ${r.propertyName} | Unit: ${r.unitName}`,
+        `Building: ${r.propertyName} | Room: ${r.unitName}`,
         `Tenant: ${r.tenantName}`,
         `Lease ID: ${r.leaseId} | Currency: ${r.currency} | Timezone: ${r.timezone}`,
       ];
@@ -240,7 +240,7 @@ export class BillingService {
         `Contractual Period Rent: ${snap.originalRent ?? ''} ${snap.currency ?? r.currency} | Calculated Issued Rent: ${snap.rentAmount ?? ''} ${snap.currency ?? r.currency}`,
       );
       bodyLines.push(
-        `Proration: ${snap.prorationRule ?? ''} (${snap.usedDays ?? ''} of ${snap.fullDays ?? ''} days) | Rounding: ${snap.rounding ?? ''} (${snap.minorUnits ?? ''} dp)`,
+        `Partial first month: ${snap.prorationRule === 'actual_days' ? 'Charge for days used' : snap.prorationRule === 'none' ? 'Charge full rent' : (snap.prorationRule ?? '')} (${snap.usedDays ?? ''} of ${snap.fullDays ?? ''} days) | Rounding: ${snap.rounding ?? ''} (${snap.minorUnits ?? ''} dp)`,
       );
       bodyLines.push(`Committed Terms Version: ${snap.termsVersionId ?? ''}`);
       bodyLines.push(
@@ -261,7 +261,7 @@ export class BillingService {
         `Rent Due: ${r.rentDue} | Additional Charges: ${r.additionalCharges} | Late Fees: ${r.lateFees}`,
       );
       bodyLines.push(
-        `Net Collectible Charges: ${r.netCharges} | Recorded Allocations: ${r.amountPaid} | Balance Due: ${r.balanceDue}`,
+        `Net Amount Due: ${r.netCharges} | Recorded Allocations: ${r.amountPaid} | Balance Due: ${r.balanceDue}`,
       );
 
       const buffer = buildPdfReport(title, subtitleLines, bodyLines);
@@ -405,7 +405,7 @@ export class BillingService {
         'Payment State',
         'Delinquency',
         'Building',
-        'Unit',
+        'Room',
         'Tenant',
         'Lease ID',
         'Period Start',

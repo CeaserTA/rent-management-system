@@ -67,7 +67,8 @@ function displayAddress(...parts: (string | null | undefined)[]) {
   }).join(', ');
 }
 
-type PropertyDetailTab = 'units' | 'ownership';
+type PropertyDetailTab = 'overview' | 'ownership';
+const defaultFilter = { location: '', ownerId: '', occupancy: '', asOf: '', includeArchived: 'false' };
 
 function today(timezone: string) {
   const p = Object.fromEntries(
@@ -90,6 +91,13 @@ export function PropertyWorkspace({
   onChanged,
   refreshVersion = 0,
   initialPropertyId = '',
+  initialOwnership = false,
+  view,
+  readOnly,
+  onOpenRooms,
+  onOpenOwnership,
+  setupAction,
+  onSetupOpened,
 }: {
   accountId: string;
   currency: string;
@@ -97,10 +105,21 @@ export function PropertyWorkspace({
   onChanged: () => void;
   refreshVersion?: number;
   initialPropertyId?: string;
+  initialOwnership?: boolean;
+  view: 'buildings' | 'rooms';
+  readOnly: boolean;
+  onOpenRooms: (id: string) => void;
+  onOpenOwnership: (id: string) => void;
+  setupAction?: 'building' | 'unit';
+  onSetupOpened?: () => void;
 }) {
+  const isRooms = view === 'rooms';
   const [rows, setRows] = useState<Property[]>([]),
     [selectedId, setSelectedId] = useState(initialPropertyId),
-    [detailTab, setDetailTab] = useState<PropertyDetailTab>('units'),
+    [detailTab, setDetailTab] = useState<PropertyDetailTab>(initialOwnership ? 'ownership' : 'overview'),
+    [detailOpen, setDetailOpen] = useState(Boolean(initialPropertyId) && !isRooms),
+    [detailLoading, setDetailLoading] = useState(false),
+    [activatingId, setActivatingId] = useState<string | null>(null),
     [units, setUnits] = useState<Unit[]>([]),
     [arrangements, setArrangements] = useState<Arrangement[]>([]),
     [options, setOptions] = useState<Options>({ landlordPartyId: null, parties: [] }),
@@ -108,6 +127,7 @@ export function PropertyWorkspace({
   const [cap, setCap] = useState<{
       readProperties: boolean;
       createProperty: boolean;
+      canAutoActivateSoleOwner?: boolean;
       currencies: { code: string; minorUnits: number }[];
       ownershipParties: { id: string; legalName: string }[];
     } | null>(null),
@@ -120,15 +140,10 @@ export function PropertyWorkspace({
     [upgradePrompt, setUpgradePrompt] = useState<{ message: string; upgrade: CapacityUpgrade } | null>(null);
   const [error, setError] = useState(''),
     [message, setMessage] = useState(''),
-    [showActivationSuccess, setShowActivationSuccess] = useState(false),
+    [activationNotice, setActivationNotice] = useState(''),
+    [activationWarning, setActivationWarning] = useState(''),
     [busy, setBusy] = useState(false),
-    [filter, setFilter] = useState({
-      location: '',
-      ownerId: '',
-      occupancy: '',
-      asOf: '',
-      includeArchived: 'false',
-    }),
+    [filter, setFilter] = useState(defaultFilter),
     [applied, setApplied] = useState<Record<string, string>>({});
 
   const sequence = useRef(0),
@@ -136,11 +151,23 @@ export function PropertyWorkspace({
     reservationSequence = useRef(0),
     filterTimer = useRef<number | null>(null),
     tabRefs = useRef<Record<PropertyDetailTab, HTMLButtonElement | null>>({
-      units: null,
+      overview: null,
       ownership: null,
     });
 
   const selected = rows.find((p) => p.id === selectedId);
+  useEffect(() => {
+    if (setupAction === 'building' && cap?.createProperty && !readOnly) {
+      setEditingProperty(null);
+      setMode('property');
+      onSetupOpened?.();
+    }
+    if (setupAction === 'unit' && selected?.id === initialPropertyId && selected.manage && !readOnly && selected.state !== 'archived') {
+      setEditingUnit(null);
+      setMode('unit');
+      onSetupOpened?.();
+    }
+  }, [cap, initialPropertyId, onSetupOpened, readOnly, selected, setupAction]);
 
   async function loadRows(filters: Record<string, string> = applied, preferred = selectedId) {
     const seq = ++sequence.current;
@@ -150,15 +177,30 @@ export function PropertyWorkspace({
       const permissions = await propertiesClient.capabilities(accountId);
       if (seq !== sequence.current) return;
       setCap(permissions);
-      const list = permissions.readProperties
+      let list = permissions.readProperties
         ? await propertiesClient.list(accountId, filters)
         : [];
       if (seq !== sequence.current) return;
+      let chosen = list.find((p) => p.id === preferred);
+      if (permissions.readProperties && !chosen && preferred && preferred === initialPropertyId && Object.keys(filters).length === 0) {
+        const archivedFilter = { ...defaultFilter, includeArchived: 'true' };
+        const withArchived = await propertiesClient.list(accountId, archivedFilter);
+        if (seq !== sequence.current) return;
+        chosen = withArchived.find((p) => p.id === preferred);
+        if (chosen) {
+          list = withArchived;
+          setFilter(archivedFilter);
+          setApplied(archivedFilter);
+        }
+      }
       setRows(list);
-      const chosen = list.find((p) => p.id === preferred) ?? list[0];
+      chosen ??= isRooms && (!preferred || preferred !== initialPropertyId || Object.keys(filters).length > 0) ? list[0] : undefined;
       setSelectedId(chosen?.id ?? '');
       if (chosen) await loadDetails(chosen, filters.asOf);
       else {
+        detailSequence.current++;
+        setDetailOpen(false);
+        setDetailLoading(false);
         setUnits([]);
         setArrangements([]);
         setReservations([]);
@@ -173,16 +215,16 @@ export function PropertyWorkspace({
   async function loadDetails(p: Property, asOf = applied.asOf) {
     const seq = ++detailSequence.current;
     reservationSequence.current++;
-    setError('');
+    setDetailLoading(true);
     setUnits([]);
     setArrangements([]);
     setReservations([]);
     setReservationUnit(null);
     try {
       const [u, a, o] = await Promise.all([
-        propertiesClient.units(accountId, p.id, asOf),
-        propertiesClient.ownership(accountId, p.id),
-        p.manageOwnership
+        isRooms ? propertiesClient.units(accountId, p.id, asOf) : Promise.resolve([]),
+        isRooms ? Promise.resolve([]) : propertiesClient.ownership(accountId, p.id),
+        !isRooms && p.manageOwnership && !readOnly
           ? propertiesClient.options(accountId, p.id)
           : Promise.resolve({ landlordPartyId: null, parties: [] }),
       ]);
@@ -194,6 +236,8 @@ export function PropertyWorkspace({
       setReservationUnit(null);
     } catch (e) {
       if (seq === detailSequence.current) setError((e as Error).message);
+    } finally {
+      if (seq === detailSequence.current) setDetailLoading(false);
     }
   }
 
@@ -222,28 +266,28 @@ export function PropertyWorkspace({
   }
 
   function clearFilters() {
-    const reset = {
-      location: '',
-      ownerId: '',
-      occupancy: '',
-      asOf: '',
-      includeArchived: 'false',
-    };
     if (filterTimer.current) window.clearTimeout(filterTimer.current);
-    setFilter(reset);
-    setApplied({});
-    void loadRows({});
+    setFilter(defaultFilter);
+    setApplied(defaultFilter);
+    void loadRows(defaultFilter);
   }
 
-  async function done(text = '', preferred = selectedId) {
+  async function done(text = '', preferred = selectedId, warning = '', resetFilters = false) {
     setMode(null);
     setMessage(text);
-    await loadRows(applied, preferred);
+    setActivationWarning(warning);
+    if (resetFilters) {
+      if (filterTimer.current) window.clearTimeout(filterTimer.current);
+      setFilter(defaultFilter);
+      setApplied(defaultFilter);
+    }
+    await loadRows(resetFilters ? defaultFilter : applied, preferred);
     onChanged();
   }
 
   function choose(p: Property) {
     setSelectedId(p.id);
+    setActivationWarning('');
     setUnits([]);
     setArrangements([]);
     setReservations([]);
@@ -251,9 +295,34 @@ export function PropertyWorkspace({
     void loadDetails(p);
   }
 
+  function openBuilding(p: Property, tab: PropertyDetailTab = 'overview') {
+    setError('');
+    setDetailTab(tab);
+    setDetailOpen(true);
+    choose(p);
+  }
+
+  function openArrangement(arrangement: Arrangement, nextMode: 'activation' | 'ownership') {
+    setEditingArrangement(arrangement);
+    setMode(nextMode);
+  }
+
+  async function activateBuilding(p: Property) {
+    setError('');
+    setActivatingId(p.id);
+    try {
+      await propertiesClient.activate(accountId, p);
+      setActivationNotice('Building successfully activated.');
+      await done('', p.id);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setActivatingId(null);
+    }
+  }
+
   async function holds(u: Unit) {
     if (!selected) return;
-    setDetailTab('units');
     setReservationUnit(u);
     const current = ++reservationSequence.current;
     setError('');
@@ -268,7 +337,7 @@ export function PropertyWorkspace({
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
-    const next: PropertyDetailTab = detailTab === 'units' ? 'ownership' : 'units';
+    const next: PropertyDetailTab = detailTab === 'overview' ? 'ownership' : 'overview';
     setDetailTab(next);
     tabRefs.current[next]?.focus();
   }
@@ -290,20 +359,29 @@ export function PropertyWorkspace({
     }),
     { units: 0, vacant: 0, reserved: 0, occupied: 0 },
   );
+  const advancedFields = <>
+    <Field label="Occupancy">
+      <Select value={filter.occupancy} onChange={(e) => applyNextFilter({ ...filter, occupancy: e.target.value })}>
+        <option value="">All occupancies</option>
+        <option value="vacant">Vacant</option>
+        <option value="reserved">Reserved</option>
+        <option value="occupied">Occupied</option>
+      </Select>
+    </Field>
+    <DateInput label="As of date" value={filter.asOf} placeholder="Today"
+      onChange={(next) => applyNextFilter({ ...filter, asOf: next }, 220)} />
+  </>;
 
   return (
     <section className="property-workspace" aria-label="Building portfolio">
-      {error && <Alert tone="error">{error}</Alert>}
-      {message && <Alert tone="success">{message}</Alert>}
-      {showActivationSuccess && (
-        <SideAlert onClose={() => setShowActivationSuccess(false)}>
-          Building successfully activated.
-        </SideAlert>
-      )}
+      {!detailOpen && error && <Alert tone="error">{error}</Alert>}
+      {!detailOpen && message && <Alert tone="success">{message}</Alert>}
+      {!detailOpen && activationWarning && <Alert>{activationWarning}</Alert>}
+      {activationNotice && <SideAlert onClose={() => setActivationNotice('')}>{activationNotice}</SideAlert>}
 
       <Card
-        title="Buildings & units"
-        subtitle="Manage your rental buildings, units, reservations and ownership shares."
+        title={isRooms ? 'Rooms by building' : 'Building portfolio'}
+        subtitle={isRooms ? 'Choose a building to manage its rooms and reservations.' : undefined}
         action={
           <div className="inline-actions">
             <RefreshButton
@@ -311,7 +389,7 @@ export function PropertyWorkspace({
               busy={busy}
               onClick={() => void loadRows()}
             />
-            {cap?.createProperty && (
+            {!isRooms && cap?.createProperty && !readOnly && (
               <Button
                 onClick={() => {
                   setEditingProperty(null);
@@ -359,23 +437,7 @@ export function PropertyWorkspace({
                   ))}
                 </Select>
               </Field>
-              <Field label="Occupancy">
-                <Select
-                  value={filter.occupancy}
-                  onChange={(e) => applyNextFilter({ ...filter, occupancy: e.target.value })}
-                >
-                  <option value="">All occupancies</option>
-                  <option value="vacant">Vacant</option>
-                  <option value="reserved">Reserved</option>
-                  <option value="occupied">Occupied</option>
-                </Select>
-              </Field>
-              <DateInput
-                label="As of date"
-                value={filter.asOf}
-                placeholder="Today"
-                onChange={(next) => applyNextFilter({ ...filter, asOf: next }, 220)}
-              />
+              {isRooms && advancedFields}
               <div className="app-filter-clear-wrap">
                 <label className="tenant-archived-check">
                   <input
@@ -389,6 +451,10 @@ export function PropertyWorkspace({
                 </label>
               </div>
             </FilterBar>
+            {!isRooms && <details className="building-advanced-filters">
+              <summary>Advanced filters</summary>
+              <div className="form-grid">{advancedFields}</div>
+            </details>}
 
             <div className="app-summary-tiles" role="region" aria-label="Portfolio occupancy">
               <div className="app-summary-tile">
@@ -396,7 +462,7 @@ export function PropertyWorkspace({
                 <strong>{rows.length}</strong>
               </div>
               <div className="app-summary-tile">
-                <span>Active units</span>
+                <span>Active rooms</span>
                 <strong>{totals.units}</strong>
               </div>
               <div className="app-summary-tile">
@@ -426,11 +492,11 @@ export function PropertyWorkspace({
         </p>
       )}
 
-      {(!cap || cap.readProperties) && (
+      {(!cap || cap.readProperties) && (isRooms ? (
         <div className="app-master-detail">
           <Card
             className="property-list-card"
-            title="Buildings"
+            title="Choose a building"
             subtitle={
               rows.length === 1
                 ? '1 building shown'
@@ -452,7 +518,7 @@ export function PropertyWorkspace({
               emptyDescription={
                 hasActiveFilters
                   ? 'Clear or adjust the filters above to see all authorized buildings.'
-                  : 'Add your first rental building to configure ownership shares and units.'
+                  : 'Add your first rental building to configure ownership shares and rooms.'
               }
               emptyAction={
                 hasActiveFilters ? (
@@ -460,15 +526,7 @@ export function PropertyWorkspace({
                     Clear filters
                   </Button>
                 ) : cap?.createProperty ? (
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      setEditingProperty(null);
-                      setMode('property');
-                    }}
-                  >
-                    Add building
-                  </Button>
+                  <a className="button primary" href="/connected#properties">Go to Buildings</a>
                 ) : undefined
               }
               columns={[
@@ -478,7 +536,7 @@ export function PropertyWorkspace({
                     <span className="invoice-cell-primary">
                       <strong>{p.name}</strong>
                       <small>{displayAddress(p.addressLine1, p.city)} · {p.currency}</small>
-                      <small>{p.units} {p.units === 1 ? 'unit' : 'units'}</small>
+                    <small>{p.units} {p.units === 1 ? 'room' : 'rooms'}</small>
                       <small>{p.totalFloors ?? '—'} floors · {p.totalParkingSlots ?? '—'} parking slots</small>
                     </span>
                   ),
@@ -507,133 +565,9 @@ export function PropertyWorkspace({
 
           <div className="property-detail-column">
             {selected ? (
-              <Card className="invoice-detail-card">
-                <div className="invoice-detail-header">
-                  <div className="invoice-detail-identity">
-                    <div className="invoice-detail-eyebrow">
-                      {formatEnumLabel(selected.propertyType)}
-                    </div>
-                    <div className="invoice-detail-title-row">
-                      <h2>{selected.name}</h2>
-                      <Badge>{formatEnumLabel(selected.state)}</Badge>
-                      <span className="badge neutral invoice-doc-badge">{selected.currency}</span>
-                    </div>
-                    <p className="invoice-detail-subtitle">
-                      {displayAddress(selected.addressLine1, selected.city, selected.district)}
-                    </p>
-                    <p className="invoice-detail-subtitle">
-                      Floors: {selected.totalFloors ?? 'Not recorded'} · Parking slots: {selected.totalParkingSlots ?? 'Not recorded'}
-                    </p>
-                  </div>
+              <Card className="invoice-detail-card" title={selected.name} subtitle={displayAddress(selected.addressLine1, selected.city, selected.district)}>
 
-                  {selected.manage && selected.state !== 'archived' && (
-                    <div className="invoice-detail-actions">
-                      {selected.state === 'draft' && (
-                        <DisabledActionHint
-                          disabled={!selected.ownershipReady}
-                          reason={
-                            !selected.ownershipReady
-                              ? 'Activate a 100% ownership arrangement in the Ownership tab before activating this building.'
-                              : undefined
-                          }
-                        >
-                          <Button
-                            disabled={!selected.ownershipReady}
-                            disabledReason={
-                              !selected.ownershipReady
-                                ? 'Activate a 100% ownership arrangement in the Ownership tab before activating this building.'
-                                : undefined
-                            }
-                            onClick={() =>
-                              void propertiesClient
-                                .activate(accountId, selected)
-                                .then(() => {
-                                  setShowActivationSuccess(true);
-                                  return done();
-                                })
-                                .catch((e) => setError(e.message))
-                            }
-                          >
-                            Activate building
-                          </Button>
-                        </DisabledActionHint>
-                      )}
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setEditingProperty(selected);
-                          setMode('property');
-                        }}
-                      >
-                        Edit building
-                      </Button>
-                      <Button variant="danger" onClick={() => setMode('archive-property')}>
-                        Archive building
-                      </Button>
-                      <ActionMenu
-                        iconOnly
-                        ariaLabel={`More actions for ${selected.name}`}
-                        items={[
-                          {
-                            label: 'Delete building',
-                            description: 'Only available when no units, leases or records exist',
-                            tone: 'danger',
-                            onSelect: () => setMode('delete-property'),
-                          },
-                        ]}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="app-detail-tabs" role="tablist" aria-label="Building sections">
-                  <button
-                    ref={(el) => {
-                      tabRefs.current.units = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    id="property-tab-units"
-                    aria-selected={detailTab === 'units'}
-                    aria-controls="property-tabpanel-units"
-                    tabIndex={detailTab === 'units' ? 0 : -1}
-                    className={'app-detail-tab ' + (detailTab === 'units' ? 'active' : '')}
-                    onClick={() => setDetailTab('units')}
-                    onKeyDown={handleTabKeyDown}
-                  >
-                    Rental units
-                    <span className="invoice-tab-pill">{units.length}</span>
-                  </button>
-                  <button
-                    ref={(el) => {
-                      tabRefs.current.ownership = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    id="property-tab-ownership"
-                    aria-selected={detailTab === 'ownership'}
-                    aria-controls="property-tabpanel-ownership"
-                    tabIndex={detailTab === 'ownership' ? 0 : -1}
-                    className={'app-detail-tab ' + (detailTab === 'ownership' ? 'active' : '')}
-                    onClick={() => setDetailTab('ownership')}
-                    onKeyDown={handleTabKeyDown}
-                  >
-                    Ownership
-                    <span
-                      className={
-                        'invoice-tab-pill ' + (!selected.ownershipReady ? 'alert' : '')
-                      }
-                    >
-                      {!selected.ownershipReady ? 'Setup needed' : arrangements.length}
-                    </span>
-                  </button>
-                </div>
-
-                {detailTab === 'units' && (
                   <div
-                    id="property-tabpanel-units"
-                    role="tabpanel"
-                    aria-labelledby="property-tab-units"
                     className="app-tab-body"
                   >
                     {!selected.ownershipReady && selected.manageOwnership && (
@@ -644,7 +578,7 @@ export function PropertyWorkspace({
                         <Button
                           type="button"
                           variant="secondary"
-                          onClick={() => setDetailTab('ownership')}
+                          onClick={() => onOpenOwnership(selected.id)}
                         >
                           Configure ownership
                         </Button>
@@ -653,13 +587,13 @@ export function PropertyWorkspace({
 
                     <div className="between property-section-heading">
                       <div>
-                        <h3>Rental units</h3>
+                        <h3>Rental rooms</h3>
                         <p className="invoice-section-note">
-                          Unit availability is derived automatically from active leases and
+                          Room availability is derived automatically from active leases and
                           reservations.
                         </p>
                       </div>
-                      {selected.manage && selected.state !== 'archived' && (
+                      {selected.manage && !readOnly && selected.state !== 'archived' && (
                         <Button
                           onClick={() => {
                             setEditingUnit(null);
@@ -667,7 +601,7 @@ export function PropertyWorkspace({
                           }}
                         >
                           <Plus size={15} aria-hidden="true" />
-                          Add unit
+                          Add room
                         </Button>
                       )}
                     </div>
@@ -676,10 +610,10 @@ export function PropertyWorkspace({
                       className="property-unit-table"
                       search={false}
                       rows={units}
-                      empty={`No units added to ${selected.name} yet.`}
-                      emptyDescription="Add rental units to set default rent, security deposit and availability."
+                      empty={`No rooms added to ${selected.name} yet.`}
+                      emptyDescription="Add rental rooms to set default rent, security deposit and availability."
                       emptyAction={
-                        selected.manage && selected.state !== 'archived' ? (
+                        selected.manage && !readOnly && selected.state !== 'archived' ? (
                           <Button
                             type="button"
                             onClick={() => {
@@ -687,13 +621,13 @@ export function PropertyWorkspace({
                               setMode('unit');
                             }}
                           >
-                            Add unit
+                            Add room
                           </Button>
                         ) : undefined
                       }
                       columns={[
                         {
-                          label: 'Unit',
+                          label: 'Room',
                           render: (u) => (
                             <span className="property-unit-name" data-wide-label={u.name.length > 36 ? 'true' : undefined}>
                               <strong>{u.name}</strong>
@@ -731,7 +665,7 @@ export function PropertyWorkspace({
                           label: 'Actions',
                           className: 'numeric',
                           render: (u) =>
-                            selected.manage &&
+                            selected.manage && !readOnly &&
                             selected.state !== 'archived' &&
                             u.state === 'active' ? (
                               <div className="invoice-row-actions">
@@ -742,7 +676,7 @@ export function PropertyWorkspace({
                                       setMode('reserve');
                                     }}
                                   >
-                                    Reserve unit
+                                    Reserve room
                                   </Button>
                                 )}
                                 <Button
@@ -752,7 +686,7 @@ export function PropertyWorkspace({
                                     setMode('unit');
                                   }}
                                 >
-                                  Edit unit
+                                  Edit room
                                 </Button>
                                 <ActionMenu
                                   iconOnly
@@ -764,8 +698,8 @@ export function PropertyWorkspace({
                                       onSelect: () => void holds(u),
                                     },
                                     {
-                                      label: 'Archive unit',
-                                      description: 'Hide unit while retaining lease history',
+                                      label: 'Archive room',
+                                      description: 'Hide room while retaining lease history',
                                       tone: 'danger',
                                       onSelect: () => {
                                         setEditingUnit(u);
@@ -793,14 +727,14 @@ export function PropertyWorkspace({
                       <div className="invoice-subtable-block">
                         <h3>Reservations · {reservationUnit.name}</h3>
                         <p className="invoice-section-note">
-                          Unit holds expire automatically at their scheduled hold time unless
+                          Room holds expire automatically at their scheduled hold time unless
                           converted into an active lease or cancelled.
                         </p>
                         <DataTable
                           search={false}
                           rows={reservations}
                           empty={`No reservations for ${reservationUnit.name}.`}
-                          emptyDescription="Use Reserve unit above to hold this unit for a prospective tenant."
+                          emptyDescription="Use Reserve room above to hold this room for a prospective tenant."
                           columns={[
                             {
                               label: 'Dates',
@@ -826,7 +760,7 @@ export function PropertyWorkspace({
                               label: 'Action',
                               className: 'numeric',
                               render: (r) =>
-                                r.state === 'active' ? (
+                                r.state === 'active' && selected.manage && !readOnly && selected.state !== 'archived' ? (
                                   <Button
                                     variant="danger"
                                     onClick={() => {
@@ -846,8 +780,110 @@ export function PropertyWorkspace({
                       </div>
                     )}
                   </div>
-                )}
+              </Card>
+            ) : (
+              <Card title="Select a building">
+                <p className="muted">Choose a building to see its rooms and reservations.</p>
+              </Card>
+            )}
+          </div>
+        </div>
+      ) : (
+        <Card className="building-table-card">
+          <DataTable
+            className="building-table"
+            rows={rows}
+            searchLabel="Search buildings"
+            placeholder="Search name, street or city…"
+            searchValue={(p) => [p.name, p.addressLine1, p.city, p.district].join(' ')}
+            mobileSort
+            resetPageKey={JSON.stringify(applied)}
+            onRowClick={openBuilding}
+            hasActiveFilters={hasActiveFilters}
+            empty={busy ? 'Loading buildings…' : hasActiveFilters ? 'No matching buildings' : 'No buildings added yet'}
+            emptyDescription="Add your first building to manage its rooms and ownership."
+            emptyAction={!busy && (hasActiveFilters ? (
+              <Button type="button" variant="secondary" onClick={clearFilters}>Clear filters</Button>
+            ) : cap?.createProperty && !readOnly ? (
+              <Button type="button" onClick={() => { setEditingProperty(null); setMode('property'); }}>Add building</Button>
+            ) : undefined)}
+            columns={[
+              { label: 'Building name', value: (p) => p.name, render: (p) => (
+                <button className="text-link building-name-link" type="button" onClick={() => openBuilding(p)}>{p.name}</button>
+              ) },
+              { label: 'Type', value: (p) => formatEnumLabel(p.propertyType), render: (p) => formatEnumLabel(p.propertyType) },
+              { label: 'Address', render: (p) => displayAddress(p.addressLine1, p.city, p.district) || '—' },
+              { label: 'Floors', value: (p) => p.totalFloors ?? -1, render: (p) => p.totalFloors ?? '—' },
+              { label: 'Parking slots', value: (p) => p.totalParkingSlots ?? -1, render: (p) => p.totalParkingSlots ?? '—' },
+              { label: 'Rooms', value: (p) => p.units, render: (p) => (
+                <span className="invoice-cell-primary">
+                  <strong>{p.units} total</strong>
+                  <small>{p.occupied} occupied · {p.vacant} vacant</small>
+                </span>
+              ) },
+              { label: 'Ownership', render: (p) => p.ownershipMode === 'joint' ? 'Joint' : p.ownershipMode === 'sole' ? 'Sole' : p.ownershipReady ? 'Ownership active' : 'Needs ownership' },
+              { label: 'Status', value: (p) => p.state, render: (p) => <Badge>{formatEnumLabel(p.state)}</Badge> },
+              { label: 'Actions', render: (p) => {
+                const canManage = p.manage && !readOnly && p.state !== 'archived';
+                const blocker = p.deleteBlocker === 'records' || p.units > 0
+                  ? 'This building has rooms, leases, financial records, or files. Archive it to keep its records.'
+                  : p.deleteBlocker === 'ownership' || p.ownershipReady
+                    ? 'This building has ownership records. Archive it to keep its history.'
+                    : undefined;
+                return (
+                  <ActionMenu portal keyboardFocus iconOnly ariaLabel={'More actions for ' + p.name} items={[
+                    { label: 'Ownership', onSelect: () => openBuilding(p, 'ownership') },
+                    { label: 'View rooms', onSelect: () => onOpenRooms(p.id) },
+                    ...(canManage && p.state === 'draft' ? [{
+                      label: 'Activate',
+                      disabled: !p.ownershipReady || activatingId !== null,
+                      description: !p.ownershipReady ? 'Activate an ownership arrangement for this building first.' : undefined,
+                      onSelect: () => void activateBuilding(p),
+                    }] : []),
+                    ...(canManage ? [
+                      { label: 'Edit', onSelect: () => { setEditingProperty(p); setMode('property'); } },
+                      { label: 'Archive', tone: 'danger' as const, onSelect: () => { setSelectedId(p.id); setMode('archive-property'); } },
+                      { label: 'Delete', tone: 'danger' as const, disabled: Boolean(blocker), description: blocker,
+                        onSelect: () => { setSelectedId(p.id); setMode('delete-property'); } },
+                    ] : []),
+                  ]} />
+                );
+              } },
+            ]}
+          />
+        </Card>
+      ))}
 
+      {!isRooms && detailOpen && selected && !mode && (
+        <Drawer wide title={selected.name} description="Building information and ownership history." onClose={() => setDetailOpen(false)}>
+          {error && <Alert tone="error">{error}</Alert>}
+          {message && <Alert tone="success">{message}</Alert>}
+          {activationWarning && <Alert>{activationWarning}</Alert>}
+          <div className="app-detail-tabs" role="tablist" aria-label="Building sections">
+            {(['overview', 'ownership'] as const).map((tab) => (
+              <button key={tab} ref={(el) => { tabRefs.current[tab] = el; }} type="button" role="tab"
+                id={'property-tab-' + tab} aria-controls={'property-tabpanel-' + tab}
+                aria-selected={detailTab === tab} tabIndex={detailTab === tab ? 0 : -1}
+                className={'app-detail-tab ' + (detailTab === tab ? 'active' : '')}
+                onClick={() => setDetailTab(tab)} onKeyDown={handleTabKeyDown}>
+                {tab === 'overview' ? 'Overview' : 'Ownership'}
+              </button>
+            ))}
+          </div>
+          {detailTab === 'overview' && (
+            <div id="property-tabpanel-overview" role="tabpanel" aria-labelledby="property-tab-overview" className="app-tab-body">
+              <dl className="invoice-calc-dl">
+                <div><dt>Type</dt><dd>{formatEnumLabel(selected.propertyType)}</dd></div>
+                <div><dt>Status</dt><dd><Badge>{formatEnumLabel(selected.state)}</Badge></dd></div>
+                <div><dt>Address</dt><dd>{displayAddress(selected.addressLine1, selected.city, selected.district) || '—'}</dd></div>
+                <div><dt>Floors</dt><dd>{selected.totalFloors ?? 'Not recorded'}</dd></div>
+                <div><dt>Parking slots</dt><dd>{selected.totalParkingSlots ?? 'Not recorded'}</dd></div>
+                <div><dt>Building currency</dt><dd>{selected.currency}</dd></div>
+                <div><dt>Calendar / timezone</dt><dd>{selected.timezone}</dd></div>
+              </dl>
+              <Button variant="secondary" onClick={() => onOpenRooms(selected.id)}>View rooms</Button>
+            </div>
+          )}
                 {detailTab === 'ownership' && (
                   <div
                     id="property-tabpanel-ownership"
@@ -855,7 +891,7 @@ export function PropertyWorkspace({
                     aria-labelledby="property-tab-ownership"
                     className="app-tab-body"
                   >
-                    <div className="between">
+                    <div className="between building-ownership-heading">
                       <div>
                         <h3>Building ownership</h3>
                         <p className="invoice-section-note">
@@ -863,7 +899,7 @@ export function PropertyWorkspace({
                           for reporting and do not grant login access.
                         </p>
                       </div>
-                      {selected.manageOwnership && selected.state !== 'archived' && (
+                      {selected.manageOwnership && !readOnly && selected.state !== 'archived' && (
                         <DisabledActionHint
                           disabled={!options.landlordPartyId}
                           reason={
@@ -890,7 +926,7 @@ export function PropertyWorkspace({
                       )}
                     </div>
 
-                    <DataTable
+                    {detailLoading ? <p role="status">Loading ownership history…</p> : <DataTable
                       search={false}
                       rows={arrangements}
                       empty={`No ownership arrangements for ${selected.name} yet.`}
@@ -929,34 +965,27 @@ export function PropertyWorkspace({
                           label: 'Actions',
                           className: 'numeric',
                           render: (a) =>
-                            selected.manageOwnership &&
+                            selected.manageOwnership && !readOnly &&
                             selected.state !== 'archived' &&
                             a.state === 'draft' ? (
-                              <div className="invoice-row-actions">
-                                <Button
-                                  onClick={() => {
-                                    setEditingArrangement(a);
-                                    setMode('activation');
-                                  }}
-                                >
-                                  Activate ownership
-                                </Button>
-                                <Button
-                                  variant="secondary"
-                                  onClick={() => {
-                                    setEditingArrangement(a);
-                                    setMode('ownership');
-                                  }}
-                                >
-                                  Edit ownership draft
-                                </Button>
-                              </div>
+                              <>
+                                <div className="invoice-row-actions building-ownership-actions">
+                                  <Button onClick={() => openArrangement(a, 'activation')}>Activate ownership</Button>
+                                  <Button variant="secondary" onClick={() => openArrangement(a, 'ownership')}>Edit ownership draft</Button>
+                                </div>
+                                <div className="building-ownership-menu">
+                                  <ActionMenu iconOnly ariaLabel={'Actions for ownership starting ' + formatDate(a.effectiveFrom)} items={[
+                                    { label: 'Activate ownership', onSelect: () => openArrangement(a, 'activation') },
+                                    { label: 'Edit ownership draft', onSelect: () => openArrangement(a, 'ownership') },
+                                  ]} />
+                                </div>
+                              </>
                             ) : (
                               <span className="muted">Preserved history</span>
                             ),
                         },
                       ]}
-                    />
+                    />}
 
                     <details className="invoice-tech-details">
                       <summary>Other details</summary>
@@ -988,21 +1017,7 @@ export function PropertyWorkspace({
                     </details>
                   </div>
                 )}
-              </Card>
-            ) : (
-              <Card className="invoice-empty-detail-card">
-                <Empty
-                  title="Select a building to inspect"
-                  description={
-                    rows.length > 0
-                      ? 'Choose “Open building” on any row in the list to manage its rental units, reservations and ownership shares.'
-                      : 'Add your first building on the left to set up units and ownership.'
-                  }
-                />
-              </Card>
-            )}
-          </div>
-        </div>
+        </Drawer>
       )}
 
       {mode === 'property' && (
@@ -1010,15 +1025,24 @@ export function PropertyWorkspace({
           property={editingProperty}
           currency={currency}
           currencies={cap?.currencies ?? []}
+          canAutoActivateSoleOwner={Boolean(cap?.canAutoActivateSoleOwner)}
           timezone={timezone}
           onCancel={() => setMode(null)}
-          onSave={async (input) => {
-            const isNew = !editingProperty;
-            const p = editingProperty
-              ? await propertiesClient.edit(accountId, editingProperty, input)
-              : await propertiesClient.create(accountId, input);
-            if (isNew) setDetailTab('ownership');
-            await done('Building saved. Configure valid ownership before activation.', p.id);
+          onSave={async (input, autoActivate) => {
+            if (editingProperty) {
+              const saved = await propertiesClient.edit(accountId, editingProperty, input);
+              await done('Building saved.', saved.id);
+              return;
+            }
+            const created = await propertiesClient.create(accountId, input, autoActivate);
+            if (created.state === 'active') {
+              setActivationNotice('Building saved and activated.');
+              await done('', created.id);
+            } else {
+              setDetailTab('ownership');
+              setDetailOpen(true);
+              await done('Building saved. Configure valid ownership before activation.', created.id, created.activationWarning, hasActiveFilters);
+            }
           }}
         />
       )}
@@ -1030,7 +1054,7 @@ export function PropertyWorkspace({
           onSave={async (input) => {
             try {
               await propertiesClient.unit(accountId, selected.id, editingUnit, input);
-              await done('Unit defaults saved.');
+              await done('Room defaults saved.');
             } catch (e) {
               if (e instanceof ApiFailure && e.code === 'UNIT_LIMIT_REACHED' && e.upgrade) {
                 setMode(null);
@@ -1044,8 +1068,8 @@ export function PropertyWorkspace({
       )}
       {upgradePrompt && (
         <Drawer
-          title="Active unit limit reached"
-          description={`You are currently using ${upgradePrompt.upgrade.usage} of ${upgradePrompt.upgrade.limit} active units.`}
+          title="Active room limit reached"
+          description={`You are currently using ${upgradePrompt.upgrade.usage} of ${upgradePrompt.upgrade.limit} active rooms.`}
           onClose={() => setUpgradePrompt(null)}
         >
           <div className="form-fields">
@@ -1053,8 +1077,8 @@ export function PropertyWorkspace({
             {upgradePrompt.upgrade.contactSales ? (
               <>
                 <p>
-                  Your portfolio has reached the maximum self-serve unit tier. Contact our sales team to configure an
-                  Enterprise plan with unlimited active units.
+                  Your portfolio has reached the maximum self-serve room tier. Contact our sales team to configure an
+                  Enterprise plan with unlimited active rooms.
                 </p>
                 <div className="inline-actions">
                   <a
@@ -1077,11 +1101,11 @@ export function PropertyWorkspace({
                     {Number(upgradePrompt.upgrade.price ?? 0).toLocaleString('en')} / {upgradePrompt.upgrade.interval}
                   </strong>
                   {upgradePrompt.upgrade.savingPerIncludedUnit != null && upgradePrompt.upgrade.savingPerIncludedUnit > 0
-                    ? ` — saving ${upgradePrompt.upgrade.currency} ${upgradePrompt.upgrade.savingPerIncludedUnit.toLocaleString('en')} per included unit.`
+                    ? ` — saving ${upgradePrompt.upgrade.currency} ${upgradePrompt.upgrade.savingPerIncludedUnit.toLocaleString('en')} per included room.`
                     : '.'}
                 </p>
                 <p className="muted">
-                  Existing units, tenants, invoices, and payments remain fully accessible. Contact the platform
+                  Existing rooms, tenants, invoices, and payments remain fully accessible. Contact the platform
                   administrator or open Support to activate your upgrade.
                 </p>
                 <div className="inline-actions">
@@ -1139,7 +1163,7 @@ export function PropertyWorkspace({
           description={
             'Permanently delete ' +
             selected.name +
-            '. Buildings with units, leases, financial records, or files cannot be deleted and should be archived instead.'
+            '. Buildings with rooms, leases, financial records, or files cannot be deleted and should be archived instead.'
           }
           onCancel={() => setMode(null)}
           onSave={async (reason) => {
@@ -1151,27 +1175,27 @@ export function PropertyWorkspace({
       )}
       {mode === 'archive-unit' && selected && editingUnit && (
         <ReasonForm
-          title="Archive unit"
+          title="Archive room"
           description={'Archive ' + editingUnit.name + ' while preserving its history.'}
           onCancel={() => setMode(null)}
           onSave={async (reason) => {
             await propertiesClient.archiveUnit(accountId, selected.id, editingUnit, reason);
-            await done('Unit archived.');
+            await done('Room archived.');
           }}
         />
       )}
       {mode === 'delete-unit' && selected && editingUnit && (
         <ReasonForm
-          title="Delete unit"
+          title="Delete room"
           description={
             'Permanently delete ' +
             editingUnit.name +
-            '. Units with leases, reservations, or expenses cannot be deleted and should be archived instead.'
+            '. Rooms with leases, reservations, or expenses cannot be deleted and should be archived instead.'
           }
           onCancel={() => setMode(null)}
           onSave={async (reason) => {
             await propertiesClient.deleteUnit(accountId, selected.id, editingUnit, reason);
-            await done('Unit deleted.');
+            await done('Room deleted.');
           }}
         />
       )}
@@ -1194,7 +1218,7 @@ export function PropertyWorkspace({
       )}
       {mode === 'reserve' && selected && editingUnit && (
         <Drawer
-          title="Reserve unit"
+          title="Reserve room"
           description={`Place a temporary hold on ${editingUnit.name}.`}
           onClose={() => setMode(null)}
         >
@@ -1202,13 +1226,14 @@ export function PropertyWorkspace({
             submit="Create reservation"
             onCancel={() => setMode(null)}
             onSubmit={async (f) => {
+              const note = String(f.get('reason') ?? '').trim();
               await propertiesClient.reserve(accountId, selected.id, editingUnit.id, {
                 startOn: String(f.get('start')),
                 endExclusive: String(f.get('end')),
                 expiresAt: new Date(String(f.get('expiry'))).toISOString(),
-                reason: String(f.get('reason')),
+                reason: note || `Room ${editingUnit.name} reserved`,
               });
-              await done('Reservation created.');
+              await done(`Reservation created for ${editingUnit.name}.`);
             }}
           >
             <div className="form-grid">
@@ -1228,8 +1253,8 @@ export function PropertyWorkspace({
             <Field label="Hold expires (your device time)">
               <Input name="expiry" type="datetime-local" required />
             </Field>
-            <Field label="Reservation reason">
-              <Input name="reason" required minLength={3} maxLength={500} />
+            <Field label="Notes (optional)">
+              <Input name="reason" maxLength={500} placeholder="Optional hold details" />
             </Field>
           </Form>
         </Drawer>
@@ -1242,6 +1267,7 @@ function PropertyForm({
   property,
   currency,
   currencies,
+  canAutoActivateSoleOwner,
   timezone,
   onCancel,
   onSave,
@@ -1249,9 +1275,10 @@ function PropertyForm({
   property: Property | null;
   currency: string;
   currencies: { code: string; minorUnits: number }[];
+  canAutoActivateSoleOwner: boolean;
   timezone: string;
   onCancel: () => void;
-  onSave: (input: PropertyInput) => Promise<void>;
+  onSave: (input: PropertyInput, autoActivate: boolean) => Promise<void>;
 }) {
   return (
     <Drawer
@@ -1274,7 +1301,7 @@ function PropertyForm({
             timezone: property?.timezone ?? timezone,
             totalFloors: f.get('totalFloors') ? Number(f.get('totalFloors')) : null,
             totalParkingSlots: f.get('totalParkingSlots') ? Number(f.get('totalParkingSlots')) : null,
-          })
+          }, !property && canAutoActivateSoleOwner && f.get('coOwners') !== 'on')
         }
       >
         <Field label="Building name">
@@ -1297,13 +1324,7 @@ function PropertyForm({
             <option value="other">Other</option>
           </Select>
         </Field>
-        {!property && currencies.length > 0 && (
-          <Field label="Building currency">
-            <Select name="currency" defaultValue={currency} required>
-              {currencies.map(({ code }) => <option key={code} value={code}>{code}</option>)}
-            </Select>
-          </Field>
-        )}
+        {!property && <input type="hidden" name="currency" value={currency} />}
         <Field label="Street address">
           <Input name="address" required maxLength={255} defaultValue={property?.addressLine1} />
         </Field>
@@ -1315,6 +1336,14 @@ function PropertyForm({
             <Input name="district" maxLength={120} defaultValue={property?.district} />
           </Field>
         </div>
+        {!property && (canAutoActivateSoleOwner ? (
+          <label className="confirm">
+            <input type="checkbox" name="coOwners" />
+            This building has co-owners
+          </label>
+        ) : (
+          <p className="muted">Set up this building’s owners in the Ownership tab after saving.</p>
+        ))}
       </Form>
     </Drawer>
   );
@@ -1333,12 +1362,12 @@ function UnitForm({
 }) {
   return (
     <Drawer
-      title={unit ? 'Edit unit' : 'Add unit'}
+      title={unit ? 'Edit room' : 'Add room'}
       description={'Save default rent and deposit in the building currency (' + currency + ').'}
       onClose={onCancel}
     >
       <Form
-        submit="Save unit"
+        submit="Save room"
         onCancel={onCancel}
         onSubmit={async (f) =>
           onSave({
@@ -1351,7 +1380,7 @@ function UnitForm({
           })
         }
       >
-        <Field label="Unit name">
+        <Field label="Room name">
           <Input name="name" required maxLength={100} defaultValue={unit?.name} />
         </Field>
         <Field label="Floor or wing">
