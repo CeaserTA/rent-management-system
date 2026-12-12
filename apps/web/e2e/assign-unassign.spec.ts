@@ -387,7 +387,7 @@ test('Part 4: Assign tenant locks Building and Room, supports inline tenant crea
   const dialog = page.getByRole('dialog', { name: 'Assign tenant' });
   await expect(dialog.getByLabel('Building')).toHaveValue('Ntinda Court');
   await expect(dialog.getByLabel('Building')).toBeDisabled();
-  await expect(dialog.getByLabel('Room')).toHaveValue('A-102 · UGX');
+  await expect(dialog.getByLabel('Room')).toHaveValue('A-102');
   await expect(dialog.getByLabel('Room')).toBeDisabled();
   await expect(dialog.getByLabel('Rent per billing period')).toHaveValue('900000');
   await expect(dialog.getByLabel('Security deposit')).toHaveValue('900000');
@@ -499,7 +499,7 @@ test('Part 4: Resumable Unassign tenant flow enforces deposit & checklist gates,
 
 test('Part 4: User without move-out closure permission cannot complete final move-out', async ({ page }) => {
   await setupPart4Fixture(page, {
-    role: 'landlord',
+    role: 'assistant',
     features: ['dashboard', 'buildings', 'tenants', 'leases'],
     initialMoveOutSaved: true,
     initialHeldDeposit: '0',

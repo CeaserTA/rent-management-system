@@ -61,8 +61,7 @@ async function createBuilding(page: Page, scenario: 'manual' | 'sole' | 'coowner
   await form.getByLabel('Building name').fill(draft.name);
   await form.getByLabel('Total floors').fill('2');
   await form.getByLabel('Total parking slots').fill('0');
-  await form.getByLabel('Street address').fill(draft.addressLine1);
-  await form.getByLabel('City', { exact: true }).fill(draft.city);
+  await form.getByLabel('Address').fill(`${draft.addressLine1}, ${draft.city}`);
   if (scenario === 'coowners') await form.getByLabel('This building has co-owners').check();
   await form.getByRole('button', { name: 'Save building' }).click();
   if (scenario === 'sole') await expect(portfolio.getByRole('button', { name: draft.name, exact: true })).toBeVisible();

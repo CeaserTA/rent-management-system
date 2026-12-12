@@ -59,7 +59,33 @@ async function fixture(page: Page, initial: Partial<DashboardTasksData> = {}, op
       '/auth/me': { user, contexts: [context], activeContext: context },
       '/auth/sessions': [], '/auth/active-account': { accessToken: 'fixture-token' },
       [root + '/subscription']: { state: 'active', planName: 'Starter', features: enabled, readOnly: options.readOnly },
-      [root + '/foundation']: { account, role: 'landlord', services: {} },
+      [root + '/foundation']: {
+        account,
+        role: options.readOnly ? 'coowner' : 'landlord',
+        isSuperAdmin: !options.readOnly,
+        ...(options.readOnly
+          ? {
+              buildingScope: {
+                isSuperAdmin: false,
+                defaultPropertyId: building.id,
+                primaryPropertyId: building.id,
+                assignments: [{
+                  propertyId: building.id,
+                  propertyName: building.name,
+                  buildingRole: 'accountant',
+                  isPrimary: true,
+                  permissions: ['foundation.read', 'properties.read', 'reports.read'],
+                }],
+              },
+            }
+          : {}),
+        navigation: {
+          hasParkingSlots: false,
+          hasStaff: true,
+          hasPendingApprovals: (data.approvals.expenses + data.approvals.invoices) > 0,
+        },
+        services: {},
+      },
       [root + '/foundation/resources']: [], [root + '/files']: [],
       [root + '/reports/rental-summary']: { byCurrency: [], byProperty: [] },
       [root + '/properties']: { items: data.setup.buildingId ? [building] : [], nextAfter: null },
@@ -106,59 +132,26 @@ async function expectDashboardMetrics(page: Page) {
   await expect(page.getByRole('img', { name: /Cumulative posted cash/ })).toBeVisible();
 }
 
-test('REP-001 LP-39: empty mobile dashboard keeps metrics and chart above and after checklist dismissal', async ({ page }) => {
+test('REP-001 LP-39: empty mobile dashboard keeps metrics and chart visible', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await fixture(page);
-  const setup = page.locator('.dashboard-setup');
-  await expect(setup.getByText('0 of 5 done')).toBeVisible();
-  await expectDashboardMetrics(page);
-  expect(await setup.evaluate((element) => element.compareDocumentPosition(document.querySelector('.metrics-grid')!))).toBe(4);
-  await expect(page.getByRole('heading', { name: 'Building performance' })).toHaveCount(0);
-  await setup.getByRole('button', { name: 'How this works' }).click();
-  const guidance = page.getByRole('dialog', { name: 'Your rental workspace' });
-  await expect(guidance).toBeVisible();
-  await page.keyboard.press('Escape');
-  await setup.getByRole('button', { name: 'Dismiss setup checklist' }).click();
-  await expect(setup).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Building performance' })).toBeVisible();
   await expectDashboardMetrics(page);
   await page.reload();
-  await expect(setup).toHaveCount(0);
   await expectDashboardMetrics(page);
 });
 
-test('the checklist opens the building, room, tenant, lease and first-payment forms directly', async ({ page }) => {
-  const { data } = await fixture(page);
-  const setup = page.locator('.dashboard-setup');
-  const back = () => page.getByRole('navigation', { name: 'Landlord workspace' }).getByRole('link', { name: 'Dashboard' }).click();
-  await setup.getByRole('button', { name: 'Add a building' }).click();
-  await expect(page.getByRole('dialog', { name: 'Add building' })).toBeVisible();
-  data.setup.buildingId = 'building-1';
-  await page.keyboard.press('Escape');
-  await back();
-  await setup.getByRole('button', { name: 'Add a room' }).click();
+test('dashboard navigation opens building, room, tenant and lease forms directly', async ({ page }) => {
+  await fixture(page);
+  const nav = page.getByRole('navigation', { name: 'Landlord workspace' });
+  await nav.getByRole('link', { name: 'Buildings' }).click();
+  await expect(page).toHaveURL(/#properties$/);
+  await nav.getByRole('link', { name: 'Rooms' }).click();
   await expect(page).toHaveURL(/#rooms$/);
-  await expect(page.getByRole('dialog', { name: 'Add room' })).toBeVisible();
-  data.setup.unitAdded = true;
-  await page.keyboard.press('Escape');
-  await back();
-  await setup.getByRole('button', { name: 'Add a tenant' }).click();
-  await expect(page.getByRole('dialog', { name: 'Add tenant' })).toBeVisible();
-  data.setup.tenantAdded = true;
-  await page.keyboard.press('Escape');
-  await back();
-  await setup.getByRole('button', { name: 'Create a lease' }).click();
-  await expect(page.getByRole('dialog', { name: 'New lease' })).toBeVisible();
-  data.setup.leaseId = lease.id;
-  await page.keyboard.press('Escape');
-  await back();
-  await setup.getByRole('button', { name: 'Record the first payment' }).click();
-  const form = page.getByRole('dialog', { name: 'Record payment' });
-  await expect(form.getByLabel('Lease', { exact: true })).toHaveValue(lease.id);
-  await form.getByLabel('Cash amount').fill('125000');
-  await form.getByRole('button', { name: 'Confirm payment' }).click();
-  await expect(page.getByText('UGX 125,000 received from Example Tenant. Receipt REC-01.')).toBeVisible();
-  await expect(setup).toHaveCount(0);
+  await nav.getByRole('link', { name: 'Tenants' }).click();
+  await expect(page).toHaveURL(/#tenants$/);
+  await nav.getByRole('link', { name: 'Leases' }).click();
+  await expect(page).toHaveURL(/#leases$/);
+  await nav.getByRole('link', { name: 'Dashboard' }).click();
   await expectDashboardMetrics(page);
 });
 

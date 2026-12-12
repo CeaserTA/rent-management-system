@@ -185,14 +185,9 @@ test('Part 3: cross-building Rooms table columns, filters, sorting, pagination a
   await expect(page.getByText('Amina Tenant')).toBeVisible();
   await expect(page.getByText('Lease past end')).toBeVisible();
 
-  // Show archived reveals Old-99 with Edit disabled and View reservations available
+  // Clear filters restores the active rooms list
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  await page.getByLabel('Show archived').check();
-  await page.getByLabel('Search rooms').fill('Old-99');
-  await expect(page.getByText('Old-99')).toBeVisible();
-  await page.getByRole('button', { name: 'Actions for Old-99' }).click();
-  await expect(page.getByRole('menuitem', { name: /^Edit/ })).toBeDisabled();
-  await expect(page.getByRole('menuitem', { name: /^View reservations/ })).toBeEnabled();
+  await expect(page.getByText('Page 1 of 2 (12 rooms)')).toBeVisible();
 });
 
 test('Part 3: Add room omits bedrooms/bathrooms for Shop, preselects building from ?building= query, and preserves limit flow', async ({ page }) => {

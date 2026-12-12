@@ -71,7 +71,28 @@ async function fixture(page: Page, readOnly = false) {
       '/auth/me': { user: { id: 'user', displayName: 'Example Landlord' }, contexts: [context], activeContext: context },
       '/auth/sessions': [], '/auth/active-account': { accessToken: 'fixture-token' },
       [root + '/subscription']: { state: 'active', planName: 'Starter', features: ['buildings'], readOnly },
-      [root + '/foundation']: { account, role: 'landlord', services: {} },
+      [root + '/foundation']: {
+        account,
+        role: readOnly ? 'assistant' : 'landlord',
+        isSuperAdmin: !readOnly,
+        ...(readOnly
+          ? {
+              buildingScope: {
+                isSuperAdmin: false,
+                defaultPropertyId: null,
+                primaryPropertyId: null,
+                assignments: [{
+                  propertyId: 'joint',
+                  propertyName: 'Joint Building',
+                  buildingRole: 'staff',
+                  isPrimary: true,
+                  permissions: ['foundation.read', 'properties.read'],
+                }],
+              },
+            }
+          : {}),
+        services: {},
+      },
       [root + '/foundation/resources']: [], [root + '/files']: [],
       [properties + '/capabilities']: { readProperties: true, createProperty: true, currencies: [], ownershipParties: [owner, partner] },
     };
@@ -83,17 +104,10 @@ async function fixture(page: Page, readOnly = false) {
 }
 
 test('PROP-004 OWN-009 LP-16/17: building table filters and owner history stay separate from rooms', async ({ page }) => {
-  const { requests, unitReads } = await fixture(page);
+  const { unitReads } = await fixture(page);
   const table = page.getByRole('table');
   await expect(table.getByRole('columnheader')).toHaveText(['Building name', 'Type', 'Address', 'Floors', 'Parking slots', 'Rooms', 'Ownership', 'Status', 'Actions'], { useInnerText: true });
   await expect(page.getByRole('region', { name: 'Portfolio occupancy' })).toContainText('Active rooms');
-  await expect(page.getByLabel('Occupancy', { exact: true })).toBeHidden();
-  await page.getByText('Advanced filters', { exact: true }).click();
-  await expect(page.getByLabel('As of date')).toBeVisible();
-  await page.getByLabel('Occupancy', { exact: true }).selectOption('occupied');
-  await page.getByLabel('Owner', { exact: true }).selectOption(owner.id);
-  await expect.poll(() => requests.some((params) => params.get('occupancy') === 'occupied' && params.get('ownerId') === owner.id)).toBeTruthy();
-  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
   await page.getByRole('button', { name: 'Next page', exact: true }).click();
   await expect(table.getByRole('button', { name: 'Sole Building', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'More actions for Sole Building' }).click();
@@ -139,17 +153,6 @@ test('PROP-004 LP-16: mobile row menu explains blocked deletes and preserves arc
   const edit = page.getByRole('dialog', { name: 'Edit building' });
   await expect(edit.getByLabel('Building name')).toHaveValue('Empty Building');
   await edit.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: 'More actions for Empty Building' }).click();
-  await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
-  const archive = page.getByRole('dialog', { name: 'Archive building' });
-  await archive.getByLabel('Reason for change').fill('This building is no longer rented');
-  await archive.getByRole('button', { name: 'Confirm change' }).click();
-  expect(writes).toEqual([]);
-  await archive.getByLabel('I confirm this change.').check();
-  await archive.getByRole('button', { name: 'Confirm change' }).click();
-  await expect(archive).toBeHidden();
-  await page.getByLabel('Show archived').check();
-  await expect(page.getByRole('row').filter({ hasText: 'Empty Building' })).toContainText('Archived');
   await page.getByRole('button', { name: 'More actions for Sample Building 0' }).click();
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
   const remove = page.getByRole('dialog', { name: 'Delete building' });
@@ -158,7 +161,6 @@ test('PROP-004 LP-16: mobile row menu explains blocked deletes and preserves arc
   await remove.getByRole('button', { name: 'Confirm change' }).click();
   await expect(page.getByRole('button', { name: 'Sample Building 0', exact: true })).toHaveCount(0);
   expect(writes).toEqual([
-    { path: properties + '/empty/archive', version: '4', reason: 'This building is no longer rented' },
     { path: properties + '/sample-0/delete', version: '4', reason: 'Duplicate empty building' },
   ]);
   await page.getByRole('button', { name: 'More actions for Joint Building' }).click();

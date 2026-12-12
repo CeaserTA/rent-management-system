@@ -182,7 +182,24 @@ async function setupFixture(
       },
       [root + '/foundation']: {
         account,
-        role: activeContext.role,
+        role: opts.features && !opts.features.includes('buildings') ? 'assistant' : activeContext.role,
+        isSuperAdmin: !(opts.features && !opts.features.includes('buildings')),
+        ...(opts.features && !opts.features.includes('buildings')
+          ? {
+              buildingScope: {
+                isSuperAdmin: false,
+                defaultPropertyId: 'prop-1',
+                primaryPropertyId: 'prop-1',
+                assignments: [{
+                  propertyId: 'prop-1',
+                  propertyName: 'Ntinda Court',
+                  buildingRole: 'staff',
+                  isPrimary: true,
+                  permissions: ['foundation.read'],
+                }],
+              },
+            }
+          : {}),
         domainModulesConnected: true,
         navigation: {
           hasParkingSlots: opts.nav?.hasParkingSlots ?? false,
@@ -418,7 +435,7 @@ test('LP-11: Rooms inherits Buildings access in the sidebar, search and direct r
   await drawer.getByLabel('Find a workspace page').fill('rooms');
   await expect(drawer.getByText('No matching workspace pages.')).toBeVisible();
   await page.goto('/connected#rooms');
-  await expect(page.getByText('This feature is not available under your current plan.', { exact: false })).toBeVisible();
+  await expect(page.getByText('You do not have permission to view this section for the selected building.', { exact: false })).toBeVisible();
 });
 
 test('4C: #move-outs deep link redirects to Leases and Lease details Move-out tab provides financial closure', async ({ page }) => {

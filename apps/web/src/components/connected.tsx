@@ -291,7 +291,27 @@ export function ConnectedWorkspace() {
       buildingScope.assignments[0] ??
       null
     : null;
-  const activePermissions = new Set<string>(activeAssignment?.permissions ?? []);
+  const LEGACY_ROLE_PERMISSIONS: Record<string, readonly string[]> = {
+    accountant: [
+      'foundation.read', 'properties.read', 'tenants.read', 'leases.read',
+      'invoices.read', 'invoices.generate', 'invoices.manage', 'invoices.correct',
+      'payments.read', 'payments.record', 'deposits.read', 'deposits.record', 'deposits.refund',
+      'expenses.read', 'expenses.manage', 'reports.read', 'reports.issue', 'reports.export', 'files.read',
+    ],
+    assistant: [
+      'foundation.read', 'properties.read', 'tenants.read', 'tenants.manage',
+      'leases.read', 'leases.manage', 'leases.documents', 'moveouts.manage',
+      'invoices.read', 'payments.read', 'payments.record', 'files.read', 'files.upload',
+    ],
+    coowner: ['foundation.read', 'properties.read', 'reports.read', 'reports.export', 'files.read'],
+  };
+  const activePermissions = new Set<string>(
+    activeAssignment
+      ? activeAssignment.permissions
+      : !isSuperAdmin && !buildingScope && active?.role
+        ? (LEGACY_ROLE_PERMISSIONS[active.role] ?? [])
+        : [],
+  );
   const roleLabel = isSuperAdmin
     ? 'Super Admin'
     : activeAssignment
@@ -348,7 +368,7 @@ export function ConnectedWorkspace() {
   const visible = (sections: LandlordSection[]) => sections.some(allowed) && (!isLandlord || sections.includes(section));
   const canWritePayments = isSuperAdmin || activePermissions.has('payments.record');
   const canManageDeposit = isSuperAdmin || activePermissions.has('deposits.record') || activePermissions.has('deposits.refund');
-  const canCloseMoveOut = isSuperAdmin || activePermissions.has('moveouts.close') || activePermissions.has('moveouts.manage');
+  const canCloseMoveOut = isSuperAdmin || activePermissions.has('moveouts.close');
   const dashboardAction = dashboardRequest?.context === active?.contextId ? dashboardRequest?.action : undefined;
   function dashboardWorkflow(action: DashboardAction) {
     if (!active) return;
@@ -643,9 +663,9 @@ export function ConnectedWorkspace() {
             )}
             {active?.contextType === 'membership' && details && visible(['properties']) && (
               <PropertyWorkspace
-                key={active.contextId + ':properties:' + effectivePropertyFilter + ':' + requestedOwnership}
+                key={active.contextId + ':properties:' + requestedProperty + ':' + requestedOwnership}
                 view="buildings"
-                initialPropertyId={effectivePropertyFilter}
+                initialPropertyId={requestedProperty}
                 initialOwnership={requestedOwnership}
                 readOnly={!isSuperAdmin && !activePermissions.has('properties.manage')}
                 onOpenRooms={(id) => navigate('rooms', id)}
