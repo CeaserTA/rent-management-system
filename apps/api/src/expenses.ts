@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { SqlClient } from './sql.js';
+import { nowSql } from './sql.js';
 import type { DatabaseAdapter } from './database.js';
 import type { Context } from './auth.js';
 import { Policy } from './policy.js';
@@ -22,7 +23,9 @@ export class ExpensesService {
   }
 
   private async isPrincipal(tx: SqlClient, ctx: Context): Promise<boolean> {
-    if (ctx.contextType !== 'membership' || ctx.role !== 'landlord') return false;
+    if (ctx.contextType !== 'membership') return false;
+    if (ctx.isSuperAdmin) return true;
+    if (ctx.role !== 'landlord') return false;
     const res = await tx.query(
       "SELECT 1 FROM landlord_accounts WHERE id=$1 AND state='active' AND principal_user_id=$2",
       [ctx.accountId, ctx.userId],
@@ -176,7 +179,7 @@ export class ExpensesService {
         const id = randomUUID();
         const status = principal ? 'authorized' : 'pending_approval';
         const authorizedBy = principal ? ctx.userId : null;
-        const authorizedAt = principal ? new Date().toISOString() : null;
+        const authorizedAt = principal ? nowSql(tx) : 'NULL';
         const decisionReason = principal ? 'Landlord direct confirmation' : null;
 
         const inserted = await tx.query(
@@ -185,7 +188,7 @@ export class ExpensesService {
              category, tax_deductible, vendor_name, description, evidence_file_id,
              status, recorded_by, authorized_by, authorized_at, decision_reason
            )
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,${authorizedAt},$16)
            RETURNING *`,
           [
             id,
@@ -203,7 +206,6 @@ export class ExpensesService {
             status,
             ctx.userId,
             authorizedBy,
-            authorizedAt,
             decisionReason,
           ],
         );

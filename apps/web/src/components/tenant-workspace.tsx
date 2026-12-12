@@ -873,7 +873,7 @@ export function TenantWorkspace({
                           { label: 'Due date', render: (inv) => formatDate(inv.dueOn) },
                           {
                             label: 'Status',
-                            render: (inv) => <Badge>{formatEnumLabel(inv.paymentState)}</Badge>,
+                            render: (inv) => <Badge tone={inv.paymentState === 'unpaid' ? 'red' : undefined}>{formatEnumLabel(inv.paymentState)}</Badge>,
                           },
                           {
                             label: 'Amount due',

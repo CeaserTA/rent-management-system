@@ -77,6 +77,7 @@ export class TenantsService {
     return a;
   }
   async principal(tx: SqlClient, ctx: Context) {
+    if (ctx.contextType === 'membership' && ctx.isSuperAdmin) return true;
     const a = (
       await tx.query('SELECT principal_user_id FROM landlord_accounts WHERE id=$1', [ctx.accountId])
     ).rows[0];
@@ -89,11 +90,35 @@ export class TenantsService {
   async can(tx: SqlClient, ctx: Context, codes: string[], id?: string) {
     if (ctx.contextType !== 'membership' || ctx.role === 'coowner') return false;
     if (await this.principal(tx, ctx)) return true;
+    if (!id) {
+      return Boolean(
+        (
+          await tx.query(
+            'SELECT 1 FROM membership_grants WHERE account_id=$1 AND membership_id=$2 AND permission_code=ANY($3::text[]) LIMIT 1',
+            [ctx.accountId, ctx.contextId, codes],
+          )
+        ).rowCount,
+      );
+    }
     return Boolean(
       (
         await tx.query(
-          'SELECT 1 FROM membership_grants WHERE account_id=$1 AND membership_id=$2 AND permission_code=ANY($3::text[]) AND (resource_id IS NULL OR resource_id=$4::uuid) LIMIT 1',
-          [ctx.accountId, ctx.contextId, codes, id ?? null],
+          `SELECT 1 FROM membership_grants g
+           WHERE g.account_id=$1 AND g.membership_id=$2 AND g.permission_code=ANY($3::text[])
+             AND (
+               g.resource_id IS NULL
+               OR g.resource_id=$4::uuid
+               OR EXISTS (
+                 SELECT 1 FROM leases l
+                 WHERE l.account_id=g.account_id AND l.tenant_id=$4::uuid AND l.property_id=g.resource_id
+               )
+               OR NOT EXISTS (
+                 SELECT 1 FROM leases l
+                 WHERE l.account_id=g.account_id AND l.tenant_id=$4::uuid
+               )
+             )
+           LIMIT 1`,
+          [ctx.accountId, ctx.contextId, codes, id],
         )
       ).rowCount,
     );
@@ -203,12 +228,19 @@ export class TenantsService {
       await this.scope(tx, ctx);
       if (ctx.contextType !== 'membership' || ctx.role === 'coowner') throw denied();
       const principal = await this.principal(tx, ctx);
-      const all = await this.can(tx, ctx, readCodes);
+      const all = principal || Boolean(
+        (
+          await tx.query(
+            'SELECT 1 FROM membership_grants WHERE account_id=$1 AND membership_id=$2 AND permission_code=ANY($3::text[]) AND resource_id IS NULL LIMIT 1',
+            [ctx.accountId, ctx.contextId, readCodes],
+          )
+        ).rowCount,
+      );
       const rows = (
         await tx.query(
           'SELECT ' +
             columns +
-            " FROM tenants t WHERE t.account_id=$1 AND ($2::uuid IS NULL OR t.id>$2::uuid) AND ($3::boolean OR t.archived_at IS NULL) AND ($4::text IS NULL OR t.state=$4) AND ($5::text IS NULL OR position(lower($5) in lower(t.full_name||' '||coalesce(t.phone,'')||' '||coalesce(t.email,'')||' '||coalesce(t.contact_person_name,'')))>0) AND ($6::boolean OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=t.account_id AND g.membership_id=$7 AND g.permission_code=ANY($8::text[]) AND (g.resource_id IS NULL OR g.resource_id=t.id))) ORDER BY t.id LIMIT 100",
+            " FROM tenants t WHERE t.account_id=$1 AND ($2::uuid IS NULL OR t.id>$2::uuid) AND ($3::boolean OR t.archived_at IS NULL) AND ($4::text IS NULL OR t.state=$4) AND ($5::text IS NULL OR position(lower($5) in lower(t.full_name||' '||coalesce(t.phone,'')||' '||coalesce(t.email,'')||' '||coalesce(t.contact_person_name,'')))>0) AND ($6::boolean OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=t.account_id AND g.membership_id=$7 AND g.permission_code=ANY($8::text[]) AND (g.resource_id IS NULL OR g.resource_id=t.id OR EXISTS(SELECT 1 FROM leases l WHERE l.account_id=t.account_id AND l.tenant_id=t.id AND l.property_id=g.resource_id) OR NOT EXISTS(SELECT 1 FROM leases l WHERE l.account_id=t.account_id AND l.tenant_id=t.id)))) ORDER BY t.id LIMIT 100",
           [
             ctx.accountId,
             f.after ?? null,

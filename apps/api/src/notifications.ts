@@ -76,7 +76,7 @@ export class NotificationsService {
   }
 
   async getConfig(ctx: Context) {
-    if (!ctx.accountId || (ctx.role !== 'landlord' && ctx.role !== 'accountant')) throw denied();
+    if (!ctx.accountId || (!ctx.isSuperAdmin && ctx.role !== 'landlord' && ctx.role !== 'accountant')) throw denied();
     return this.db.tx(async (tx) => {
       const [cfgRes, lastRunRes] = await Promise.all([
         tx.query('SELECT * FROM sms_configs WHERE account_id = $1', [ctx.accountId]),
@@ -123,7 +123,7 @@ export class NotificationsService {
 
   async updateConfig(ctx: Context, input: UpdateSmsConfig, key: string, requestId: string) {
     if (!ctx.accountId) throw denied();
-    if (ctx.role !== 'landlord' && ctx.role !== 'accountant') throw denied();
+    if (!ctx.isSuperAdmin && ctx.role !== 'landlord' && ctx.role !== 'accountant') throw denied();
     if (!this.providerRegistry.has(input.providerDriver)) {
       throw bad(`Unregistered SMS provider: ${input.providerDriver}. Available: ${this.providerRegistry.registeredNames().join(', ')}`);
     }
@@ -412,7 +412,7 @@ export class NotificationsService {
     requestId: string,
   ) {
     if (!ctx.accountId) throw denied();
-    if (ctx.role !== 'landlord' && ctx.role !== 'accountant') throw denied();
+    if (!ctx.isSuperAdmin && ctx.role !== 'landlord' && ctx.role !== 'accountant') throw denied();
 
     return this.db.tx(async (tx) => {
       await requirePlanWrite(tx, ctx.accountId!);
@@ -730,7 +730,7 @@ export class NotificationsService {
 
   async retry(ctx: Context, id: string, key: string, requestId: string) {
     if (!ctx.accountId) throw denied();
-    if (ctx.role !== 'landlord' && ctx.role !== 'accountant') throw denied();
+    if (!ctx.isSuperAdmin && ctx.role !== 'landlord' && ctx.role !== 'accountant') throw denied();
 
     return this.db.tx(async (tx) => {
       const notif = (

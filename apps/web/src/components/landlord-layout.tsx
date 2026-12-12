@@ -3,12 +3,12 @@ import Link from 'next/link';
 import { BrandLogo } from './brand-logo';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  Activity, BarChart3, Bell, Building2, Car, ChevronRight, ClipboardCheck, DoorOpen,
+  Activity, BarChart3, Bell, Building2, Car, ChevronDown, ChevronRight, ClipboardCheck, DoorOpen,
   FileText, FolderOpen, Home, Landmark, LifeBuoy, LogOut, Menu,
-  Search, Settings, Users, Wallet, X,
+  Search, Settings, UserRound, Users, Wallet, X,
 } from 'lucide-react';
-import type { AuthorizedContext, ConnectedUser } from '@/lib/foundation-client';
-import { Drawer, Field, Input, LogoutConfirmDialog, Select } from './ui';
+import type { AuthorizedContext, BuildingAssignmentScope, ConnectedUser } from '@/lib/foundation-client';
+import { Alert, Badge, Button, Drawer, Field, Input, LogoutConfirmDialog, Select } from './ui';
 
 export const landlordNavigation = [
   { id: 'overview', label: 'Dashboard', icon: Home, group: 'Workspace', keywords: 'home summary metrics' },
@@ -24,10 +24,10 @@ export const landlordNavigation = [
   { id: 'approvals', label: 'Approvals', icon: ClipboardCheck, group: 'Finances', keywords: 'pending expense requests staff' },
   { id: 'reports', label: 'Reports', icon: BarChart3, group: 'Management', keywords: 'accounting tax ownership exports snapshots' },
   { id: 'notifications', label: 'Notifications', icon: Bell, group: 'Management', keywords: 'more sms reminders alerts messages' },
-  { id: 'support', label: 'Support', icon: LifeBuoy, group: 'Management', keywords: 'more help tickets messages' },
+  { id: 'users', label: 'Users', icon: Users, group: 'Management', keywords: 'more staff manager accountant super admin invite roles buildings' },
   { id: 'team', label: 'Team & access', icon: Users, group: 'Management', keywords: 'more staff accountant assistant co-owner permissions ownership parties' },
   { id: 'audit', label: 'Activity & audit', icon: Activity, group: 'Management', keywords: 'more history log events' },
-  { id: 'settings', label: 'Settings', icon: Settings, group: 'Management', keywords: 'more profile plan sessions files' },
+  { id: 'settings', label: 'Settings', icon: Settings, group: 'Management', keywords: 'more profile sessions files' },
 ] as const;
 
 export type LandlordSection = (typeof landlordNavigation)[number]['id'];
@@ -37,26 +37,38 @@ export const moneySections: readonly LandlordSection[] = ['invoices', 'payments'
 
 export function LandlordLayout({
   user,
-  contexts,
   active,
   section,
   busy,
-  onSelect,
+  roleLabel,
+  isSuperAdmin,
+  buildingOptions,
+  selectedBuildingId,
+  onSelectBuilding,
   onNavigate,
   onSignOut,
-  onPlatform,
+  onUpdateProfile,
+  onChangePassword,
+  sessions,
+  onRevokeSession,
   allowedSections,
   children,
 }: {
   user: ConnectedUser;
-  contexts: AuthorizedContext[];
   active: AuthorizedContext | null;
   section: LandlordSection;
   busy: boolean;
-  onSelect: (context: AuthorizedContext) => Promise<void>;
+  roleLabel: string;
+  isSuperAdmin?: boolean;
+  buildingOptions?: BuildingAssignmentScope[];
+  selectedBuildingId?: string;
+  onSelectBuilding?: (propertyId: string) => void;
   onNavigate: (section: LandlordSection) => void;
   onSignOut: () => Promise<void>;
-  onPlatform?: () => void;
+  onUpdateProfile?: (displayName: string) => Promise<void>;
+  onChangePassword?: (currentPassword: string, newPassword: string) => Promise<void>;
+  sessions?: { id: string; createdAt: string; expiresAt: string; revokedAt: string | null; current: boolean }[];
+  onRevokeSession?: (id: string, current: boolean) => Promise<void>;
   allowedSections?: readonly LandlordSection[];
   children: ReactNode;
 }) {
@@ -64,8 +76,21 @@ export function LandlordLayout({
   const [small, setSmall] = useState(false);
   const [search, setSearch] = useState(false);
   const [help, setHelp] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [profileDrawerOpen, setProfileDrawerOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [query, setQuery] = useState('');
+  const [profileName, setProfileName] = useState(user.displayName);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileMessage, setProfileMessage] = useState('');
+
+  useEffect(() => {
+    setProfileName(user.displayName);
+  }, [user.displayName]);
 
   const allowedSet = allowedSections ? new Set<LandlordSection>(allowedSections) : null;
   const isAllowed = (id: LandlordSection) => !allowedSet || allowedSet.has(id);
@@ -167,23 +192,30 @@ export function LandlordLayout({
           <X size={20} />
         </button>
         <div className="account-switch">
-          <span className="account-monogram">{active?.accountName[0] ?? 'R'}</span>
-          <Select
-            aria-label="Authorized landlord account"
-            disabled={busy}
-            value={active?.contextId ?? ''}
-            onChange={(event) => {
-              const context = contexts.find((item) => item.contextId === event.target.value);
-              if (context) void onSelect(context);
-            }}
-          >
-            <option value="">Choose an account</option>
-            {contexts.map((context) => (
-              <option key={context.contextId} value={context.contextId}>
-                {context.accountName} · {context.role}
-              </option>
-            ))}
-          </Select>
+          <span className="account-monogram">N</span>
+          {buildingOptions && buildingOptions.length > 0 && onSelectBuilding ? (
+            <Select
+              aria-label="Active building"
+              disabled={busy}
+              value={selectedBuildingId ?? ''}
+              onChange={(event) => onSelectBuilding(event.target.value)}
+            >
+              {isSuperAdmin && <option value="">Ndaru Rentals · All buildings</option>}
+              {buildingOptions.map((item) => (
+                <option key={item.propertyId} value={item.propertyId}>
+                  {item.propertyName}
+                  {!isSuperAdmin
+                    ? ` · ${item.buildingRole[0].toUpperCase() + item.buildingRole.slice(1)}${item.isPrimary ? ' (Primary)' : ''}`
+                    : ''}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+              <strong style={{ fontSize: '0.9rem', lineHeight: 1.2 }}>Ndaru Rentals</strong>
+              <small className="muted">{roleLabel}</small>
+            </div>
+          )}
         </div>
         <nav aria-label="Landlord workspace">
           {searchableNavigation.some(({ group }) => group === 'Workspace' || group === 'Property') && (
@@ -210,11 +242,6 @@ export function LandlordLayout({
               </section>
             );
           })}
-          {onPlatform && (
-            <button className="nav-item" onClick={onPlatform}>
-              <Building2 size={18} />Platform administration
-            </button>
-          )}
         </nav>
         <div className="sidebar-bottom">
           <div className="help-card">
@@ -222,10 +249,10 @@ export function LandlordLayout({
             <div><strong>A little guidance?</strong><p>Explore your workspace.</p></div>
             <button aria-label="Workspace guidance" onClick={() => setHelp(true)}><ChevronRight size={17} /></button>
           </div>
-          <button className="sidebar-profile" aria-label="Sign out" onClick={() => setConfirmSignOut(true)}>
+          <button className="sidebar-profile" aria-label="Open profile" onClick={() => setProfileDrawerOpen(true)}>
             <span className="avatar">{initials}</span>
-            <span><strong>{user.displayName}</strong><small>Landlord</small></span>
-            <LogOut size={17} />
+            <span><strong>{user.displayName}</strong><small>{roleLabel}</small></span>
+            <UserRound size={17} />
           </button>
         </div>
       </aside>
@@ -269,15 +296,87 @@ export function LandlordLayout({
               <Bell size={20} />
             </button>}
             <span className="topbar-divider" />
-            <span className="avatar small">{initials}</span>
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Account menu"
+                aria-haspopup="menu"
+                aria-expanded={profileMenuOpen}
+                onClick={() => setProfileMenuOpen((open) => !open)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  width: 'auto',
+                  padding: '0.2rem 0.5rem',
+                  borderRadius: '999px',
+                }}
+              >
+                <span className="avatar small">{initials}</span>
+                <ChevronDown size={15} aria-hidden="true" />
+              </button>
+              {profileMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="User profile menu"
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: 'calc(100% + 6px)',
+                    minWidth: '210px',
+                    background: 'var(--surface, #fff)',
+                    border: '1px solid var(--border, #e2e8f0)',
+                    borderRadius: '10px',
+                    boxShadow: '0 10px 28px rgba(15, 23, 42, 0.14)',
+                    padding: '0.5rem',
+                    zIndex: 60,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.25rem',
+                  }}
+                >
+                  <div style={{ padding: '0.35rem 0.5rem', borderBottom: '1px solid var(--border, #e2e8f0)' }}>
+                    <strong style={{ display: 'block', fontSize: '0.88rem' }}>{user.displayName}</strong>
+                    <small className="muted" style={{ display: 'block' }}>{roleLabel}</small>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="nav-item"
+                    style={{ width: '100%', justifyContent: 'flex-start' }}
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setProfileError('');
+                      setProfileMessage('');
+                      setProfileDrawerOpen(true);
+                    }}
+                  >
+                    <UserRound size={16} aria-hidden="true" /> My profile
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="nav-item"
+                    style={{ width: '100%', justifyContent: 'flex-start' }}
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setConfirmSignOut(true);
+                    }}
+                  >
+                    <LogOut size={16} aria-hidden="true" /> Sign out
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
         <main id="landlord-content" className="main-content" key={active?.contextId ?? 'choose'}>
           {children}
         </main>
         <footer className="app-footer">
-          <span>Rental workspace</span>
-          <span>{active?.accountName ?? 'Your landlord account'} · Cash recording</span>
+          <span>Ndaru Rentals</span>
+          <span>{roleLabel} · Private property management</span>
         </footer>
       </div>
       {search && (
@@ -315,6 +414,156 @@ export function LandlordLayout({
         </Drawer>
       )}
       {help && <WorkspaceGuidance onClose={() => setHelp(false)} />}
+      {profileDrawerOpen && (
+        <Drawer
+          title="My profile"
+          description="Update your display name, change your password, or review your active sessions."
+          onClose={() => setProfileDrawerOpen(false)}
+        >
+          {profileError && <Alert tone="error">{profileError}</Alert>}
+          {profileMessage && <Alert tone="success">{profileMessage}</Alert>}
+          <form
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!onUpdateProfile) return;
+              setProfileError('');
+              setProfileMessage('');
+              setProfileBusy(true);
+              try {
+                await onUpdateProfile(profileName.trim());
+                setProfileMessage('Display name updated.');
+              } catch (err) {
+                setProfileError(err instanceof Error ? err.message : 'Unable to update profile.');
+              } finally {
+                setProfileBusy(false);
+              }
+            }}
+          >
+            <Field label="Email address">
+              <Input value={user.email ?? user.normalizedLogin ?? ''} disabled />
+            </Field>
+            <Field label="Role">
+              <Input value={roleLabel} disabled />
+            </Field>
+            <Field label="Display name">
+              <Input
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                required
+                maxLength={120}
+                disabled={profileBusy}
+              />
+            </Field>
+            <Button type="submit" disabled={profileBusy || !profileName.trim()}>
+              Save display name
+            </Button>
+          </form>
+
+          {onChangePassword && (
+            <form
+              className="stack"
+              style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid var(--border, #e2e8f0)' }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setProfileError('');
+                setProfileMessage('');
+                if (newPassword !== confirmPassword) {
+                  setProfileError('New passwords must match.');
+                  return;
+                }
+                setProfileBusy(true);
+                try {
+                  await onChangePassword(currentPassword, newPassword);
+                  setCurrentPassword('');
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  setProfileMessage('Password updated. Other active sessions were signed out.');
+                } catch (err) {
+                  setProfileError(err instanceof Error ? err.message : 'Unable to change password.');
+                } finally {
+                  setProfileBusy(false);
+                }
+              }}
+            >
+              <strong>Change password</strong>
+              <Field label="Current password">
+                <Input
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  required
+                  disabled={profileBusy}
+                />
+              </Field>
+              <Field label="New password" hint="Use at least 12 characters.">
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                  minLength={12}
+                  maxLength={128}
+                  disabled={profileBusy}
+                />
+              </Field>
+              <Field label="Confirm new password">
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  minLength={12}
+                  maxLength={128}
+                  disabled={profileBusy}
+                />
+              </Field>
+              <Button type="submit" variant="secondary" disabled={profileBusy}>
+                Update password
+              </Button>
+            </form>
+          )}
+
+          {sessions && sessions.length > 0 && onRevokeSession && (
+            <div
+              className="stack"
+              style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid var(--border, #e2e8f0)' }}
+            >
+              <strong>Active sessions</strong>
+              {sessions
+                .filter((s) => !s.revokedAt)
+                .map((s) => (
+                  <div
+                    key={s.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <span>
+                      <Badge tone={s.current ? 'green' : 'slate'}>
+                        {s.current ? 'Current session' : 'Other session'}
+                      </Badge>
+                    </span>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      disabled={profileBusy}
+                      onClick={() => void onRevokeSession(s.id, s.current)}
+                    >
+                      Revoke
+                    </Button>
+                  </div>
+                ))}
+            </div>
+          )}
+        </Drawer>
+      )}
       <LogoutConfirmDialog open={confirmSignOut} onOpenChange={setConfirmSignOut} onConfirm={onSignOut} />
     </div>
   );
@@ -322,9 +571,9 @@ export function LandlordLayout({
 
 export function WorkspaceGuidance({ onClose }: { onClose: () => void }) {
   return (
-    <Drawer title="Your rental workspace" description="Manage your own portfolio from the sidebar." onClose={onClose}>
-      <p>Under Property, use Buildings to add a building and manage ownership. Open Rooms to manage its rooms and reservations. Use Tenants for tenant details and Leases to create leases or complete a move-out.</p>
-      <p>Find invoices, cash records, deposits and expenses under Finances. Reports, notifications, support, team access, audit history and settings are under Management.</p>
+    <Drawer title="Ndaru Rentals workspace" description="Manage assigned buildings and rental operations from the sidebar." onClose={onClose}>
+      <p>Under Property, use Buildings to manage buildings and ownership, and Rooms to manage rental units and reservations. Use Tenants for tenant records and Leases for contracts and move-outs.</p>
+      <p>Find invoices, cash records, deposits and expenses under Finances. Reports, notifications, users, audit history and settings are under Management according to your role.</p>
     </Drawer>
   );
 }

@@ -64,7 +64,6 @@ type ParkingOverview = {
 };
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
-const currentMonth = () => new Date().toISOString().slice(0, 7);
 
 export function ParkingWorkspace({ accountId, readOnly = false }: { accountId: string; readOnly?: boolean }) {
   const [data, setData] = useState<ParkingOverview | null>(null);
@@ -86,7 +85,6 @@ export function ParkingWorkspace({ accountId, readOnly = false }: { accountId: s
   const [payBooking, setPayBooking] = useState<ParkingBooking | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payDate, setPayDate] = useState(todayIso);
-  const [payPeriod, setPayPeriod] = useState(currentMonth);
   const [payMethod, setPayMethod] = useState<PaymentMethod>('cash');
   const [payRef, setPayRef] = useState('');
   const [payRemarks, setPayRemarks] = useState('');
@@ -127,7 +125,6 @@ export function ParkingWorkspace({ accountId, readOnly = false }: { accountId: s
     setPayBooking(b);
     setPayAmount(String(b.monthlyTotal));
     setPayDate(todayIso());
-    setPayPeriod(currentMonth());
     setPayMethod('cash');
     setPayRef('');
     setPayRemarks('');
@@ -198,7 +195,6 @@ export function ParkingWorkspace({ accountId, readOnly = false }: { accountId: s
           bookingId: payBooking.id,
           amount: Number(payAmount),
           paymentDate: payDate,
-          periodLabel: payPeriod.trim(),
           paymentMethod: payMethod,
           reference: payRef.trim() || null,
           remarks: payRemarks.trim() || null,
@@ -422,7 +418,7 @@ export function ParkingWorkspace({ accountId, readOnly = false }: { accountId: s
                       </span>
                     ),
                   },
-                  { label: 'Period', render: (p) => p.periodLabel },
+                  { label: 'Period', render: (p) => p.periodLabel || '—' },
                   {
                     label: 'Amount',
                     render: (p) => (
@@ -559,9 +555,6 @@ export function ParkingWorkspace({ accountId, readOnly = false }: { accountId: s
             </Field>
             <Field label="Payment date">
               <Input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} required />
-            </Field>
-            <Field label="Billing period" hint="e.g. 2026-12 or December 2026">
-              <Input maxLength={40} value={payPeriod} onChange={(e) => setPayPeriod(e.target.value)} required />
             </Field>
             <Field label="Payment method">
               <Select value={payMethod} onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}>

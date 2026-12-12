@@ -597,7 +597,7 @@ export function deriveInvoiceStatus(invoice: {
   if (invoice.delinquency === 'upcoming') {
     return { primaryLabel: 'Upcoming', primaryTone: 'amber', documentLabel, documentTone };
   }
-  return { primaryLabel: 'Unpaid', primaryTone: 'amber', documentLabel, documentTone };
+  return { primaryLabel: 'Unpaid', primaryTone: 'red', documentLabel, documentTone };
 }
 
 const INVOICE_EVENT_LABELS: Record<string, string> = {

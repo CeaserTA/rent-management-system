@@ -55,11 +55,20 @@ export class Policy {
           ctx.accountId,
         ])
       ).rows[0];
-      if (ctx.role === 'landlord' && principal?.principal_user_id === ctx.userId) return parent;
+      if (ctx.isSuperAdmin || (ctx.role === 'landlord' && principal?.principal_user_id === ctx.userId)) return parent;
       if (
         !(
           await tx.query(
-            "SELECT 1 FROM membership_grants WHERE account_id=$1 AND membership_id=$2 AND permission_code='tenants.identity' AND (resource_id IS NULL OR resource_id=$3)",
+            `SELECT 1 FROM membership_grants g
+             WHERE g.account_id=$1 AND g.membership_id=$2 AND g.permission_code='tenants.identity'
+               AND (
+                 g.resource_id IS NULL
+                 OR g.resource_id=$3
+                 OR EXISTS (
+                   SELECT 1 FROM leases l
+                   WHERE l.account_id=g.account_id AND l.tenant_id=$3 AND l.property_id=g.resource_id
+                 )
+               )`,
             [ctx.accountId, ctx.contextId, parentId],
           )
         ).rowCount
@@ -101,6 +110,7 @@ export class Policy {
             ])
           ).rows[0];
           if (
+            !ctx.isSuperAdmin &&
             !(ctx.role === 'landlord' && principal?.principal_user_id === ctx.userId) &&
             !(
               await tx.query(
@@ -137,6 +147,7 @@ export class Policy {
   async audit(tx: SqlClient, ctx: Context) {
     await this.principal(tx, ctx);
     if (ctx.contextType !== 'membership') throw denied();
+    if (ctx.isSuperAdmin) return;
     const r = await tx.query(
       "SELECT id FROM membership_grants WHERE account_id=$1 AND membership_id=$2 AND permission_code='audit.read' AND resource_id IS NULL",
       [ctx.accountId, ctx.contextId],

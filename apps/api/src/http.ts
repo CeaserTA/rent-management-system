@@ -41,11 +41,19 @@ import {
   loginInput,
   recoveryRequest,
   recoveryComplete,
+  selfProfileInput,
+  selfPasswordInput,
   contextInput,
   fileIntentInput,
   uuid,
   expectedVersion,
 } from './contracts.js';
+import {
+  NdaruUsersService,
+  ndaruUserCreateInput,
+  ndaruUserAccessInput,
+  ndaruUserDeactivateInput,
+} from './ndaru-roles.js';
 import { FilesService } from './files.js';
 import { AccountsService } from './accounts.js';
 import {
@@ -121,7 +129,7 @@ import { DevelopmentSpool, SmtpRecovery, type RecoveryDelivery } from './recover
 import { BullMqTransport, DatabaseCronTransport, type JobTransport } from './jobs.js';
 import { Policy } from './policy.js';
 import { serviceDeadline } from './service-timeout.js';
-import { bad, missing, unauthorized, Problem } from './errors.js';
+import { bad, missing, unauthorized, gone, Problem } from './errors.js';
 export interface Services {
   c: Config;
   db: DatabaseAdapter;
@@ -130,6 +138,7 @@ export interface Services {
   store: ObjectStore;
   queue: JobTransport;
   accounts: AccountsService;
+  ndaruUsers: NdaruUsersService;
   platformBilling: PlatformBillingService;
   enquiries: EnquiriesService;
   platformAdmin: PlatformAdminService;
@@ -311,11 +320,8 @@ class AuthController {
     res.status(200);
     return { ...result.data, csrfToken: token };
   }
-  @Post('signup') @Public() async signup(@Body() body:unknown,@Req() req:HttpRequest,@Headers('idempotency-key') key:string,@Res({passthrough:true}) res:Response) {
-    const input=parse(signupInput,body);
-    await this.svc.accounts.signup(input,key??'',req.ip??'unknown',req.requestId);
-    const result=await this.login({email:input.email,password:input.password},req,res);
-    res.status(201);return result;
+  @Post('signup') @Public() async signup() {
+    throw gone('Self-service signup has been retired. Ask a Ndaru Rentals Super Admin for an invitation.');
   }
   @Post('refresh') @Public() async refresh(
     @Req() req: HttpRequest,
@@ -343,6 +349,27 @@ class AuthController {
   }
   @Get('me') @ApiBearerAuth() me(@Req() req: HttpRequest) {
     return this.svc.auth.me(req.context);
+  }
+  @Patch('profile') @ApiBearerAuth() updateProfile(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+  ) {
+    const input = parse(selfProfileInput, body);
+    return this.svc.auth.updateMyProfile(req.context, input.displayName, req.requestId);
+  }
+  @Post('password') @ApiBearerAuth() async changePassword(
+    @Req() req: HttpRequest,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const input = parse(selfPasswordInput, body);
+    res.status(200);
+    return this.svc.auth.changeMyPassword(
+      req.context,
+      input.currentPassword,
+      input.newPassword,
+      req.requestId,
+    );
   }
   @Get('sessions') @ApiBearerAuth() sessions(@Req() req: HttpRequest) {
     return this.svc.auth.sessions(req.context);
@@ -420,9 +447,15 @@ class FoundationController {
       ),
     ]);
     const nav = navResult.rows[0] ?? {};
+    const buildingScope = await this.svc.db.tx(
+      (tx) => this.svc.ndaruUsers.myBuildingScope(tx, req.context),
+      req.context.accountId,
+    );
     return {
       account: result.rows[0],
       role: req.context.role,
+      isSuperAdmin: buildingScope?.isSuperAdmin ?? false,
+      buildingScope,
       backendStage: 'foundation',
       domainModulesConnected: false,
       navigation: {
@@ -455,7 +488,7 @@ class FoundationController {
             `SELECT r.*,p.id IS NOT NULL AS property_record,t.id IS NOT NULL AS tenant_record,l.id IS NOT NULL AS lease_record,l.state AS lease_state FROM protected_resources r LEFT JOIN properties p ON p.account_id=r.account_id AND p.id=r.id LEFT JOIN tenants t ON t.account_id=r.account_id AND t.id=r.id LEFT JOIN leases l ON l.account_id=r.account_id AND l.id=r.id
              WHERE r.account_id=$1 AND r.state='active' AND ($2::uuid IS NULL OR r.id>$2::uuid)
              AND (($3='tenant' AND r.owner_user_id=$4 AND r.access_class='tenant_read') OR ($3='membership' AND ((t.id IS NULL AND EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=r.account_id AND g.membership_id=$5 AND g.permission_code='files.read' AND (g.resource_id IS NULL OR g.resource_id=r.id))) OR
- (t.id IS NOT NULL AND EXISTS(SELECT 1 FROM memberships m JOIN landlord_accounts a ON a.id=m.account_id WHERE m.account_id=r.account_id AND m.id=$5 AND m.role_code<>'coowner' AND ((m.role_code='landlord' AND a.principal_user_id=$4) OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=r.account_id AND g.membership_id=$5 AND g.permission_code='tenants.identity' AND (g.resource_id IS NULL OR g.resource_id=r.id))))))))
+ (t.id IS NOT NULL AND EXISTS(SELECT 1 FROM memberships m JOIN landlord_accounts a ON a.id=m.account_id WHERE m.account_id=r.account_id AND m.id=$5 AND m.role_code<>'coowner' AND ((COALESCE(m.is_super_admin, FALSE) OR (m.role_code='landlord' AND a.principal_user_id=$4)) OR EXISTS(SELECT 1 FROM membership_grants g WHERE g.account_id=r.account_id AND g.membership_id=$5 AND g.permission_code='tenants.identity' AND (g.resource_id IS NULL OR g.resource_id=r.id))))))))
              ORDER BY r.id LIMIT 100`,
             [
               req.context.accountId,
@@ -604,34 +637,25 @@ class HealthController {
 @Controller()
 class AccountsController {
   constructor(@Inject('FOUNDATION') readonly svc: Services) {}
-  @Get('public/billing') @Public() publicBilling(@Res({passthrough:true}) res:Response) {
-    // Only this anonymous, non-sensitive catalog is readable by the separate landing origin.
-    res.setHeader('Access-Control-Allow-Origin','*');res.removeHeader('Access-Control-Allow-Credentials');
-    return this.svc.accounts.publicCatalog();
+  @Get('public/billing') @Public() publicBilling() {
+    throw gone('Public pricing catalog has been retired.');
   }
-  @Options('public/enquiries') @Public() publicEnquiriesPreflight(@Res() res:Response) {
-    res.setHeader('Access-Control-Allow-Origin','*');
-    res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers','Content-Type');
-    res.removeHeader('Access-Control-Allow-Credentials');
-    res.status(204).end();
+  @Options('public/enquiries') @Public() publicEnquiriesPreflight() {
+    throw gone('Public enquiries have been retired.');
   }
-  @Post('public/enquiries') @Public() submitPublicEnquiry(@Req() req:HttpRequest,@Res({passthrough:true}) res:Response,@Body() body:unknown) {
-    res.setHeader('Access-Control-Allow-Origin','*');
-    res.removeHeader('Access-Control-Allow-Credentials');
-    const ip = (req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim()) || req.ip || req.socket.remoteAddress || 'unknown';
-    return this.svc.enquiries.submitPublic(parse(publicEnquiryInput,body),ip,req.headers['user-agent']);
+  @Post('public/enquiries') @Public() submitPublicEnquiry() {
+    throw gone('Public enquiries have been retired.');
   }
-  @Get('platform/enquiries/summary') enquirySummary(@Req() req:HttpRequest) {return this.svc.enquiries.summary(req.context);}
-  @Get('platform/enquiries') listEnquiries(@Req() req:HttpRequest,@Query() query:unknown) {return this.svc.enquiries.list(req.context,parse(enquiryListQuery,query));}
-  @Get('platform/enquiries/:id') enquiryDetail(@Req() req:HttpRequest,@Param('id') id:string) {return this.svc.enquiries.detail(req.context,uuid(id));}
-  @Patch('platform/enquiries/:id') updateEnquiry(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown) {return this.svc.enquiries.update(req.context,uuid(id),parse(enquiryUpdateInput,body),req.requestId);}
-  @Get('platform/overview') platformOverview(@Req() req:HttpRequest) {return this.svc.platformAdmin.overview(req.context);}
-  @Get('platform/users') listPlatformAdmins(@Req() req:HttpRequest) {return this.svc.platformAdmin.listAdmins(req.context);}
-  @Post('platform/users') createPlatformAdmin(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformAdmin.createAdmin(req.context,parse(createAdminInput,body),req.requestId);}
-  @Patch('platform/users/:id') setPlatformAdminState(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown) {return this.svc.platformAdmin.setAdminState(req.context,uuid(id),parse(adminStateInput,body).active,req.requestId);}
-  @Patch('platform/account/profile') updatePlatformProfile(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformAdmin.updateProfile(req.context,parse(updateProfileInput,body),req.requestId);}
-  @Post('platform/account/password') changePlatformPassword(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformAdmin.changePassword(req.context,parse(changePasswordInput,body),req.requestId);}
+  @Get('platform/enquiries/summary') enquirySummary() { throw gone('Platform enquiries have been retired.'); }
+  @Get('platform/enquiries') listEnquiries() { throw gone('Platform enquiries have been retired.'); }
+  @Get('platform/enquiries/:id') enquiryDetail() { throw gone('Platform enquiries have been retired.'); }
+  @Patch('platform/enquiries/:id') updateEnquiry() { throw gone('Platform enquiries have been retired.'); }
+  @Get('platform/overview') platformOverview() { throw gone('Platform administration console has been retired.'); }
+  @Get('platform/users') listPlatformAdmins() { throw gone('Platform administration console has been retired.'); }
+  @Post('platform/users') createPlatformAdmin() { throw gone('Platform administration console has been retired.'); }
+  @Patch('platform/users/:id') setPlatformAdminState() { throw gone('Platform administration console has been retired.'); }
+  @Patch('platform/account/profile') updatePlatformProfile() { throw gone('Platform administration console has been retired. Use PATCH /auth/profile.'); }
+  @Post('platform/account/password') changePlatformPassword() { throw gone('Platform administration console has been retired. Use POST /auth/password.'); }
   @Get('accounts/:accountId/parking') parkingOverview(@Req() req:HttpRequest) {return this.svc.parking.overview(req.context);}
   @Patch('accounts/:accountId/parking/buildings/:propertyId') updateParkingBuilding(@Req() req:HttpRequest,@Param('propertyId') propertyId:string,@Body() body:unknown) {return this.svc.parking.updateBuildingConfig(req.context,uuid(propertyId),parse(buildingParkingConfigInput,body),req.requestId);}
   @Post('accounts/:accountId/parking/bookings') createParkingBooking(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.parking.createBooking(req.context,parse(createParkingBookingInput,body),req.requestId);}
@@ -639,97 +663,88 @@ class AccountsController {
   @Post('accounts/:accountId/parking/payments') recordParkingPayment(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.parking.recordPayment(req.context,parse(recordParkingPaymentInput,body),req.requestId);}
   @Get('accounts/:accountId/tenant-portal/parking') tenantParking(@Req() req:HttpRequest) {return this.svc.parking.tenantParking(req.context);}
   @Post('accounts/:accountId/tenant-portal/parking/bookings') tenantBookParking(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.parking.tenantBookSlot(req.context,parse(tenantParkingBookingInput,body),req.requestId);}
-  @Get('platform/billing') catalog(@Req() req:HttpRequest) {return this.svc.accounts.pricingCatalog(req.context);}
-  @Post('platform/billing') saveCatalog(@Req() req:HttpRequest,@Body() body:unknown,@Headers('idempotency-key') key:string) {return this.svc.accounts.savePricing(req.context,parse(catalogInput,body),key??'',req.requestId);}
-  @Get('platform/billing/plans') listPlans(@Req() req:HttpRequest) {return this.svc.platformBilling.listPlans(req.context);}
-  @Post('platform/billing/plans') createPlan(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformBilling.createPlan(req.context,parse(planCreateInput,body),req.requestId);}
-  @Post('platform/billing/plans/reorder') reorderPlans(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformBilling.reorderPlans(req.context,parse(planReorderInput,body),req.requestId);}
-  @Get('platform/billing/plans/:id/affected') affectedAccounts(@Req() req:HttpRequest,@Param('id') id:string,@Query('unitLimit') unitLimit:string) {
-    const limit = Number(unitLimit);
-    if (!Number.isInteger(limit) || limit <= 0) throw bad('Provide a positive integer unitLimit.');
-    return this.svc.platformBilling.affectedAccountsForLimit(req.context,id,limit);
+  @Get('platform/billing') catalog() { throw gone('Commercial billing administration has been retired.'); }
+  @Post('platform/billing') saveCatalog() { throw gone('Commercial billing administration has been retired.'); }
+  @Get('platform/billing/plans') listPlans() { throw gone('Commercial billing administration has been retired.'); }
+  @Post('platform/billing/plans') createPlan() { throw gone('Commercial billing administration has been retired.'); }
+  @Post('platform/billing/plans/reorder') reorderPlans() { throw gone('Commercial billing administration has been retired.'); }
+  @Get('platform/billing/plans/:id/affected') affectedAccounts() { throw gone('Commercial billing administration has been retired.'); }
+  @Patch('platform/billing/plans/:id') updatePlan() { throw gone('Commercial billing administration has been retired.'); }
+  @Delete('platform/billing/plans/:id') deletePlan() { throw gone('Commercial billing administration has been retired.'); }
+  @Get('platform/billing/settings') getBillingSettings() { throw gone('Commercial billing administration has been retired.'); }
+  @Patch('platform/billing/settings') updateBillingSettings() { throw gone('Commercial billing administration has been retired.'); }
+  @Get('platform/billing/subscriptions') listSubscriptions() { throw gone('Commercial billing administration has been retired.'); }
+  @Get('platform/billing/audit') listBillingAudit() { throw gone('Commercial billing administration has been retired.'); }
+  @Get('accounts/:accountId/subscription') subscription() { throw gone('Commercial subscriptions have been retired.'); }
+  @Get('platform/accounts/:id/subscription') accountSubscription() { throw gone('Commercial subscriptions have been retired.'); }
+  @Post('platform/accounts/:id/subscription') assignPlan() { throw gone('Commercial subscriptions have been retired.'); }
+  @Post('platform/accounts/:id/subscription/renew') renewSubscription() { throw gone('Commercial subscriptions have been retired.'); }
+  @Post('accounts/:accountId/support-messages') support() { throw gone('SaaS support ticketing has been retired.'); }
+  @Get('platform/support-messages') supportInbox() { throw gone('SaaS support ticketing has been retired.'); }
+  @Get('accounts/:accountId/support-messages') landlordSupport() { throw gone('SaaS support ticketing has been retired.'); }
+  @Get('accounts/:accountId/support-messages/:messageId/replies') landlordReplies() { throw gone('SaaS support ticketing has been retired.'); }
+  @Get('platform/support-messages/:messageId/replies') platformReplies() { throw gone('SaaS support ticketing has been retired.'); }
+  @Post('platform/support-messages/:messageId/replies') replySupport() { throw gone('SaaS support ticketing has been retired.'); }
+  @Post('platform/support-messages/:messageId/status') supportStatus() { throw gone('SaaS support ticketing has been retired.'); }
+  @Post('platform/support-messages/:messageId/delete') deleteSupportTicket() { throw gone('SaaS support ticketing has been retired.'); }
+  @Get('platform/accounts') list() { throw gone('Multi-account platform provisioning has been retired.'); }
+  @Post('platform/accounts') provision() { throw gone('Multi-account platform provisioning has been retired.'); }
+  @Get('accounts/:accountId/capabilities') capabilities(@Req() req: HttpRequest) {
+    return this.svc.accounts.capabilities(req.context);
   }
-  @Patch('platform/billing/plans/:id') updatePlan(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown) {return this.svc.platformBilling.updatePlan(req.context,id,parse(planUpdateInput,body),req.requestId);}
-  @Delete('platform/billing/plans/:id') deletePlan(@Req() req:HttpRequest,@Param('id') id:string) {return this.svc.platformBilling.deletePlan(req.context,id,req.requestId);}
-  @Get('platform/billing/settings') getBillingSettings(@Req() req:HttpRequest) {return this.svc.platformBilling.getSettings(req.context);}
-  @Patch('platform/billing/settings') updateBillingSettings(@Req() req:HttpRequest,@Body() body:unknown) {return this.svc.platformBilling.updateSettings(req.context,parse(billingSettingsInput,body),req.requestId);}
-  @Get('platform/billing/subscriptions') listSubscriptions(@Req() req:HttpRequest) {return this.svc.platformBilling.listSubscriptions(req.context);}
-  @Get('platform/billing/audit') listBillingAudit(@Req() req:HttpRequest,@Query() query:unknown) {return this.svc.platformBilling.listAuditLog(req.context,parse(billingAuditQuery,query));}
-  @Get('accounts/:accountId/subscription') subscription(@Req() req:HttpRequest){return this.svc.accounts.subscription(req.context);}
-  @Get('platform/accounts/:id/subscription') accountSubscription(@Req() req:HttpRequest,@Param('id') id:string){return this.svc.accounts.subscription(req.context,uuid(id),true);}
-  @Post('platform/accounts/:id/subscription') assignPlan(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown,@Headers('idempotency-key') key:string){return this.svc.accounts.assignPlan(req.context,uuid(id),parse(planAssignment,body),key??'',req.requestId);}
-  @Post('platform/accounts/:id/subscription/renew') renewSubscription(@Req() req:HttpRequest,@Param('id') id:string,@Body() body:unknown,@Headers('idempotency-key') key:string){return this.svc.accounts.renewSubscription(req.context,uuid(id),parse(subscriptionRenewal,body),key??'',req.requestId);}
-  @Post('accounts/:accountId/support-messages') support(
-    @Req() req: HttpRequest, @Body() body: unknown, @Headers('idempotency-key') key: string,
-  ) {
-    const input = parse(supportTicketInput, body);
-    return this.svc.accounts.sendSupport(req.context, input.message, key ?? '', req.requestId, input.subject);
+  @Get('accounts/:accountId/ndaru-users') listNdaruUsers(@Req() req: HttpRequest) {
+    return this.svc.ndaruUsers.listUsers(req.context);
   }
-  @Get('platform/support-messages') supportInbox(@Req() req: HttpRequest, @Query() query: unknown) {
-    return this.svc.accounts.supportInbox(req.context, parse(accountPageInput, query).after, req.requestId);
-  }
-  @Get('accounts/:accountId/support-messages') landlordSupport(@Req() req: HttpRequest, @Query() query: unknown) {
-    return this.svc.accounts.landlordSupportMessages(req.context, parse(accountPageInput, query).after);
-  }
-  @Get('accounts/:accountId/support-messages/:messageId/replies') landlordReplies(
-    @Req() req: HttpRequest, @Param('messageId') id: string, @Query() query: unknown,
-  ) {
-    return this.svc.accounts.supportReplies(req.context, uuid(id), parse(accountPageInput, query).after, false, req.requestId);
-  }
-  @Get('platform/support-messages/:messageId/replies') platformReplies(
-    @Req() req: HttpRequest, @Param('messageId') id: string, @Query() query: unknown,
-  ) {
-    return this.svc.accounts.supportReplies(req.context, uuid(id), parse(accountPageInput, query).after, true, req.requestId);
-  }
-  @Post('platform/support-messages/:messageId/replies') replySupport(
-    @Req() req: HttpRequest, @Param('messageId') id: string, @Body() body: unknown, @Headers('idempotency-key') key: string,
-  ) {
-    return this.svc.accounts.replySupport(req.context, uuid(id), parse(supportMessageInput, body).message, key ?? '', req.requestId);
-  }
-  @Post('platform/support-messages/:messageId/status') supportStatus(
-    @Req() req: HttpRequest, @Param('messageId') id: string, @Body() body: unknown, @Headers('idempotency-key') key: string,
-  ) {
-    const input = parse(supportTicketStatusInput, body);
-    return this.svc.accounts.changeSupportTicket(req.context, uuid(id), input.version, input.status, false, key ?? '', req.requestId);
-  }
-  @Post('platform/support-messages/:messageId/delete') deleteSupportTicket(
-    @Req() req: HttpRequest, @Param('messageId') id: string, @Body() body: unknown, @Headers('idempotency-key') key: string,
-  ) {
-    return this.svc.accounts.changeSupportTicket(req.context, uuid(id), parse(supportTicketDeleteInput, body).version, undefined, true, key ?? '', req.requestId);
-  }
-  @Get('platform/accounts') list(@Req() req: HttpRequest, @Query() query: unknown) {
-    return this.svc.accounts.platformList(req.context, parse(accountPageInput, query).after);
-  }
-  @Post('platform/accounts') provision(
+  @Post('accounts/:accountId/ndaru-users') createNdaruUser(
     @Req() req: HttpRequest,
     @Body() body: unknown,
     @Headers('idempotency-key') key: string,
   ) {
-    return this.svc.accounts.provision(
+    return this.svc.ndaruUsers.createUser(
       req.context,
-      parse(provisionInput, body),
+      parse(ndaruUserCreateInput, body),
       key ?? '',
       req.requestId,
     );
   }
-  @Get('accounts/:accountId/capabilities') capabilities(@Req() req: HttpRequest) {
-    return this.svc.accounts.capabilities(req.context);
-  }
-  @Post('platform/accounts/:id/invitation') reissue(
+  @Post('accounts/:accountId/ndaru-users/:id/access') async updateNdaruUserAccess(
     @Req() req: HttpRequest,
     @Param('id') id: string,
     @Body() body: unknown,
     @Headers('if-match') version: string,
     @Headers('idempotency-key') key: string,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    if (body && Object.keys(body).length) throw bad();
-    return this.svc.accounts.platformResend(
+    res.status(200);
+    return this.svc.ndaruUsers.updateUserAccess(
       req.context,
       uuid(id),
+      parse(ndaruUserAccessInput, body),
       expectedVersion(version),
       key ?? '',
       req.requestId,
     );
+  }
+  @Post('accounts/:accountId/ndaru-users/:id/deactivate') async deactivateNdaruUser(
+    @Req() req: HttpRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('if-match') version: string,
+    @Headers('idempotency-key') key: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.status(200);
+    return this.svc.ndaruUsers.deactivateUser(
+      req.context,
+      uuid(id),
+      parse(ndaruUserDeactivateInput, body),
+      expectedVersion(version),
+      key ?? '',
+      req.requestId,
+    );
+  }
+  @Post('platform/accounts/:id/invitation') reissue() {
+    throw gone('Multi-account platform provisioning has been retired.');
   }
   @Get('accounts/:accountId/profile') profile(@Req() req: HttpRequest) {
     return this.svc.accounts.profile(req.context);
@@ -923,6 +938,7 @@ export async function createApplication(
   const auth = new AuthService(db, c, recovery),
     files = new FilesService(db, c, auth, store, overrides.scanner ?? new ClamScanner(c)),
     accounts = new AccountsService(c, auth),
+    ndaruUsers = new NdaruUsersService(c, db),
     platformBilling = new PlatformBillingService(db),
     enquiries = new EnquiriesService(db, c),
     platformAdmin = new PlatformAdminService(db),
@@ -943,6 +959,7 @@ export async function createApplication(
       store,
       queue,
       accounts,
+      ndaruUsers,
       platformBilling,
       enquiries,
       platformAdmin,
@@ -988,18 +1005,6 @@ export async function createApplication(
   );
   app.setGlobalPrefix('api/v1');
   app.use(helmet());
-  // Allow public landing origin (rent.dsmpride.com / localhost:3001) to call anonymous public endpoints including CORS preflight.
-  app.use('/api/v1/public', (req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    res.removeHeader('Access-Control-Allow-Credentials');
-    if (req.method === 'OPTIONS') {
-      res.status(204).end();
-      return;
-    }
-    next();
-  });
   app.enableCors({
     origin: c.WEB_ORIGIN,
     credentials: true,
@@ -1010,7 +1015,7 @@ export async function createApplication(
       'Idempotency-Key',
       'If-Match',
     ],
-    methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS'],
     exposedHeaders: ['X-Request-Id', 'X-Export-Id', 'X-Export-SHA256', 'Content-Disposition'],
   });
   app.use((req: HttpRequest, res: Response, next: NextFunction) => {
@@ -1037,7 +1042,7 @@ export async function createApplication(
   const document = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
-      .setTitle('Rental platform foundation API')
+      .setTitle('Ndaru Rentals Property Management API')
       .setVersion('1.0')
       .addBearerAuth()
       .addCookieAuth('rental_refresh')

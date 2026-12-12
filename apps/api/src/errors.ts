@@ -15,5 +15,7 @@ export const unauthorized = () => new Problem(401, 'UNAUTHENTICATED', 'Sign in a
 export const denied = () => new Problem(403, 'FORBIDDEN', 'This action is not permitted.');
 export const missing = () => new Problem(404, 'NOT_FOUND', 'Record not found.');
 export const conflict = (message: string) => new Problem(409, 'CONFLICT', message);
+export const gone = (message = 'This endpoint has been retired.') =>
+  new Problem(410, 'ENDPOINT_RETIRED', message);
 export const dependency = (message = 'A required service is unavailable.') =>
   new Problem(503, 'DEPENDENCY_UNAVAILABLE', message);

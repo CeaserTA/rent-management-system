@@ -24,6 +24,7 @@ export type Context = {
   contextType?: 'membership' | 'tenant';
   role?: string;
   grantVersion?: number;
+  isSuperAdmin?: boolean;
 };
 type UserRecord = {
   id: string;
@@ -226,30 +227,35 @@ export class AuthService {
         contextId: claims.contextId!.toLowerCase(),
         role: context.role,
         grantVersion: context.grant_version,
+        isSuperAdmin: Boolean(context.is_super_admin),
       });
     }
     return ctx;
   }
   async contexts(userId: string) {
+    const orgId = this.c.NDARU_ORGANIZATION_ID?.toLowerCase() ?? null;
     const result = await this.db.query(
-      `SELECT a.id AS "accountId",a.name AS "accountName",m.id AS "contextId",'membership' AS "contextType",m.role_code AS role,NULL::uuid AS "tenantId"
-   FROM memberships m JOIN landlord_accounts a ON a.id=m.account_id WHERE m.user_id=$1 AND m.state='active' AND a.state='active'
-   UNION ALL SELECT a.id,a.name,t.id,'tenant','tenant',t.tenant_id FROM tenant_links t JOIN landlord_accounts a ON a.id=t.account_id WHERE t.user_id=$1 AND t.state='active' AND a.state='active' ORDER BY "accountName",role`,
-      [userId],
+      `SELECT a.id AS "accountId",a.name AS "accountName",m.id AS "contextId",'membership' AS "contextType",m.role_code AS role,NULL::uuid AS "tenantId",
+        (COALESCE(m.is_super_admin, FALSE) OR (m.role_code = 'landlord' AND a.principal_user_id = m.user_id)) AS "isSuperAdmin"
+   FROM memberships m JOIN landlord_accounts a ON a.id=m.account_id WHERE m.user_id=$1 AND m.state='active' AND a.state='active' AND ($2::uuid IS NULL OR a.id=$2::uuid)
+   UNION ALL SELECT a.id,a.name,t.id,'tenant','tenant',t.tenant_id,FALSE FROM tenant_links t JOIN landlord_accounts a ON a.id=t.account_id WHERE t.user_id=$1 AND t.state='active' AND a.state='active' AND ($2::uuid IS NULL OR a.id=$2::uuid) ORDER BY "accountName",role`,
+      [userId, orgId],
     );
-    return result.rows;
+    return result.rows.map((r) => ({ ...r, isSuperAdmin: Boolean(r.isSuperAdmin) }));
   }
   async currentContext(userId: string, accountId: string, type: string, contextId: string) {
+    const orgId = this.c.NDARU_ORGANIZATION_ID?.toLowerCase();
+    if (orgId && accountId.toLowerCase() !== orgId) return undefined;
     if (type === 'membership') {
       const r = await this.db.query(
-        `SELECT m.role_code AS role,m.grant_version FROM memberships m JOIN landlord_accounts a ON a.id=m.account_id WHERE m.account_id=$1 AND m.id=$2 AND m.user_id=$3 AND m.state='active' AND a.state='active'`,
+        `SELECT m.role_code AS role,m.grant_version,(COALESCE(m.is_super_admin, FALSE) OR (m.role_code = 'landlord' AND a.principal_user_id = m.user_id)) AS is_super_admin FROM memberships m JOIN landlord_accounts a ON a.id=m.account_id WHERE m.account_id=$1 AND m.id=$2 AND m.user_id=$3 AND m.state='active' AND a.state='active'`,
         [accountId, contextId, userId],
       );
       return r.rows[0];
     }
     if (type === 'tenant') {
       const r = await this.db.query(
-        `SELECT 'tenant' AS role,t.grant_version FROM tenant_links t JOIN landlord_accounts a ON a.id=t.account_id WHERE t.account_id=$1 AND t.id=$2 AND t.user_id=$3 AND t.state='active' AND a.state='active'`,
+        `SELECT 'tenant' AS role,t.grant_version,FALSE AS is_super_admin FROM tenant_links t JOIN landlord_accounts a ON a.id=t.account_id WHERE t.account_id=$1 AND t.id=$2 AND t.user_id=$3 AND t.state='active' AND a.state='active'`,
         [accountId, contextId, userId],
       );
       return r.rows[0];
@@ -392,26 +398,107 @@ export class AuthService {
   async me(ctx: Context) {
     const user = await this.userById(ctx.userId);
     const profile = user
-      ? { id: user.id, displayName: user.displayName, normalizedLogin: user.normalizedLogin }
+      ? {
+          id: user.id,
+          displayName: user.displayName,
+          normalizedLogin: user.normalizedLogin,
+          email: user.normalizedLogin,
+        }
       : null;
     return {
       user: profile,
       contexts: await this.contexts(ctx.userId),
-      platformPermissions: (
-        await this.db.query(
-          "SELECT permission_code FROM platform_operator_grants WHERE user_id=$1 AND state='active'",
-          [ctx.userId],
-        )
-      ).rows.map((row) => row.permission_code),
+      platformPermissions: [],
       activeContext: ctx.accountId
         ? {
             accountId: ctx.accountId,
             contextId: ctx.contextId,
             contextType: ctx.contextType,
             role: ctx.role,
+            isSuperAdmin: Boolean(ctx.isSuperAdmin),
           }
         : null,
     };
+  }
+  async updateMyProfile(ctx: Context, displayName: string, requestId: string) {
+    const trimmed = displayName.trim();
+    return this.db.tx(async (tx) => {
+      await this.lock(tx, ctx.userId);
+      const existing = await tx.query(
+        "SELECT id, normalized_login FROM users WHERE id=$1 AND status='active'",
+        [ctx.userId],
+      );
+      if (!existing.rowCount) throw unauthorized();
+      await tx.query('UPDATE users SET display_name=$2 WHERE id=$1', [ctx.userId, trimmed]);
+      await tx.query(
+        'INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
+        [ctx.userId, 'auth.profile_updated', ctx.familyId, requestId],
+      );
+      return {
+        id: ctx.userId,
+        displayName: trimmed,
+        email: existing.rows[0].normalized_login,
+      };
+    });
+  }
+  async changeMyPassword(
+    ctx: Context,
+    currentPassword: string,
+    newPassword: string,
+    requestId: string,
+  ) {
+    const nextHash = await passwordHash(newPassword);
+    return this.db.tx(async (tx) => {
+      await this.lock(tx, ctx.userId);
+      const userRow = (
+        await tx.query(
+          "SELECT id, password_hash, auth_version FROM users WHERE id=$1 AND status='active' AND credential_state='ready'",
+          [ctx.userId],
+        )
+      ).rows[0];
+      if (!userRow) throw unauthorized();
+      const matches = await verifyPassword(currentPassword, userRow.password_hash);
+      if (!matches) {
+        throw new Problem(400, 'INVALID_PASSWORD', 'Current password is incorrect.', {
+          currentPassword: 'Current password is incorrect.',
+        });
+      }
+      const nextVersion = Number(userRow.auth_version) + 1;
+      await tx.query('UPDATE users SET password_hash=$2, auth_version=$3 WHERE id=$1', [
+        ctx.userId,
+        nextHash,
+        nextVersion,
+      ]);
+      await tx.query(
+        tx.dialect === 'mariadb'
+          ? "UPDATE session_families SET revoked_at=COALESCE(revoked_at,UTC_TIMESTAMP(6)), revoke_reason='password_changed' WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL"
+          : "UPDATE session_families SET revoked_at=COALESCE(revoked_at,now()), revoke_reason='password_changed' WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL",
+        [ctx.userId, ctx.familyId],
+      );
+      await tx.query(
+        'INSERT INTO identity_audit_events(actor_user_id,action_code,session_id,request_id) VALUES($1,$2,$3,$4)',
+        [ctx.userId, 'auth.password_changed', ctx.familyId, requestId],
+      );
+      const claims: Claims = {
+        sub: ctx.userId,
+        sid: ctx.familyId,
+        uv: nextVersion,
+        ...(ctx.accountId
+          ? {
+              accountId: ctx.accountId,
+              contextId: ctx.contextId,
+              contextType: ctx.contextType,
+              role: ctx.role,
+              gv: ctx.grantVersion,
+            }
+          : {}),
+      };
+      return {
+        updated: true,
+        accessToken: await accessToken(claims, this.c),
+        expiresIn: this.c.ACCESS_TTL_SECONDS,
+      };
+    });
   }
   async sessions(ctx: Context) {
     return (

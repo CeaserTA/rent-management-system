@@ -53,15 +53,9 @@ jobs:
       - run: npm run check:all
       - run: npm run build:api
       - run: npm run build
-      - run: npm run landing:typecheck
-      - run: npm run landing:build
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
       - run: npm run test:e2e
-      - run: npx playwright install --with-deps chromium
-        working-directory: apps/landing
-      - run: mkdir -p .cache/landing
-      - run: npm run landing:test
   deploy-verpex:
     needs: [mariadb-adapter-smoke, local-contracts]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VERPEX_DEPLOY_ENABLED == 'true'
@@ -75,20 +69,19 @@ jobs:
     env:
       NEXT_PUBLIC_API_BASE_URL: https://api.rent.dsmpride.com
       NEXT_PUBLIC_WORKSPACE_URL: https://app.rent.dsmpride.com
-      NEXT_PUBLIC_LANDING_URL: https://rent.dsmpride.com
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci && npm run build:api && npm run build && npm run landing:build
-      - name: Package runtime and static assets
+      - run: npm ci && npm run build:api && npm run build
+      - name: Package runtime assets
         run: |
           tar --exclude='apps/web/.next/cache' -czf "$RUNNER_TEMP/rental.tgz" \
-            package*.json apps/{api,web,landing}/package.json \
-            apps/api/{app.js,dist,mariadb/migrations,scripts/migrate-mariadb.cjs,scripts/first-mariadb-admin.cjs} \
-            apps/web/{app.js,.next,next.config.ts} apps/landing/out scripts/deployment/verpex-release.sh
+            package*.json apps/{api,web}/package.json \
+            apps/api/{app.js,dist,mariadb/migrations,scripts/migrate-mariadb.cjs,scripts/bootstrap-ndaru.cjs} \
+            apps/web/{app.js,.next,next.config.ts} scripts/deployment/verpex-release.sh
       - name: Install release via SSH
         env:
           SSH_KEY: ${{ secrets.VERPEX_SSH_KEY }}

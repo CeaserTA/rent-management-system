@@ -31,14 +31,12 @@ export type PropertyInput = Pick<
   | 'name'
   | 'propertyType'
   | 'addressLine1'
-  | 'city'
-  | 'district'
   | 'countryCode'
   | 'currency'
   | 'timezone'
   | 'totalFloors'
   | 'totalParkingSlots'
->;
+> & Partial<Pick<Property, 'city' | 'district'>>;
 export type RoomType = 'apartment' | 'shop' | 'office';
 export type Unit = {
   id: string;
@@ -140,8 +138,6 @@ export const propertiesClient = {
   edit: (a: string, p: Property, input: PropertyInput) =>
     command<Property>(root(a) + '/' + p.id, input, p.version),
   activate: (a: string, p: Property) => command(root(a) + '/' + p.id + '/activate', {}, p.version),
-  archive: (a: string, p: Property, reason: string) =>
-    command(root(a) + '/' + p.id + '/archive', { reason }, p.version),
   deleteProperty: (a: string, p: Property, reason: string) =>
     command(root(a) + '/' + p.id + '/delete', { reason }, p.version),
   rooms: (account: string, filters: Record<string, string> = {}) => {
@@ -155,8 +151,6 @@ export const propertiesClient = {
     foundationClient.request<Unit[]>(root(a) + '/' + p + '/units' + (asOf ? '?asOf=' + asOf : '')),
   unit: (a: string, p: string, u: Unit | null, input: UnitInput) =>
     command<Unit>(root(a) + '/' + p + '/units' + (u ? '/' + u.id : ''), input, u?.version),
-  archiveUnit: (a: string, p: string, u: Unit, reason: string) =>
-    command(root(a) + '/' + p + '/units/' + u.id + '/archive', { reason }, u.version),
   deleteUnit: (a: string, p: string, u: Unit, reason: string) =>
     command(root(a) + '/' + p + '/units/' + u.id + '/delete', { reason }, u.version),
   ownership: (a: string, p: string) =>

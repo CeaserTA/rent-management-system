@@ -4,7 +4,7 @@ import { BrandLogo } from './brand-logo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AccountAdministration } from './account-administration';
-import { PlatformWorkspace } from './platform-workspace';
+import { NdaruUsersWorkspace } from './ndaru-users-workspace';
 import {
   LandlordLayout,
   landlordNavigation,
@@ -14,7 +14,6 @@ import {
 } from './landlord-layout';
 import { LandlordDashboard } from './landlord-dashboard';
 import type { DashboardAction } from './dashboard-tasks';
-import { LandlordSupport } from './support';
 import { ConnectedAudit } from './connected-audit';
 import { PropertyWorkspace } from './property-workspace';
 import { RoomsWorkspace } from './rooms-workspace';
@@ -44,14 +43,11 @@ import {
   type AuthorizedContext,
   type ConnectedFile,
   type ConnectedUser,
-  type AccountPlan,
 } from '@/lib/foundation-client';
 import { Alert, Badge, Button, Card, DataTable, Field, FileUploadBox, KV, LogoutConfirmDialog, PageHeading, Select } from './ui';
-import { formatDateTime, formatEnumLabel, formatTrialBanner } from '@/lib/display';
+import { formatDateTime, formatEnumLabel } from '@/lib/display';
 type Foundation = Awaited<ReturnType<typeof foundationClient.foundation>>;
 export function ConnectedWorkspace() {
-  const [plan,setPlan]=useState<AccountPlan|null>(null);
-  const [dismissedTrial, setDismissedTrial] = useState<string | null>(null);
   const router = useRouter(),
     sequence = useRef(0),
     activeContextRef = useRef<string | null>(null);
@@ -59,8 +55,8 @@ export function ConnectedWorkspace() {
   const [restoringSession, setRestoringSession] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [platformView, setPlatformView] = useState(true);
   const [section, setSection] = useState<LandlordSection>('overview');
+  const [selectedBuildingId, setSelectedBuildingId] = useState('');
   const [requestedProperty, setRequestedProperty] = useState('');
   const [requestedOwnership, setRequestedOwnership] = useState(false);
   const [dashboardRequest, setDashboardRequest] = useState<{ context: string; action: DashboardAction } | null>(null);
@@ -111,7 +107,6 @@ export function ConnectedWorkspace() {
     else if (url.searchParams.get('tab') === 'ownership') url.searchParams.delete('tab');
     if (url.href !== window.location.href) window.history.pushState(window.history.state, '', url);
   }
-  const [platformPermissions, setPlatformPermissions] = useState<string[]>([]);
   const [user, setUser] = useState<ConnectedUser | null>(null),
     [contexts, setContexts] = useState<AuthorizedContext[]>([]),
     [active, setActive] = useState<AuthorizedContext | null>(null),
@@ -134,12 +129,6 @@ export function ConnectedWorkspace() {
     [parent, setParent] = useState(''),
     [chosen, setChosen] = useState<File | null>(null),
     [message, setMessage] = useState('');
-  useEffect(()=>{
-    if(!active)return;let live=true;
-    async function refresh(){try{const value=await foundationClient.subscription(active!.accountId);if(live)setPlan(value);}catch{if(live)setPlan(null);}}
-    const interval=setInterval(refresh,30000);window.addEventListener('focus',refresh);
-    return()=>{live=false;clearInterval(interval);window.removeEventListener('focus',refresh);};
-  },[active?.accountId]);
   useEffect(() => {
     if (!active || propertyRefreshVersion === 0) return;
     let live = true;
@@ -168,14 +157,16 @@ export function ConnectedWorkspace() {
         }
         if (!current) return;
         setUser(data.user);
-        setPlatformPermissions(data.platformPermissions ?? []);
         setContexts(data.contexts);
         setSessions(await foundationClient.sessions());
         if (data.activeContext) {
           const selected = data.contexts.find((c) => c.contextId === data.activeContext!.contextId);
           if (selected) await select(selected);
-        } else if (data.contexts.length === 1 && data.contexts[0].role === 'landlord') {
+        } else if (data.contexts.length === 1) {
           await select(data.contexts[0]);
+        } else {
+          const membership = data.contexts.find((c) => c.contextType === 'membership');
+          if (membership) await select(membership);
         }
       } catch (e) {
         if (current) setError(e instanceof Error ? e.message : 'Sign in to continue.');
@@ -198,26 +189,33 @@ export function ConnectedWorkspace() {
     setActive(null);
     activeContextRef.current = null;
     setDetails(null);
-    setPlan(null);
     setResources([]);
     setFiles([]);
     setChosen(null);
     setParent('');
     try {
       await foundationClient.select(context);
-      const subscription=await foundationClient.subscription(context.accountId);
-      const workspaceAvailable=!subscription.blocked&&(context.contextType==='tenant'?subscription.features.includes('tenant_portal'):context.role==='landlord'||(subscription.features.includes('team')&&(context.role!=='coowner'||subscription.features.includes('coowner_access'))));
       const [detail, parents, rows] = await Promise.all([
         foundationClient.foundation(context.accountId),
-        workspaceAvailable?foundationClient.resources(context.accountId):Promise.resolve([]),
-        workspaceAvailable?foundationClient.files(context.accountId):Promise.resolve([]),
+        foundationClient.resources(context.accountId).catch(() => []),
+        foundationClient.files(context.accountId).catch(() => []),
       ]);
       if (current !== sequence.current) return;
       setActive(context);
-      setPlan(subscription);
       activeContextRef.current =
         context.accountId + ':' + context.contextType + ':' + context.contextId;
       setDetails(detail);
+      const scope = detail.buildingScope;
+      if (scope && !scope.isSuperAdmin) {
+        const defaultBuilding =
+          scope.primaryPropertyId ??
+          scope.defaultPropertyId ??
+          scope.assignments[0]?.propertyId ??
+          '';
+        setSelectedBuildingId(defaultBuilding);
+      } else {
+        setSelectedBuildingId('');
+      }
       setResources(parents);
       setParent(parents.find((r) => !r.tenantRecord && !r.leaseRecord)?.id ?? '');
       setFiles(rows);
@@ -269,7 +267,7 @@ export function ConnectedWorkspace() {
   );
   if (!user) return (
     <main className="standalone">
-      <PageHeading title="Your session" description="Sign in to open your rental workspace." />
+      <PageHeading title="Your session" description="Sign in to open Ndaru Rentals." />
       {error && <Alert tone="error">{error}</Alert>}
       <div className="inline-actions">
         <Link className="button primary" href="/login">Sign in</Link>
@@ -277,43 +275,109 @@ export function ConnectedWorkspace() {
       </div>
     </main>
   );
-  if (platformPermissions.includes('accounts.provision') && platformView) {
-    return <PlatformWorkspace user={user} sessions={sessions} onSignOut={signOut}
-      onPortfolio={contexts.length ? () => setPlatformView(false) : undefined}
-      onRevoke={async (id, current) => {
-        await foundationClient.revoke(id);
-        if (current) await signOut();
-        else setSessions(await foundationClient.sessions());
-      }} />;
-  }
-  const isLandlord = Boolean(user && (active ? active.role === 'landlord' : contexts.some((context) => context.role === 'landlord')));
-  const featureForSection:Partial<Record<LandlordSection,string>>={overview:'dashboard',properties:'buildings',rooms:'buildings',tenants:'tenants',leases:'leases',invoices:'invoices',payments:'cash_records',deposits:'deposits',expenses:'expenses',approvals:'approvals',reports:'reports',notifications:'reminders',support:'support',team:'team',audit:'audit'};
-  const roleAvailable=Boolean(plan&&(active?.contextType==='tenant'?plan.features.includes('tenant_portal'):active?.role==='landlord'||(plan.features.includes('team')&&(active?.role!=='coowner'||plan.features.includes('coowner_access')))));
-  const allowed=(section:LandlordSection)=>section==='settings'||(section==='support'&&plan?.state==='expired')||Boolean(plan&&!plan.blocked&&roleAvailable&&(!featureForSection[section]||plan.features.includes(featureForSection[section]!)));
+  const isLandlord = Boolean(
+    user &&
+      (active
+        ? active.contextType === 'membership'
+        : contexts.some((context) => context.contextType === 'membership')),
+  );
+  const buildingScope = details?.buildingScope ?? null;
+  const isSuperAdmin = Boolean(
+    buildingScope?.isSuperAdmin ?? active?.isSuperAdmin ?? active?.role === 'landlord',
+  );
+  const activeAssignment = !isSuperAdmin && buildingScope
+    ? buildingScope.assignments.find((a) => a.propertyId === selectedBuildingId) ??
+      buildingScope.assignments.find((a) => a.isPrimary) ??
+      buildingScope.assignments[0] ??
+      null
+    : null;
+  const activePermissions = new Set<string>(activeAssignment?.permissions ?? []);
+  const roleLabel = isSuperAdmin
+    ? 'Super Admin'
+    : activeAssignment
+      ? activeAssignment.buildingRole[0].toUpperCase() + activeAssignment.buildingRole.slice(1)
+      : active?.role === 'tenant'
+        ? 'Tenant'
+        : 'Team member';
   const showParkingNav = Boolean(details?.navigation?.hasParkingSlots);
   const showApprovalsNav = Boolean(details?.navigation?.hasStaff || details?.navigation?.hasPendingApprovals);
-  const visible = (sections: LandlordSection[]) => sections.some(allowed)&&(!isLandlord || sections.includes(section));
-  const canCloseMoveOut = Boolean(plan && !plan.readOnly && !plan.blocked && ['leases', 'deposits', 'cash_records'].every((feature) => plan.features.includes(feature)));
+  const allowed = (sec: LandlordSection): boolean => {
+    if (!active || active.contextType !== 'membership') return sec === 'settings';
+    if (isSuperAdmin) {
+      if (sec === 'parking') return showParkingNav;
+      if (sec === 'approvals') return showApprovalsNav;
+      return true;
+    }
+    if (sec === 'overview' || sec === 'settings') return true;
+    if (sec === 'users' || sec === 'team' || sec === 'audit') return false;
+    if (sec === 'properties' || sec === 'rooms') {
+      return activePermissions.has('properties.read') || activePermissions.has('properties.manage');
+    }
+    if (sec === 'tenants') {
+      return activePermissions.has('tenants.read') || activePermissions.has('tenants.manage');
+    }
+    if (sec === 'leases') {
+      return activePermissions.has('leases.read') || activePermissions.has('leases.manage');
+    }
+    if (sec === 'parking') {
+      return showParkingNav && (activePermissions.has('properties.manage') || activePermissions.has('properties.read'));
+    }
+    if (sec === 'invoices') {
+      return activePermissions.has('invoices.read') || activePermissions.has('invoices.manage');
+    }
+    if (sec === 'payments') {
+      return activePermissions.has('payments.read') || activePermissions.has('payments.record');
+    }
+    if (sec === 'deposits') {
+      return activePermissions.has('deposits.read') || activePermissions.has('deposits.record') || activePermissions.has('deposits.refund');
+    }
+    if (sec === 'expenses') {
+      return activePermissions.has('expenses.read') || activePermissions.has('expenses.manage');
+    }
+    if (sec === 'approvals') {
+      return showApprovalsNav && activePermissions.has('expenses.approve');
+    }
+    if (sec === 'reports') {
+      return activePermissions.has('reports.read');
+    }
+    if (sec === 'notifications') {
+      return activePermissions.has('tenants.read') || activePermissions.has('invoices.read');
+    }
+    return false;
+  };
+  const visible = (sections: LandlordSection[]) => sections.some(allowed) && (!isLandlord || sections.includes(section));
+  const canWritePayments = isSuperAdmin || activePermissions.has('payments.record');
+  const canManageDeposit = isSuperAdmin || activePermissions.has('deposits.record') || activePermissions.has('deposits.refund');
+  const canCloseMoveOut = isSuperAdmin || activePermissions.has('moveouts.close') || activePermissions.has('moveouts.manage');
   const dashboardAction = dashboardRequest?.context === active?.contextId ? dashboardRequest?.action : undefined;
   function dashboardWorkflow(action: DashboardAction) {
-    if (!active || plan?.readOnly || plan?.blocked) return;
-    const target = action.kind === 'building' ? 'properties' : action.kind === 'unit' ? 'rooms'
-      : action.kind === 'tenant' ? 'tenants' : 'leases';
-    if (!allowed(target)) return;
-    navigate(target, action.kind === 'unit' && 'id' in action ? action.id : '');
+    if (!active) return;
+    if (action.kind !== 'renew' || !allowed('leases')) return;
+    navigate('leases');
     setDashboardRequest({ context: active.contextId, action });
   }
+  const effectivePropertyFilter = requestedProperty || selectedBuildingId || '';
+  const buildingOptions = isSuperAdmin
+    ? resources
+        .filter((r) => r.propertyRecord)
+        .map((r) => ({
+          propertyId: r.id,
+          propertyName: r.name,
+          buildingRole: 'manager' as const,
+          isPrimary: false,
+          permissions: [],
+        }))
+    : (buildingScope?.assignments ?? []);
   // The Move-outs composition shares already-loaded lease labels for display only.
   // Keep the resource options, ordering, IDs, requests and command callbacks intact.
   const financeWorkspace = (displayLeases: readonly Lease[] = []) => active && (
     <FinanceWorkspace
-      planFeatures={plan?.features}
-      key={'finance:' + active.contextId + (isLandlord ? section : '')}
+      key={'finance:' + active.contextId + ':' + selectedBuildingId + (isLandlord ? section : '')}
       view={isLandlord ? section as 'payments' | 'deposits' : 'all'}
       accountId={active.accountId}
-      role={active.role}
+      role={isSuperAdmin ? 'landlord' : active.role}
       timezone={details?.account.timezone}
-      canWritePayments={allowed('payments') && !plan?.readOnly}
+      canWritePayments={canWritePayments}
       leases={resources.filter((r) => r.leaseRecord).map((r) => {
         const label = displayLeases.find((lease) => lease.id === r.id);
         return {
@@ -331,27 +395,12 @@ export function ConnectedWorkspace() {
   const content = (<>
         {!isLandlord && <>
         <PageHeading
-          eyebrow="YOUR SECURE ACCOUNT"
+          eyebrow="NDARU RENTALS"
           title={user ? 'Welcome, ' + user.displayName + '.' : 'Your account'}
-          description="Choose an authorized landlord account to continue."
+          description="Tenant portal for Ndaru Rentals."
         />
-        <Alert>
-          Choose the landlord account you want to work in. You only see records you have been
-          authorized to access.
-        </Alert>
         </>}
         {error && <Alert tone="error">{error}</Alert>}
-        {active && plan && plan.readOnly && (
-          <Alert tone="error">
-            <strong>Subscription past due (read-only):</strong> Your subscription period has ended. Existing records remain visible; contact the platform administrator to renew and resume changes.
-          </Alert>
-        )}
-        {active && plan && !plan.readOnly && !plan.blocked && plan.nearLimit && plan.effectiveLimit !== null && plan.effectiveLimit !== undefined && (
-          <Alert>
-            <strong>Active room limit ({plan.usage ?? 0} / {plan.effectiveLimit}):</strong> You are nearing your {plan.planName} room limit. Existing rooms, tenants, invoices, and payments remain unaffected; contact the platform administrator to upgrade before adding more rooms.
-          </Alert>
-        )}
-        {!isLandlord&&active&&plan&&(!roleAvailable||plan.blocked)&&<Alert>This account plan does not currently include your workspace access. Contact the landlord or platform administrator. Your sign-in and account security remain available.</Alert>}
         {message && <Alert tone="success">{message}</Alert>}
         {busy && !user && (
           <p className="inline-actions">
@@ -419,15 +468,21 @@ export function ConnectedWorkspace() {
               </div>
             )}
             {isLandlord && active && details && section === 'overview' && <LandlordDashboard
-              key={active.contextId} accountId={active.accountId} userId={user.id} name={user.displayName}
+              key={active.contextId + ':' + selectedBuildingId} accountId={active.accountId} name={user.displayName}
               defaultCurrency={details.account.currency} timezone={details.account.timezone}
-              canWrite={Boolean(plan && !plan.readOnly && !plan.blocked)} canOpen={allowed} onWorkflow={dashboardWorkflow}
+              canWrite={isSuperAdmin || activePermissions.has('properties.manage') || activePermissions.has('leases.manage')}
+              canOpen={allowed} onWorkflow={dashboardWorkflow}
               refreshVersion={propertyRefreshVersion} onNavigate={navigate}
               onProperty={(id) => navigate('properties', id)} />}
             {isLandlord && active && section === 'audit' && <ConnectedAudit key={active.contextId} accountId={active.accountId} />}
-            {isLandlord && active && section === 'support' && <section aria-label="Support workspace">
-              <LandlordSupport key={active.contextId} accountId={active.accountId} />
-            </section>}
+            {isLandlord && active && isSuperAdmin && section === 'users' && (
+              <NdaruUsersWorkspace
+                key={'users:' + active.contextId}
+                accountId={active.accountId}
+                currentUserId={user.id}
+                onChanged={() => setPropertyRefreshVersion((v) => v + 1)}
+              />
+            )}
             {isLandlord && active && section === 'approvals' && <Alert>
               Review pending expense requests here. Invoice correction requests are available in{' '}
               <a className="text-link" href="/connected#invoices" onClick={(event) => { event.preventDefault(); navigate('invoices'); }}>Invoices</a>.
@@ -588,15 +643,13 @@ export function ConnectedWorkspace() {
             )}
             {active?.contextType === 'membership' && details && visible(['properties']) && (
               <PropertyWorkspace
-                key={active.contextId + ':properties:' + requestedProperty + ':' + requestedOwnership}
+                key={active.contextId + ':properties:' + effectivePropertyFilter + ':' + requestedOwnership}
                 view="buildings"
-                initialPropertyId={requestedProperty}
+                initialPropertyId={effectivePropertyFilter}
                 initialOwnership={requestedOwnership}
-                readOnly={Boolean(plan?.readOnly)}
+                readOnly={!isSuperAdmin && !activePermissions.has('properties.manage')}
                 onOpenRooms={(id) => navigate('rooms', id)}
                 onOpenOwnership={(id) => navigate('properties', id, true)}
-                setupAction={dashboardAction?.kind === 'building' ? 'building' : undefined}
-                onSetupOpened={closeDashboardRequest}
                 accountId={active.accountId}
                 refreshVersion={propertyRefreshVersion}
                 currency={details.account.currency}
@@ -628,17 +681,15 @@ export function ConnectedWorkspace() {
             )}
             {active?.contextType === 'membership' && details && visible(['rooms']) && (
               <RoomsWorkspace
-                key={active.contextId + ':rooms:' + requestedProperty}
+                key={active.contextId + ':rooms:' + effectivePropertyFilter}
                 accountId={active.accountId}
-                initialPropertyId={requestedProperty}
-                setupAction={dashboardAction?.kind === 'unit' ? 'unit' : undefined}
-                onSetupOpened={closeDashboardRequest}
-                readOnly={Boolean(plan?.readOnly)}
+                initialPropertyId={effectivePropertyFilter}
+                readOnly={!isSuperAdmin && !activePermissions.has('properties.manage') && !activePermissions.has('leases.manage')}
                 refreshVersion={propertyRefreshVersion}
                 timezone={details.account.timezone}
                 canCloseMoveOut={canCloseMoveOut}
-                canRecordPayment={allowed('payments') && !plan?.readOnly}
-                canManageDeposit={allowed('deposits') && !plan?.readOnly}
+                canRecordPayment={canWritePayments}
+                canManageDeposit={canManageDeposit}
                 onOpenBuildings={() => navigate('properties')}
                 onOpenBuildingSetup={(propertyId) => navigate('properties', propertyId, true)}
                 onOpenLease={(leaseId) => {
@@ -676,8 +727,6 @@ export function ConnectedWorkspace() {
                 key={'tenants:' + active.contextId}
                 accountId={active.accountId}
                 accountName={active.accountName}
-                openSetupForm={dashboardAction?.kind === 'tenant'}
-                onSetupOpened={closeDashboardRequest}
                 onNavigate={isLandlord ? navigate : undefined}
                 onOpenLease={(leaseId) => {
                   const url = new URL(window.location.href);
@@ -688,8 +737,8 @@ export function ConnectedWorkspace() {
                   navigate('leases');
                 }}
                 timezone={details?.account.timezone}
-                canRecordPayment={allowed('payments') && !plan?.readOnly}
-                readOnly={Boolean(plan?.readOnly)}
+                canRecordPayment={canWritePayments}
+                readOnly={!isSuperAdmin && !activePermissions.has('tenants.manage')}
                 onChanged={() => {
                   const context = active,
                     contextKey =
@@ -710,7 +759,7 @@ export function ConnectedWorkspace() {
                 readOnly={active.role === 'coowner'}
               />
             )}
-            {active?.contextType === 'tenant' && active.tenantId && roleAvailable && !plan?.blocked && (
+            {active?.contextType === 'tenant' && active.tenantId && (
               <>
                 <TenantPortal key={'portal:' + active.contextId} accountId={active.accountId} />
                 <TenantParkingSection key={'tparking:' + active.contextId} accountId={active.accountId} />
@@ -718,16 +767,15 @@ export function ConnectedWorkspace() {
             )}
             {active && (active.contextType === 'membership' || active.tenantId) && visible(['leases']) && (
               <LeaseWorkspace
-                key={'leases:' + active.contextId}
+                key={'leases:' + active.contextId + ':' + selectedBuildingId}
                 canCloseMoveOut={canCloseMoveOut}
-                canRecordPayment={allowed('payments') && !plan?.readOnly}
-                canManageDeposit={allowed('deposits') && !plan?.readOnly}
+                canRecordPayment={canWritePayments}
+                canManageDeposit={canManageDeposit}
                 timezone={details?.account.timezone}
-                readOnly={Boolean(plan?.readOnly)}
+                readOnly={!isSuperAdmin && !activePermissions.has('leases.manage')}
                 accountId={active.accountId}
                 tenantView={active.contextType === 'tenant'}
-                setupAction={dashboardAction?.kind === 'lease' ? { kind: 'create' }
-                  : dashboardAction?.kind === 'renew' && 'id' in dashboardAction ? { kind: 'renew', id: dashboardAction.id } : undefined}
+                setupAction={dashboardAction?.kind === 'renew' ? { kind: 'renew', id: dashboardAction.id } : undefined}
                 onSetupOpened={closeDashboardRequest}
                 onChanged={() => {
                   const context = active,
@@ -746,12 +794,12 @@ export function ConnectedWorkspace() {
             )}
             {active && (active.contextType === 'membership' || active.tenantId) && visible(['invoices']) && (
               <InvoiceWorkspace
-                key={'invoices:' + active.contextId}
+                key={'invoices:' + active.contextId + ':' + selectedBuildingId}
                 accountId={active.accountId}
                 tenantView={active.contextType === 'tenant'}
                 refreshVersion={propertyRefreshVersion}
                 accountTimezone={details?.account.timezone}
-                canWritePayments={allowed('payments') && !plan?.readOnly}
+                canWritePayments={canWritePayments}
               />
             )}
             {active?.contextType === 'membership' && visible(['payments', 'deposits']) &&
@@ -766,11 +814,10 @@ export function ConnectedWorkspace() {
             )}
             {active?.contextType === 'membership' && visible(['expenses', 'reports', 'approvals']) && (
               <AccountingReportsWorkspace
-                planFeatures={plan?.features}
-                key={'reports:' + active.contextId + (isLandlord ? section : '')}
+                key={'reports:' + active.contextId + ':' + selectedBuildingId + (isLandlord ? section : '')}
                 view={isLandlord ? section as 'expenses' | 'reports' | 'approvals' : 'all'}
                 accountId={active.accountId}
-                role={active.role}
+                role={isSuperAdmin ? 'landlord' : active.role}
                 properties={resources
                   .filter((r) => r.propertyRecord)
                   .map((r) => ({ id: r.id, name: r.name }))}
@@ -782,8 +829,8 @@ export function ConnectedWorkspace() {
                 key={(active?.contextId ?? 'platform') + (isLandlord ? section : '')}
                 view={isLandlord ? section === 'settings' ? 'profile' : 'team' : 'all'}
                 accountId={active?.accountId}
-                role={active?.role}
-                platformPermissions={platformPermissions}
+                role={isSuperAdmin ? 'landlord' : active?.role}
+                platformPermissions={[]}
                 resources={resources}
                 onProfileChanged={() => {
                   const account = active?.accountId;
@@ -853,49 +900,44 @@ export function ConnectedWorkspace() {
           </>
         )}
   </>);
-  const trialNoticeId = plan?.state === 'trial' ? `${active?.accountId}:${plan.endsAt}` : null;
-  const sidebarAllowedSections = plan
-    ? landlordNavigation
-        .filter((item) => {
-          if (!allowed(item.id)) return false;
-          if (item.id === 'parking' && !showParkingNav) return false;
-          if (item.id === 'approvals' && !showApprovalsNav) return false;
-          return true;
-        })
-        .map((item) => item.id)
-    : (['settings'] as LandlordSection[]);
-  if (isLandlord && user) return <LandlordLayout user={user} contexts={contexts} active={active}
+  const sidebarAllowedSections = landlordNavigation
+    .filter((item) => allowed(item.id))
+    .map((item) => item.id);
+  if (isLandlord && user) return <LandlordLayout user={user} active={active}
     allowedSections={sidebarAllowedSections}
-    section={section} busy={busy} onSelect={select} onNavigate={navigate} onSignOut={signOut}
-    onPlatform={platformPermissions.includes('accounts.provision') ? () => setPlatformView(true) : undefined}>
-    {plan?.state === 'trial' && dismissedTrial !== trialNoticeId && (
-      <div className="lease-trial-banner">
-        <p>
-          {formatTrialBanner(plan)}
-          {allowed('support') && !plan.trialBannerText && !plan.trialBannerContact && (
-            <>
-              {' '}
-              <a
-                className="text-link"
-                href="/connected#support"
-                onClick={(event) => {
-                  event.preventDefault();
-                  navigate('support');
-                }}
-              >
-                Open Support
-              </a>
-            </>
-          )}
-        </p>
-        <button type="button" className="icon-button" aria-label="Dismiss trial banner" onClick={() => setDismissedTrial(trialNoticeId)}>
-          <X size={16} aria-hidden="true" />
-        </button>
-      </div>
-    )}
-    {plan?.state==='expired'&&<Alert>Your {plan.planName} access ended {formatDateTime(plan.endsAt!)}. {plan.readOnly?'Your records are available to view; changes require plan activation.':plan.blocked?'Contact the platform administrator to activate a plan.':'Your administrator has enabled continued access while a plan is arranged.'}</Alert>}
-    {plan&&section==='settings'&&<Card title="Your plan"><p>{plan.planName} · {formatEnumLabel(plan.state)}{plan.endsAt?` · ends ${formatDateTime(plan.endsAt)}`:''}</p><p>Contact the platform administrator to activate or change plan access. This does not charge automatically.</p></Card>}
-    {plan&&!allowed(section)?<Card><p>This feature is not available under your current plan. Contact the platform administrator or open Settings to review plan access.</p><Button onClick={()=>navigate('settings')}>View plan access</Button></Card>:content}
+    roleLabel={roleLabel}
+    isSuperAdmin={isSuperAdmin}
+    buildingOptions={buildingOptions}
+    selectedBuildingId={selectedBuildingId}
+    onSelectBuilding={(propertyId) => {
+      setSelectedBuildingId(propertyId);
+      setRequestedProperty(propertyId);
+    }}
+    section={section} busy={busy} onNavigate={navigate} onSignOut={signOut}
+    onUpdateProfile={async (displayName) => {
+      const updated = await foundationClient.updateMyProfile(displayName);
+      setUser((prev) => (prev ? { ...prev, displayName: updated.displayName, email: updated.email } : prev));
+    }}
+    onChangePassword={async (currentPassword, newPassword) => {
+      await foundationClient.changeMyPassword(currentPassword, newPassword);
+      setSessions(await foundationClient.sessions());
+    }}
+    sessions={sessions}
+    onRevokeSession={async (id, current) => {
+      await foundationClient.revoke(id);
+      if (current) {
+        await signOut();
+        return;
+      }
+      setSessions(await foundationClient.sessions());
+    }}
+  >
+    {!allowed(section) ? (
+      <Card>
+        <p>You do not have permission to view this section for the selected building.</p>
+        <Button onClick={() => navigate('overview')}>Return to Dashboard</Button>
+      </Card>
+    ) : content}
   </LandlordLayout>;
   return (
     <div className="connected-shell">
@@ -904,8 +946,7 @@ export function ConnectedWorkspace() {
           <BrandLogo />
         </Link>
         <div className="inline-actions">
-          {user && platformPermissions.includes('accounts.provision') && <Button variant="secondary" onClick={() => setPlatformView(true)}>Platform administration</Button>}
-          <Badge tone="green">Connected account</Badge>
+          <Badge tone="green">Ndaru Rentals</Badge>
           {user && (
             <Button variant="secondary" onClick={() => setConfirmSignOut(true)}>
               <LogOut size={16} />
@@ -917,10 +958,7 @@ export function ConnectedWorkspace() {
       <main className="connected-main">
         {content}
         <div className="connected-footer">
-          <Link className="text-link" href="/dashboard">
-            Open frontend sample preview
-          </Link>
-          <span>Each account is checked on the server for every request.</span>
+          <span>Ndaru Rentals · Private property management</span>
         </div>
       </main>
       <LogoutConfirmDialog open={confirmSignOut} onOpenChange={setConfirmSignOut} onConfirm={signOut} />

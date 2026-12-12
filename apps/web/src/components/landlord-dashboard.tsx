@@ -8,7 +8,7 @@ import { invoicesClient, type Invoice } from '@/lib/invoices-client';
 import { currencyDefaultDecimals, dateInTimezone } from '@/lib/display';
 import { paymentMethodLabel } from '@/lib/payment-methods';
 import { dashboardTasksClient, type DashboardTasksData } from '@/lib/dashboard-tasks-client';
-import { DashboardAttention, SetupChecklist, setupComplete, type DashboardAction } from './dashboard-tasks';
+import { DashboardAttention, type DashboardAction } from './dashboard-tasks';
 import { RecordPaymentDrawer, type PaymentTarget } from './record-payment';
 import type { LandlordSection } from './landlord-layout';
 import { Alert, Badge, Button, Card, DataTable, Empty, Field, Input, Metric, PageHeading, Select } from './ui';
@@ -16,9 +16,8 @@ const money = (amount: number, currency: string) => new Intl.NumberFormat('en-UG
   style: 'currency', currency, maximumFractionDigits: currencyDefaultDecimals(currency),
 }).format(amount);
 
-export function LandlordDashboard({ accountId, userId, name, defaultCurrency, timezone, refreshVersion, canWrite, canOpen, onNavigate, onProperty, onWorkflow }: {
+export function LandlordDashboard({ accountId, name, defaultCurrency, timezone, refreshVersion, canWrite, canOpen, onNavigate, onProperty, onWorkflow }: {
   accountId: string;
-  userId: string;
   name: string;
   defaultCurrency: string;
   timezone: string;
@@ -45,14 +44,8 @@ export function LandlordDashboard({ accountId, userId, name, defaultCurrency, ti
   const [tasks, setTasks] = useState<DashboardTasksData | null>(null);
   const [taskError, setTaskError] = useState('');
   const [taskRetry, setTaskRetry] = useState(0);
-  const [dismissed, setDismissed] = useState<boolean | null>(null);
   const [notice, setNotice] = useState<{ message: string; outcome: 'success' | 'warning' } | null>(null);
   const [payment, setPayment] = useState<PaymentTarget | 'general' | null>(null);
-  const dismissalKey = `rental:setup-dismissed:${userId}:${accountId}`;
-  useEffect(() => {
-    try { setDismissed(localStorage.getItem(dismissalKey) === 'yes'); }
-    catch { setDismissed(false); }
-  }, [dismissalKey]);
   useEffect(() => {
     let active = true;
     setTaskError('');
@@ -103,8 +96,6 @@ export function LandlordDashboard({ accountId, userId, name, defaultCurrency, ti
   const unpaid = data?.invoices.filter((invoice) => invoice.currency === currency && invoice.documentState === 'issued' && Number(invoice.balanceDue) > 0).length ?? 0;
   const cash = Number(total?.cashReceived ?? 0);
   const recent = data?.receipts.filter((receipt) => receipt.currency === currency && receipt.state === 'posted').slice(0, 4) ?? [];
-  const showSetup = dismissed === false && tasks && !setupComplete(tasks.setup);
-  const showPortfolioPanels = !showSetup || Boolean(tasks?.setup.buildingId);
   function showNotice(message: string, outcome: 'success' | 'warning') {
     setNotice({ message, outcome });
     setTaskRetry((version) => version + 1);
@@ -113,8 +104,6 @@ export function LandlordDashboard({ accountId, userId, name, defaultCurrency, ti
     if (item.kind === 'payment') {
       const { rent } = item;
       setPayment({ leaseId: rent.leaseId, invoiceId: rent.id });
-    } else if (item.kind === 'first-payment') {
-      setPayment({ leaseId: item.id });
     } else {
       onWorkflow(item);
     }
@@ -131,10 +120,6 @@ export function LandlordDashboard({ accountId, userId, name, defaultCurrency, ti
     {loading && <p role="status">Loading your portfolio…</p>}
     {error && <><Alert tone="error">{error}</Alert><Button variant="secondary" onClick={() => setRetry((value) => value + 1)}>Retry dashboard</Button></>}
     {notice && <Alert tone={notice.outcome === 'success' ? 'success' : 'error'}>{notice.message}</Alert>}
-    {showSetup && <SetupChecklist setup={tasks.setup} canWrite={canWrite} canOpen={canOpen} onAction={action} onDismiss={() => {
-      setDismissed(true);
-      try { localStorage.setItem(dismissalKey, 'yes'); } catch { /* Dismiss for this visit. */ }
-    }} />}
       <div className="metrics-grid">
         <Metric label="Cash received" value={data ? money(cash, currency) : '—'} detail="Posted cash receipts in the selected period" icon={<Wallet size={20} />} />
         <Metric label="Outstanding rent & charges" value={data ? money(Number(total?.outstandingBalance ?? 0), currency) : '—'} detail={data ? `${unpaid} unpaid invoices` : ''} tone="amber" icon={<Clock3 size={20} />} />
@@ -149,13 +134,13 @@ export function LandlordDashboard({ accountId, userId, name, defaultCurrency, ti
         <DashboardAttention accountId={accountId} data={tasks} error={taskError} onRetry={() => setTaskRetry((version) => version + 1)}
           canWrite={canWrite} canOpen={canOpen} onNavigate={onNavigate} onNotice={showNotice} onAction={action} />
       </div>
-      {data && showPortfolioPanels && <>
+      {data && <>
       <Card title="Building performance" subtitle="Rent cash and occupancy for your selected currency"
         action={<a className="text-link" href="/connected#properties" onClick={(event) => { event.preventDefault(); onNavigate('properties'); }}>View buildings</a>}>
         <div className="performance-grid">
           {properties.map((property, index) => <a className="performance-property" href="/connected#properties" key={property.id} onClick={(event) => { event.preventDefault(); onProperty(property.id); }}>
             <div className={'mini-art art-' + (index % 3 + 1)}><Building2 size={25} /></div>
-            <div className="between"><strong>{property.name}</strong><ChevronRight size={16} /></div><p>{property.addressLine1}, {property.city}</p>
+            <div className="between"><strong>{property.name}</strong><ChevronRight size={16} /></div><p>{[property.addressLine1, property.city, property.district].filter(Boolean).join(', ')}</p>
             <div className="occupancy-track"><i style={{ width: (property.units ? property.occupied / property.units * 100 : 0) + '%' }} /></div>
             <div className="between muted"><span>{property.occupied}/{property.units} occupied</span><strong>{money(Number(data.summary.byProperty.find((row) => row.propertyId === property.id && row.currency === currency)?.cashReceived ?? 0), currency)}</strong></div>
           </a>)}

@@ -1086,7 +1086,7 @@ test('PROP-001 PROP-005 TEN-011 LEASE-016 LP-22: active lease prevents property,
         u.version,
       )
     ).status,
-    409,
+    410,
   );
   const t = await detail();
   assert.equal((await cmd(root() + '/' + t.id + '/archive', action, t.version)).status, 409);

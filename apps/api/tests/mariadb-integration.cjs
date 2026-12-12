@@ -184,13 +184,13 @@ mariaTest('First administrator can sign in on MariaDB and bootstrap cannot run t
     const auth = new AuthService({ query: tx.query.bind(tx), tx: (run) => run(tx) }, c);
     const login = await auth.login(email, password, '127.0.0.1', randomUUID());
     const me = await auth.me(await auth.authenticate(login.data.accessToken));
-    assert.deepEqual(me.platformPermissions, ['accounts.provision']);
+    assert.deepEqual(me.platformPermissions, []);
     assert.deepEqual(me.contexts, []);
     const refreshed = await auth.refresh(login.raw, randomUUID());
     assert.ok(refreshed.raw && refreshed.raw !== login.raw);
     const meAfterRefresh = await auth.me(await auth.authenticate(refreshed.data.accessToken));
     assert.equal(meAfterRefresh.user.id, me.user.id);
-    assert.deepEqual(meAfterRefresh.platformPermissions, ['accounts.provision']);
+    assert.deepEqual(meAfterRefresh.platformPermissions, []);
     const refreshedAgain = await auth.refresh(refreshed.raw, randomUUID());
     assert.ok(refreshedAgain.raw && refreshedAgain.raw !== refreshed.raw);
     // Reusing an already rotated refresh token revokes the session family.
@@ -724,19 +724,20 @@ mariaTest('Guarded lease lifecycle, invoice/payment projections, move-out closur
       const terms1 = randomUUID();
       const terms2 = randomUUID();
 
-      // Verify relational accountPlan() / getLimits() on MariaDB 10.6 with a Starter 14-day trial
+      // Verify CR-012 retired commercial subscriptions: accountPlan() returns unlimited active Ndaru access even with legacy subscription rows
       await tx.query(
         `INSERT INTO account_subscriptions(account_id,plan_id,access_kind,status,starts_at,ends_at,current_period_end,billing_interval,price_at_signup,snapshot_currency)
          VALUES($1,'starter','trial','trial',UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 14 DAY),DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 14 DAY),'monthly',90000,'UGX')`,
         [a.accountId],
       );
       const plan = await accountPlan(tx, a.accountId);
-      assert.equal(plan.planId, 'starter');
-      assert.equal(plan.state, 'trial');
+      assert.equal(plan.planId, 'ndaru-internal');
+      assert.equal(plan.state, 'active');
       assert.equal(plan.readOnly, false);
       assert.equal(plan.blocked, false);
+      assert.equal(plan.effectiveLimit, null);
       assert.ok(plan.features.includes('leases'));
-      assert.ok(plan.startsAt && plan.endsAt);
+      assert.ok(!plan.features.includes('support'));
       const reports = new ReportsService({ tx: (run) => run(tx) });
       const dashboardContext = { ...a, contextId: a.membershipId, contextType: 'membership', role: 'landlord', grantVersion: 1 };
       const dashboard = (query = {}, day = '2026-12-03') =>

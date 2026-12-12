@@ -6,11 +6,26 @@ export interface AuthorizedContext {
   contextType: 'membership' | 'tenant';
   role: string;
   tenantId?: string | null;
+  isSuperAdmin?: boolean;
 }
 export interface ConnectedUser {
   id: string;
   displayName: string;
   normalizedLogin?: string;
+  email?: string;
+}
+export interface BuildingAssignmentScope {
+  propertyId: string;
+  propertyName: string;
+  buildingRole: 'manager' | 'staff' | 'accountant';
+  isPrimary: boolean;
+  permissions: string[];
+}
+export interface BuildingScope {
+  isSuperAdmin: boolean;
+  defaultPropertyId: string | null;
+  primaryPropertyId: string | null;
+  assignments: BuildingAssignmentScope[];
 }
 export interface AccountPlan {
   version: number;
@@ -201,6 +216,8 @@ class FoundationClient {
     return this.request<{
       account: { id: string; name: string; currency: string; timezone: string };
       role: string;
+      isSuperAdmin?: boolean;
+      buildingScope?: BuildingScope | null;
       services: {
         database: boolean;
         queue: boolean;
@@ -215,6 +232,23 @@ class FoundationClient {
         hasPendingApprovals: boolean;
       };
     }>('/accounts/' + account + '/foundation');
+  }
+  async updateMyProfile(displayName: string) {
+    return this.request<{ id: string; displayName: string; email: string }>('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ displayName }),
+    });
+  }
+  async changeMyPassword(currentPassword: string, newPassword: string) {
+    const data = await this.request<{ updated: boolean; accessToken: string; expiresIn: number }>(
+      '/auth/password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      },
+    );
+    if (data.accessToken) this.access = data.accessToken;
+    return data;
   }
   async subscription(account:string){return this.request<AccountPlan>('/accounts/'+account+'/subscription');}
   async resources(account: string) {

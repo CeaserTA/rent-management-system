@@ -20,7 +20,6 @@ import {
   formatEnumLabel,
   formatMoney,
   formatPercent,
-  isCompleteIsoDate,
   stripNumericTrailingZeros,
 } from '@/lib/display';
 import {
@@ -35,7 +34,6 @@ import {
   Drawer,
   Empty,
   Field,
-  FilterBar,
   Form,
   Input,
   RefreshButton,
@@ -48,9 +46,7 @@ type Mode =
   | 'unit'
   | 'ownership'
   | 'activation'
-  | 'archive-property'
   | 'delete-property'
-  | 'archive-unit'
   | 'delete-unit'
   | 'reserve'
   | 'cancel'
@@ -68,8 +64,6 @@ function displayAddress(...parts: (string | null | undefined)[]) {
 }
 
 type PropertyDetailTab = 'overview' | 'ownership';
-const defaultFilter = { location: '', ownerId: '', occupancy: '', asOf: '', includeArchived: 'false' };
-
 function today(timezone: string) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat('en', {
@@ -96,8 +90,6 @@ export function PropertyWorkspace({
   readOnly,
   onOpenRooms,
   onOpenOwnership,
-  setupAction,
-  onSetupOpened,
 }: {
   accountId: string;
   currency: string;
@@ -110,8 +102,6 @@ export function PropertyWorkspace({
   readOnly: boolean;
   onOpenRooms: (id: string) => void;
   onOpenOwnership: (id: string) => void;
-  setupAction?: 'building' | 'unit';
-  onSetupOpened?: () => void;
 }) {
   const isRooms = view === 'rooms';
   const [rows, setRows] = useState<Property[]>([]),
@@ -129,7 +119,6 @@ export function PropertyWorkspace({
       createProperty: boolean;
       canAutoActivateSoleOwner?: boolean;
       currencies: { code: string; minorUnits: number }[];
-      ownershipParties: { id: string; legalName: string }[];
     } | null>(null),
     [mode, setMode] = useState<Mode>(null),
     [editingProperty, setEditingProperty] = useState<Property | null>(null),
@@ -142,34 +131,18 @@ export function PropertyWorkspace({
     [message, setMessage] = useState(''),
     [activationNotice, setActivationNotice] = useState(''),
     [activationWarning, setActivationWarning] = useState(''),
-    [busy, setBusy] = useState(false),
-    [filter, setFilter] = useState(defaultFilter),
-    [applied, setApplied] = useState<Record<string, string>>({});
+    [busy, setBusy] = useState(false);
 
   const sequence = useRef(0),
     detailSequence = useRef(0),
     reservationSequence = useRef(0),
-    filterTimer = useRef<number | null>(null),
     tabRefs = useRef<Record<PropertyDetailTab, HTMLButtonElement | null>>({
       overview: null,
       ownership: null,
     });
 
   const selected = rows.find((p) => p.id === selectedId);
-  useEffect(() => {
-    if (setupAction === 'building' && cap?.createProperty && !readOnly) {
-      setEditingProperty(null);
-      setMode('property');
-      onSetupOpened?.();
-    }
-    if (setupAction === 'unit' && selected?.id === initialPropertyId && selected.manage && !readOnly && selected.state !== 'archived') {
-      setEditingUnit(null);
-      setMode('unit');
-      onSetupOpened?.();
-    }
-  }, [cap, initialPropertyId, onSetupOpened, readOnly, selected, setupAction]);
-
-  async function loadRows(filters: Record<string, string> = applied, preferred = selectedId) {
+  async function loadRows(preferred = selectedId) {
     const seq = ++sequence.current;
     setBusy(true);
     setError('');
@@ -178,25 +151,20 @@ export function PropertyWorkspace({
       if (seq !== sequence.current) return;
       setCap(permissions);
       let list = permissions.readProperties
-        ? await propertiesClient.list(accountId, filters)
+        ? await propertiesClient.list(accountId)
         : [];
       if (seq !== sequence.current) return;
       let chosen = list.find((p) => p.id === preferred);
-      if (permissions.readProperties && !chosen && preferred && preferred === initialPropertyId && Object.keys(filters).length === 0) {
-        const archivedFilter = { ...defaultFilter, includeArchived: 'true' };
-        const withArchived = await propertiesClient.list(accountId, archivedFilter);
+      if (permissions.readProperties && !chosen && preferred && preferred === initialPropertyId) {
+        const withArchived = await propertiesClient.list(accountId, { includeArchived: 'true' });
         if (seq !== sequence.current) return;
         chosen = withArchived.find((p) => p.id === preferred);
-        if (chosen) {
-          list = withArchived;
-          setFilter(archivedFilter);
-          setApplied(archivedFilter);
-        }
+        if (chosen) list = [...list, chosen];
       }
       setRows(list);
-      chosen ??= isRooms && (!preferred || preferred !== initialPropertyId || Object.keys(filters).length > 0) ? list[0] : undefined;
+      chosen ??= isRooms && (!preferred || preferred !== initialPropertyId) ? list[0] : undefined;
       setSelectedId(chosen?.id ?? '');
-      if (chosen) await loadDetails(chosen, filters.asOf);
+      if (chosen) await loadDetails(chosen);
       else {
         detailSequence.current++;
         setDetailOpen(false);
@@ -212,7 +180,7 @@ export function PropertyWorkspace({
     }
   }
 
-  async function loadDetails(p: Property, asOf = applied.asOf) {
+  async function loadDetails(p: Property) {
     const seq = ++detailSequence.current;
     reservationSequence.current++;
     setDetailLoading(true);
@@ -222,7 +190,7 @@ export function PropertyWorkspace({
     setReservationUnit(null);
     try {
       const [u, a, o] = await Promise.all([
-        isRooms ? propertiesClient.units(accountId, p.id, asOf) : Promise.resolve([]),
+        isRooms ? propertiesClient.units(accountId, p.id) : Promise.resolve([]),
         isRooms ? Promise.resolve([]) : propertiesClient.ownership(accountId, p.id),
         !isRooms && p.manageOwnership && !readOnly
           ? propertiesClient.options(accountId, p.id)
@@ -246,42 +214,14 @@ export function PropertyWorkspace({
     return () => {
       sequence.current++;
       detailSequence.current++;
-      if (filterTimer.current) window.clearTimeout(filterTimer.current);
     };
   }, [accountId, refreshVersion]);
 
-  function applyNextFilter(next: typeof filter, debounceMs = 0) {
-    setFilter(next);
-    if (filterTimer.current) window.clearTimeout(filterTimer.current);
-    if (next.asOf && !isCompleteIsoDate(next.asOf)) return;
-    const run = () => {
-      setApplied(next);
-      void loadRows(next);
-    };
-    if (debounceMs > 0) {
-      filterTimer.current = window.setTimeout(run, debounceMs);
-    } else {
-      run();
-    }
-  }
-
-  function clearFilters() {
-    if (filterTimer.current) window.clearTimeout(filterTimer.current);
-    setFilter(defaultFilter);
-    setApplied(defaultFilter);
-    void loadRows(defaultFilter);
-  }
-
-  async function done(text = '', preferred = selectedId, warning = '', resetFilters = false) {
+  async function done(text = '', preferred = selectedId, warning = '') {
     setMode(null);
     setMessage(text);
     setActivationWarning(warning);
-    if (resetFilters) {
-      if (filterTimer.current) window.clearTimeout(filterTimer.current);
-      setFilter(defaultFilter);
-      setApplied(defaultFilter);
-    }
-    await loadRows(resetFilters ? defaultFilter : applied, preferred);
+    await loadRows(preferred);
     onChanged();
   }
 
@@ -342,14 +282,6 @@ export function PropertyWorkspace({
     tabRefs.current[next]?.focus();
   }
 
-  const hasActiveFilters = Boolean(
-    filter.location.trim() ||
-      filter.ownerId ||
-      filter.occupancy ||
-      filter.asOf ||
-      filter.includeArchived === 'true',
-  );
-
   const totals = rows.reduce(
     (t, p) => ({
       units: t.units + p.units,
@@ -359,19 +291,6 @@ export function PropertyWorkspace({
     }),
     { units: 0, vacant: 0, reserved: 0, occupied: 0 },
   );
-  const advancedFields = <>
-    <Field label="Occupancy">
-      <Select value={filter.occupancy} onChange={(e) => applyNextFilter({ ...filter, occupancy: e.target.value })}>
-        <option value="">All occupancies</option>
-        <option value="vacant">Vacant</option>
-        <option value="reserved">Reserved</option>
-        <option value="occupied">Occupied</option>
-      </Select>
-    </Field>
-    <DateInput label="As of date" value={filter.asOf} placeholder="Today"
-      onChange={(next) => applyNextFilter({ ...filter, asOf: next }, 220)} />
-  </>;
-
   return (
     <section className="property-workspace" aria-label="Building portfolio">
       {!detailOpen && error && <Alert tone="error">{error}</Alert>}
@@ -410,52 +329,6 @@ export function PropertyWorkspace({
           />
         ) : (
           <>
-            <FilterBar
-              hasActiveFilters={hasActiveFilters}
-              clearDisabled={busy}
-              onClearFilters={clearFilters}
-            >
-              <Field label="Location">
-                <Input
-                  value={filter.location}
-                  placeholder="City, district or street"
-                  onChange={(e) =>
-                    applyNextFilter({ ...filter, location: e.target.value }, 220)
-                  }
-                />
-              </Field>
-              <Field label="Owner">
-                <Select
-                  value={filter.ownerId}
-                  onChange={(e) => applyNextFilter({ ...filter, ownerId: e.target.value })}
-                >
-                  <option value="">All owners</option>
-                  {(cap?.ownershipParties ?? []).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.legalName}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              {isRooms && advancedFields}
-              <div className="app-filter-clear-wrap">
-                <label className="tenant-archived-check">
-                  <input
-                    type="checkbox"
-                    checked={filter.includeArchived === 'true'}
-                    onChange={(e) =>
-                      applyNextFilter({ ...filter, includeArchived: String(e.target.checked) })
-                    }
-                  />
-                  Show archived
-                </label>
-              </div>
-            </FilterBar>
-            {!isRooms && <details className="building-advanced-filters">
-              <summary>Advanced filters</summary>
-              <div className="form-grid">{advancedFields}</div>
-            </details>}
-
             <div className="app-summary-tiles" role="region" aria-label="Portfolio occupancy">
               <div className="app-summary-tile">
                 <span>Buildings</span>
@@ -479,7 +352,7 @@ export function PropertyWorkspace({
               </div>
             </div>
             <p className="muted" style={{ margin: '0 23px 18px', fontSize: 13 }}>
-              Counts match the selected date and filters. Expired leases remain occupied until
+              Expired leases remain occupied until
               move-out is completed; linked renewals keep occupancy continuous.
             </p>
           </>
@@ -511,24 +384,11 @@ export function PropertyWorkspace({
               placeholder="Search name, street or city…"
               selectedId={selected?.id ?? null}
               onRowClick={(p) => choose(p)}
-              hasActiveFilters={hasActiveFilters}
-              empty={
-                hasActiveFilters ? 'No matching buildings' : 'No buildings added yet'
-              }
-              emptyDescription={
-                hasActiveFilters
-                  ? 'Clear or adjust the filters above to see all authorized buildings.'
-                  : 'Add your first rental building to configure ownership shares and rooms.'
-              }
-              emptyAction={
-                hasActiveFilters ? (
-                  <Button type="button" variant="secondary" onClick={clearFilters}>
-                    Clear filters
-                  </Button>
-                ) : cap?.createProperty ? (
-                  <a className="button primary" href="/connected#properties">Go to Buildings</a>
-                ) : undefined
-              }
+              empty="No buildings added yet"
+              emptyDescription="Add your first rental building to configure ownership shares and rooms."
+              emptyAction={cap?.createProperty ? (
+                <a className="button primary" href="/connected#properties">Go to Buildings</a>
+              ) : undefined}
               columns={[
                 {
                   label: 'Building',
@@ -698,15 +558,6 @@ export function PropertyWorkspace({
                                       onSelect: () => void holds(u),
                                     },
                                     {
-                                      label: 'Archive room',
-                                      description: 'Hide room while retaining lease history',
-                                      tone: 'danger',
-                                      onSelect: () => {
-                                        setEditingUnit(u);
-                                        setMode('archive-unit');
-                                      },
-                                    },
-                                    {
                                       label: 'Delete',
                                       description: 'Permanent removal when unused',
                                       tone: 'danger',
@@ -797,16 +648,12 @@ export function PropertyWorkspace({
             placeholder="Search name, street or city…"
             searchValue={(p) => [p.name, p.addressLine1, p.city, p.district].join(' ')}
             mobileSort
-            resetPageKey={JSON.stringify(applied)}
             onRowClick={openBuilding}
-            hasActiveFilters={hasActiveFilters}
-            empty={busy ? 'Loading buildings…' : hasActiveFilters ? 'No matching buildings' : 'No buildings added yet'}
+            empty={busy ? 'Loading buildings…' : 'No buildings added yet'}
             emptyDescription="Add your first building to manage its rooms and ownership."
-            emptyAction={!busy && (hasActiveFilters ? (
-              <Button type="button" variant="secondary" onClick={clearFilters}>Clear filters</Button>
-            ) : cap?.createProperty && !readOnly ? (
+            emptyAction={!busy && cap?.createProperty && !readOnly ? (
               <Button type="button" onClick={() => { setEditingProperty(null); setMode('property'); }}>Add building</Button>
-            ) : undefined)}
+            ) : undefined}
             columns={[
               { label: 'Building name', value: (p) => p.name, render: (p) => (
                 <button className="text-link building-name-link" type="button" onClick={() => openBuilding(p)}>{p.name}</button>
@@ -826,9 +673,9 @@ export function PropertyWorkspace({
               { label: 'Actions', render: (p) => {
                 const canManage = p.manage && !readOnly && p.state !== 'archived';
                 const blocker = p.deleteBlocker === 'records' || p.units > 0
-                  ? 'This building has rooms, leases, financial records, or files. Archive it to keep its records.'
+                  ? 'This building has rooms, leases, financial records, or files.'
                   : p.deleteBlocker === 'ownership' || p.ownershipReady
-                    ? 'This building has ownership records. Archive it to keep its history.'
+                    ? 'This building has ownership records.'
                     : undefined;
                 return (
                   <ActionMenu portal keyboardFocus iconOnly ariaLabel={'More actions for ' + p.name} items={[
@@ -842,7 +689,6 @@ export function PropertyWorkspace({
                     }] : []),
                     ...(canManage ? [
                       { label: 'Edit', onSelect: () => { setEditingProperty(p); setMode('property'); } },
-                      { label: 'Archive', tone: 'danger' as const, onSelect: () => { setSelectedId(p.id); setMode('archive-property'); } },
                       { label: 'Delete', tone: 'danger' as const, disabled: Boolean(blocker), description: blocker,
                         onSelect: () => { setSelectedId(p.id); setMode('delete-property'); } },
                     ] : []),
@@ -1041,7 +887,7 @@ export function PropertyWorkspace({
             } else {
               setDetailTab('ownership');
               setDetailOpen(true);
-              await done('Building saved. Configure valid ownership before activation.', created.id, created.activationWarning, hasActiveFilters);
+              await done('Building saved. Configure valid ownership before activation.', created.id, created.activationWarning);
             }
           }}
         />
@@ -1146,24 +992,13 @@ export function PropertyWorkspace({
           }}
         />
       )}
-      {mode === 'archive-property' && selected && (
-        <ReasonForm
-          title="Archive building"
-          description={'Archive ' + selected.name + ' while preserving its history.'}
-          onCancel={() => setMode(null)}
-          onSave={async (reason) => {
-            await propertiesClient.archive(accountId, selected, reason);
-            await done('Building archived. Use the archive filter to view its history.');
-          }}
-        />
-      )}
       {mode === 'delete-property' && selected && (
         <ReasonForm
           title="Delete building"
           description={
             'Permanently delete ' +
             selected.name +
-            '. Buildings with rooms, leases, financial records, or files cannot be deleted and should be archived instead.'
+            '. Buildings with rooms, leases, financial records, or files cannot be deleted.'
           }
           onCancel={() => setMode(null)}
           onSave={async (reason) => {
@@ -1173,24 +1008,13 @@ export function PropertyWorkspace({
           }}
         />
       )}
-      {mode === 'archive-unit' && selected && editingUnit && (
-        <ReasonForm
-          title="Archive room"
-          description={'Archive ' + editingUnit.name + ' while preserving its history.'}
-          onCancel={() => setMode(null)}
-          onSave={async (reason) => {
-            await propertiesClient.archiveUnit(accountId, selected.id, editingUnit, reason);
-            await done('Room archived.');
-          }}
-        />
-      )}
       {mode === 'delete-unit' && selected && editingUnit && (
         <ReasonForm
           title="Delete room"
           description={
             'Permanently delete ' +
             editingUnit.name +
-            '. Rooms with leases, reservations, or expenses cannot be deleted and should be archived instead.'
+            '. Rooms with leases, reservations, or expenses cannot be deleted.'
           }
           onCancel={() => setMode(null)}
           onSave={async (reason) => {
@@ -1280,6 +1104,9 @@ function PropertyForm({
   onCancel: () => void;
   onSave: (input: PropertyInput, autoActivate: boolean) => Promise<void>;
 }) {
+  const currentAddress = property
+    ? displayAddress(property.addressLine1, property.city, property.district)
+    : '';
   return (
     <Drawer
       title={property ? 'Edit building' : 'Add building'}
@@ -1289,20 +1116,21 @@ function PropertyForm({
       <Form
         submit="Save building"
         onCancel={onCancel}
-        onSubmit={async (f) =>
-          onSave({
+        onSubmit={async (f) => {
+          const address = String(f.get('address')).trim();
+          const addressChanged = !property || address !== currentAddress;
+          await onSave({
             name: String(f.get('name')),
             propertyType: String(f.get('type')),
-            addressLine1: String(f.get('address')),
-            city: String(f.get('city')),
-            district: String(f.get('district')),
+            addressLine1: addressChanged ? address : property.addressLine1,
+            ...(addressChanged && { city: '', district: '' }),
             countryCode: property?.countryCode ?? 'UG',
             currency: property?.currency ?? String(f.get('currency') ?? currency),
             timezone: property?.timezone ?? timezone,
             totalFloors: f.get('totalFloors') ? Number(f.get('totalFloors')) : null,
             totalParkingSlots: f.get('totalParkingSlots') ? Number(f.get('totalParkingSlots')) : null,
-          }, !property && canAutoActivateSoleOwner && f.get('coOwners') !== 'on')
-        }
+          }, !property && canAutoActivateSoleOwner && f.get('coOwners') !== 'on');
+        }}
       >
         <Field label="Building name">
           <Input name="name" required maxLength={200} defaultValue={property?.name} />
@@ -1320,22 +1148,15 @@ function PropertyForm({
             <option value="apartment_building">Apartment building</option>
             <option value="single_family">Single-family home</option>
             <option value="commercial">Commercial</option>
+            <option value="shopping_mall">Shopping mall</option>
             <option value="compound">Compound</option>
             <option value="other">Other</option>
           </Select>
         </Field>
         {!property && <input type="hidden" name="currency" value={currency} />}
-        <Field label="Street address">
-          <Input name="address" required maxLength={255} defaultValue={property?.addressLine1} />
+        <Field label="Address">
+          <Input name="address" required maxLength={500} defaultValue={currentAddress} />
         </Field>
-        <div className="form-grid">
-          <Field label="City">
-            <Input name="city" required maxLength={120} defaultValue={property?.city} />
-          </Field>
-          <Field label="District">
-            <Input name="district" maxLength={120} defaultValue={property?.district} />
-          </Field>
-        </div>
         {!property && (canAutoActivateSoleOwner ? (
           <label className="confirm">
             <input type="checkbox" name="coOwners" />

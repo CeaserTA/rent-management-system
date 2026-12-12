@@ -5,6 +5,7 @@ import type { Request } from 'express';
 import type { Context } from './auth.js';
 import type { Services } from './http.js';
 import { parse, uuid, expectedVersion } from './contracts.js';
+import { gone } from './errors.js';
 import {
   propertyInput,
   propertyCreateInput,
@@ -70,30 +71,17 @@ export class PropertiesController {
     @Body() input: unknown,
   ) {
     parse(emptyInput, input);
-    return this.svc.properties.transition(
+    return this.svc.properties.activate(
       r.context,
       id(p),
-      'active',
       version(r),
       'Ownership checked before activation',
       key(r),
       r.requestId,
     );
   }
-  @Post(':propertyId/archive') @HttpCode(200) archive(
-    @Req() r: R,
-    @Param('propertyId') p: string,
-    @Body() input: unknown,
-  ) {
-    return this.svc.properties.transition(
-      r.context,
-      id(p),
-      'archived',
-      version(r),
-      parse(reasonInput, input).reason,
-      key(r),
-      r.requestId,
-    );
+  @Post(':propertyId/archive') archive() {
+    throw gone('Building archiving has been retired.');
   }
   @Post(':propertyId/delete') @HttpCode(200) deleteProperty(
     @Req() r: R,
@@ -147,21 +135,8 @@ export class PropertiesController {
       r.requestId,
     );
   }
-  @Post(':propertyId/units/:unitId/archive') @HttpCode(200) archiveUnit(
-    @Req() r: R,
-    @Param('propertyId') p: string,
-    @Param('unitId') u: string,
-    @Body() input: unknown,
-  ) {
-    return this.svc.properties.archiveUnit(
-      r.context,
-      id(p),
-      id(u),
-      version(r),
-      parse(reasonInput, input).reason,
-      key(r),
-      r.requestId,
-    );
+  @Post(':propertyId/units/:unitId/archive') archiveUnit() {
+    throw gone('Room archiving has been retired.');
   }
   @Post(':propertyId/units/:unitId/delete') @HttpCode(200) deleteUnit(
     @Req() r: R,

@@ -77,7 +77,7 @@ export class PropertiesService {
     const root = (
       await tx.query('SELECT principal_user_id FROM landlord_accounts WHERE id=$1', [ctx.accountId])
     ).rows[0];
-    if (ctx.role === 'landlord' && root?.principal_user_id === ctx.userId) return true;
+    if (ctx.isSuperAdmin || (ctx.role === 'landlord' && root?.principal_user_id === ctx.userId)) return true;
     return Boolean(
       (
         await tx.query(
@@ -165,7 +165,7 @@ export class PropertiesService {
         ORDER BY o.legal_name,o.id`,
           [
             ctx.accountId,
-            ctx.role === 'landlord' && root.principal_user_id === ctx.userId,
+            Boolean(ctx.isSuperAdmin) || (ctx.role === 'landlord' && root.principal_user_id === ctx.userId),
             ctx.contextId,
             readCodes,
           ],
@@ -173,7 +173,7 @@ export class PropertiesService {
       ).rows;
       return {
         readProperties:
-          (ctx.role === 'landlord' && root.principal_user_id === ctx.userId) || Boolean(any),
+          Boolean(ctx.isSuperAdmin) || (ctx.role === 'landlord' && root.principal_user_id === ctx.userId) || Boolean(any),
         createProperty: await this.can(tx, ctx, ['properties.manage']),
         canAutoActivateSoleOwner: Boolean(await this.soleParty(tx, ctx, root)),
         landlordPartyId: root.landlord_party_id,
@@ -193,7 +193,7 @@ export class PropertiesService {
   async list(ctx: Context, f: Filter) {
     return this.db.tx(async (tx) => {
       const root = await this.scope(tx, ctx);
-      const principal = ctx.role === 'landlord' && root.principal_user_id === ctx.userId;
+      const principal = Boolean(ctx.isSuperAdmin) || (ctx.role === 'landlord' && root.principal_user_id === ctx.userId);
       const canReadAll = await this.can(tx, ctx, readCodes);
       if (tx.dialect === 'mariadb') {
         const baseRows = (
@@ -340,7 +340,7 @@ export class PropertiesService {
     ctx: Context,
     root: { principal_user_id: string; landlord_party_id: string | null },
   ) {
-    if (ctx.role !== 'landlord' || root.principal_user_id !== ctx.userId || !root.landlord_party_id)
+    if ((!ctx.isSuperAdmin && (ctx.role !== 'landlord' || root.principal_user_id !== ctx.userId)) || !root.landlord_party_id)
       return null;
     const parties = (await tx.query(
       'SELECT id,state FROM ownership_parties WHERE account_id=$1 ORDER BY id LIMIT 2',
@@ -378,8 +378,8 @@ export class PropertiesService {
       });
       const ownership = await this.commitOwnership(tx, ctx, id, arrangementId, {}, draft.data.version);
       const property = await this.property(tx, ctx, id);
-      const activated = await this.transitionInTransaction(
-        tx, ctx, id, 'active', property.version, 'Initial building activated after recording sole ownership',
+      const activated = await this.activateInTransaction(
+        tx, ctx, id, property.version, 'Initial building activated after recording sole ownership',
       );
       await tx.query('RELEASE SAVEPOINT activate_new_building');
       const audit: CommandAudit[] = [
@@ -430,8 +430,8 @@ export class PropertiesService {
               input.name,
               input.propertyType,
               input.addressLine1,
-              input.city,
-              input.district,
+              input.city ?? '',
+              input.district ?? '',
               input.countryCode,
               input.currency,
               input.timezone,
@@ -481,15 +481,15 @@ export class PropertiesService {
           this.mutable(row);
           await setPropertyDateContext(tx, input.timezone);
           await tx.query(
-            'UPDATE properties SET name=$3,property_type=$4,address_line1=$5,city=$6,district=$7,country_code=$8,currency=$9,timezone=$10,total_floors=COALESCE($11,total_floors),total_parking_slots=COALESCE($12,total_parking_slots),version=version+1 WHERE account_id=$1 AND id=$2',
+            'UPDATE properties SET name=$3,property_type=$4,address_line1=$5,city=COALESCE($6,city),district=COALESCE($7,district),country_code=$8,currency=$9,timezone=$10,total_floors=COALESCE($11,total_floors),total_parking_slots=COALESCE($12,total_parking_slots),version=version+1 WHERE account_id=$1 AND id=$2',
             [
               ctx.accountId,
               id,
               input.name,
               input.propertyType,
               input.addressLine1,
-              input.city,
-              input.district,
+              input.city ?? null,
+              input.district ?? null,
               input.countryCode,
               input.currency,
               input.timezone,
@@ -512,33 +512,27 @@ export class PropertiesService {
       ),
     );
   }
-  private async transitionInTransaction(tx: SqlClient, ctx: Context, id: string, state: 'active' | 'archived', version: number, reason: string) {
+  private async activateInTransaction(tx: SqlClient, ctx: Context, id: string, version: number, reason: string) {
     const row = await this.property(tx, ctx, id, true);
     this.version(row.version, version);
     this.mutable(row);
     await setPropertyDateContext(tx, row.timezone, row.today);
     await tx.query(
-      'UPDATE properties SET state=$3,version=version+1 WHERE account_id=$1 AND id=$2',
-      [ctx.accountId, id, state],
+      "UPDATE properties SET state='active',version=version+1 WHERE account_id=$1 AND id=$2",
+      [ctx.accountId, id],
     );
-    if (state === 'archived')
-      await tx.query(
-        "UPDATE protected_resources SET state='archived',version=version+1 WHERE account_id=$1 AND id=$2",
-        [ctx.accountId, id],
-      );
     return {
       data: await this.property(tx, ctx, id),
-      action: 'property.' + state,
+      action: 'property.active',
       targetType: 'property',
       targetId: id,
       safeChange: { reason, previousVersion: version },
     };
   }
 
-  async transition(
+  async activate(
     ctx: Context,
     id: string,
-    state: 'active' | 'archived',
     version: number,
     reason: string,
     key: string,
@@ -548,14 +542,14 @@ export class PropertiesService {
       this.commands.run(
         ctx,
         requestId,
-        'properties.' + state + ':' + id,
+        'properties.active:' + id,
         key,
         { version, reason },
         async (tx) => {
           await this.scope(tx, ctx, true);
           await this.allow(tx, ctx, ['properties.manage'], id);
         },
-        (tx) => this.transitionInTransaction(tx, ctx, id, state, version, reason),
+        (tx) => this.activateInTransaction(tx, ctx, id, version, reason),
       ),
     );
   }
@@ -605,7 +599,7 @@ export class PropertiesService {
   async listRooms(ctx: Context, f: z.infer<typeof roomFilter>) {
     return this.db.tx(async (tx) => {
       const root = await this.scope(tx, ctx);
-      const principal = ctx.role === 'landlord' && root.principal_user_id === ctx.userId;
+      const principal = Boolean(ctx.isSuperAdmin) || (ctx.role === 'landlord' && root.principal_user_id === ctx.userId);
       const canReadAll = principal || (await this.can(tx, ctx, readCodes));
       const includeArchived = f.includeArchived === 'true';
       const isCoowner = ctx.role === 'coowner';
@@ -929,7 +923,7 @@ export class PropertiesService {
           ).rows[0];
           if (refs.has_leases || refs.has_reservations || refs.has_expenses) {
             throw conflict(
-              'This room has lease, reservation, or expense history and cannot be deleted. Archive it instead.',
+              'This room has lease, reservation, or expense history and cannot be deleted.',
             );
           }
           await tx.query('DELETE FROM units WHERE account_id=$1 AND property_id=$2 AND id=$3', [

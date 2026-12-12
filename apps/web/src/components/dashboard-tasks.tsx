@@ -1,59 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check } from 'lucide-react';
 import { dashboardTasksClient, type DashboardTasksData, type EndingLease, type RentTask, type TaskList, type TaskPage } from '@/lib/dashboard-tasks-client';
 import { notificationsClient } from '@/lib/notifications-client';
 import { tenantsClient } from '@/lib/tenants-client';
 import { formatDate, formatMoney, formatSmsOutcome } from '@/lib/display';
-import { WorkspaceGuidance, type LandlordSection } from './landlord-layout';
+import type { LandlordSection } from './landlord-layout';
 import { Alert, Button, Card, Drawer, Field, Form } from './ui';
 
 export type DashboardAction =
-  | { kind: 'building' | 'tenant' | 'lease' }
-  | { kind: 'unit' | 'first-payment' | 'renew'; id: string }
+  | { kind: 'renew'; id: string }
   | { kind: 'payment'; rent: RentTask };
-
-export type DashboardSetup = DashboardTasksData['setup'];
-export const setupComplete = (setup: DashboardSetup) =>
-  Boolean(setup.buildingId && setup.unitAdded && setup.tenantAdded && setup.leaseId && setup.paymentAdded);
-
-export function SetupChecklist({ setup, canWrite, canOpen, onAction, onDismiss }: {
-  setup: DashboardSetup;
-  canWrite: boolean;
-  canOpen: (section: LandlordSection) => boolean;
-  onAction: (action: DashboardAction) => void;
-  onDismiss: () => void;
-}) {
-  const [guidance, setGuidance] = useState(false);
-  const steps: { label: string; done: boolean; section: LandlordSection; action?: DashboardAction; reason?: string }[] = [
-    { label: 'Add a building', done: Boolean(setup.buildingId), section: 'properties', action: { kind: 'building' } },
-    { label: 'Add a room', done: setup.unitAdded, section: 'rooms',
-      action: setup.buildingId ? { kind: 'unit', id: setup.buildingId } : undefined, reason: 'Add a building first.' },
-    { label: 'Add a tenant', done: setup.tenantAdded, section: 'tenants', action: { kind: 'tenant' } },
-    { label: 'Create a lease', done: Boolean(setup.leaseId), section: 'leases',
-      action: setup.unitAdded && setup.tenantAdded ? { kind: 'lease' } : undefined, reason: 'Add a room and a tenant first.' },
-    { label: 'Record the first payment', done: setup.paymentAdded, section: 'payments',
-      action: setup.leaseId ? { kind: 'first-payment', id: setup.leaseId } : undefined, reason: 'Activate a lease first.' },
-  ];
-  const count = steps.filter((step) => step.done).length;
-  return <Card title="Set up your workspace" className="dashboard-setup" action={<Button variant="ghost" aria-label="Dismiss setup checklist" onClick={onDismiss}>Dismiss</Button>}>
-    <div className="dashboard-setup-progress">
-      <strong>{count} of {steps.length} done</strong>
-      <progress aria-label="Setup progress" value={count} max={steps.length} />
-      <Button variant="ghost" onClick={() => setGuidance(true)}>How this works</Button>
-    </div>
-    <ol className="dashboard-setup-steps">
-      {steps.map(({ label, done, section, action, reason }) => <li key={label}>
-        <span>{done ? <Check size={16} aria-hidden="true" /> : null}<span className="muted">{done ? 'Done' : 'To do'}</span></span>
-        {done ? <strong>{label}</strong> : action && canWrite && canOpen(section) ?
-          <Button variant="secondary" onClick={() => onAction(action)}>{label}</Button> :
-          <div><strong>{label}</strong>{!action && <small>{reason}</small>}</div>}
-      </li>)}
-    </ol>
-    {guidance && <WorkspaceGuidance onClose={() => setGuidance(false)} />}
-  </Card>;
-}
 
 const listNames = { overdue: 'Overdue rent', dueSoon: 'Rent due soon', ending: 'Leases ending soon' };
 const emptyMessages = { overdue: 'No overdue rent.', dueSoon: 'No unpaid rent due in the next 7 days.', ending: 'No leases ending in the next 90 days.' };

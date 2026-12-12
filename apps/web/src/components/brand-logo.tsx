@@ -6,7 +6,7 @@ export function BrandLogo() {
     <span className="brand-logo">
       <Image
         src={logo}
-        alt="Rent Management System"
+        alt="Ndaru Rentals"
         fill
         sizes="(max-width: 760px) 240px, 280px"
         className="brand-logo-image"

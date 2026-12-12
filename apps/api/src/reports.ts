@@ -55,7 +55,9 @@ export class ReportsService {
   }
 
   private async isPrincipal(tx: SqlClient, ctx: Context): Promise<boolean> {
-    if (ctx.contextType !== 'membership' || ctx.role !== 'landlord') return false;
+    if (ctx.contextType !== 'membership') return false;
+    if (ctx.isSuperAdmin) return true;
+    if (ctx.role !== 'landlord') return false;
     const res = await tx.query(
       "SELECT 1 FROM landlord_accounts WHERE id=$1 AND state='active' AND principal_user_id=$2",
       [ctx.accountId, ctx.userId],

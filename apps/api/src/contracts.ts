@@ -20,6 +20,17 @@ export const recoveryRequest = z
 export const recoveryComplete = z
   .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), password: z.string().min(12).max(128) })
   .strict();
+export const selfProfileInput = z
+  .object({
+    displayName: z.string().trim().min(1, 'Display name is required.').max(120),
+  })
+  .strict();
+export const selfPasswordInput = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required.').max(128),
+    newPassword: z.string().min(12, 'New password must be at least 12 characters.').max(128),
+  })
+  .strict();
 export const contextInput = z
   .object({
     accountId: z.uuid(),

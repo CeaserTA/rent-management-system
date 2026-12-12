@@ -122,7 +122,6 @@ export function RoomsWorkspace({
   const [buildingFilter, setBuildingFilter] = useState(initialPropertyId);
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [includeArchived, setIncludeArchived] = useState(false);
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
@@ -140,7 +139,6 @@ export function RoomsWorkspace({
     | 'details'
     | 'reserve'
     | 'reservations'
-    | 'archive'
     | 'delete'
     | 'cancel-reservation'
     | 'assign'
@@ -169,19 +167,17 @@ export function RoomsWorkspace({
     setPage(1);
   }, [initialPropertyId]);
 
-  async function load(opts?: { includeArchivedOverride?: boolean }) {
+  async function load() {
     const seq = ++loadSeq.current;
     setBusy(true);
     setError('');
-    const showArch = opts?.includeArchivedOverride ?? includeArchived;
     try {
       const [bList, rList] = await Promise.all([
-        propertiesClient.list(accountId, showArch ? { includeArchived: 'true' } : {}),
+        propertiesClient.list(accountId),
         propertiesClient.rooms(accountId, {
           ...(buildingFilter ? { propertyId: buildingFilter } : {}),
           ...(typeFilter ? { roomType: typeFilter } : {}),
           ...(statusFilter ? { occupancy: statusFilter } : {}),
-          ...(showArch ? { includeArchived: 'true' } : {}),
         }),
       ]);
       if (seq !== loadSeq.current) return;
@@ -196,7 +192,7 @@ export function RoomsWorkspace({
 
   useEffect(() => {
     void load();
-  }, [accountId, buildingFilter, typeFilter, statusFilter, includeArchived, refreshVersion]);
+  }, [accountId, buildingFilter, typeFilter, statusFilter, refreshVersion]);
 
   const manageableBuildings = useMemo(
     () => buildings.filter((b) => b.manage && b.state !== 'archived'),
@@ -350,7 +346,7 @@ export function RoomsWorkspace({
   }
 
   const hasActiveFilters = Boolean(
-    search.trim() || buildingFilter || typeFilter || statusFilter || includeArchived,
+    search.trim() || buildingFilter || typeFilter || statusFilter,
   );
 
   function clearFilters() {
@@ -358,7 +354,6 @@ export function RoomsWorkspace({
     setBuildingFilter('');
     setTypeFilter('');
     setStatusFilter('');
-    setIncludeArchived(false);
     setPage(1);
   }
 
@@ -462,15 +457,6 @@ export function RoomsWorkspace({
 
     if (room.manage && !readOnly && !isArchived) {
       items.push({
-        label: 'Archive',
-        description: 'Hide room while retaining lease history',
-        tone: 'danger',
-        onSelect: () => {
-          setActiveRoom(room);
-          setMode('archive');
-        },
-      });
-      items.push({
         label: 'Delete',
         description: 'Permanent removal when unused',
         tone: 'danger',
@@ -492,7 +478,7 @@ export function RoomsWorkspace({
     return '';
   }, [buildingFilter, manageableBuildings]);
 
-  const noBuildings = !busy && buildings.length === 0 && !includeArchived;
+  const noBuildings = !busy && buildings.length === 0;
 
   return (
     <section aria-label="Rooms workspace" className="rooms-workspace">
@@ -595,17 +581,6 @@ export function RoomsWorkspace({
                 <option value="occupied">Occupied</option>
               </Select>
             </Field>
-            <label className="confirm" style={{ alignSelf: 'flex-end', minHeight: 40 }}>
-              <input
-                type="checkbox"
-                checked={includeArchived}
-                onChange={(e) => {
-                  setIncludeArchived(e.target.checked);
-                  setPage(1);
-                }}
-              />
-              Show archived
-            </label>
           </FilterBar>
 
           {pageRows.length === 0 ? (
@@ -1177,18 +1152,6 @@ export function RoomsWorkspace({
               reason,
             );
             await afterMutation('Reservation cancelled.');
-          }}
-        />
-      )}
-
-      {mode === 'archive' && activeRoom && (
-        <RoomReasonDrawer
-          title={`Archive ${activeRoom.name}`}
-          description="Archiving hides this room from new leases while preserving existing records and history."
-          onCancel={() => setMode(null)}
-          onSave={async (reason) => {
-            await propertiesClient.archiveUnit(accountId, activeRoom.propertyId, activeRoom, reason);
-            await afterMutation(`Archived ${activeRoom.name}.`);
           }}
         />
       )}

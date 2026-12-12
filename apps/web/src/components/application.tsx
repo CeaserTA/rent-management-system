@@ -159,11 +159,11 @@ export function Application() {
     };
   }, []);
   useEffect(() => {
-    if (path === '/') router.replace('/login');
+    if (path === '/' || path === '/signup') router.replace('/login');
   }, [path, router]);
   if (path === '/connected') return <ConnectedWorkspace />;
   if (path === '/invitation') return <ConnectedInvitation />;
-  if (['/login', '/signup', '/forgot-password', '/reset-password', '/invitation'].includes(path))
+  if (['/login', '/forgot-password', '/reset-password', '/invitation'].includes(path))
     return <Auth />;
   if (!ready)
     return (
@@ -569,42 +569,38 @@ export function Application() {
 }
 function Auth() {
   const path = usePathname(), router = useRouter();
-  const signupRequest=useRef({input:'',key:''});
-  const [signupCatalog,setSignupCatalog]=useState<{trialDays:number;plans:{id:string;name:string;unitLimit:number|null;monthly:number|null;annually:number|null;currency?:string;isContactOnly?:boolean}[]}|null>(null),[selectedPlan,setSelectedPlan]=useState(''),[selectedInterval,setSelectedInterval]=useState<'monthly'|'yearly'>('monthly'),[trialError,setTrialError]=useState('');
-  useEffect(()=>{if(path!=='/signup')return;let current=true;setTrialError('');const params=new URLSearchParams(window.location.search);const requested=params.get('plan');const reqInterval=params.get('interval');if(reqInterval==='yearly'||reqInterval==='monthly')setSelectedInterval(reqInterval);foundationClient.request<{trialDays?:number;plans:{id:string;name:string;unitLimit?:number|null;monthly?:number|null;annually?:number|null;currency?:string;isContactOnly?:boolean;trialDays?:number;trialMonths?:number}[]}>('/public/billing',{credentials:'omit'}).then(data=>{const selfServe=(data.plans??[]).filter(plan=>!plan.isContactOnly);if(!selfServe.length)throw Error();const chosen=selfServe.find(plan=>plan.id===requested)??selfServe[0];if(current){setSignupCatalog({trialDays:data.trialDays??chosen.trialDays??14,plans:selfServe.map(p=>({id:p.id,name:p.name,unitLimit:p.unitLimit??null,monthly:p.monthly??null,annually:p.annually??null,currency:p.currency}))});setSelectedPlan(chosen.id);}}).catch(()=>{if(current)setTrialError('Trial settings could not be loaded. Refresh the page to try again.');});return()=>{current=false;};},[path]);
   const [feedback, setFeedback] = useState(''),
     [expired, setExpired] = useState(false);
   useEffect(() => {
     setExpired(new URLSearchParams(window.location.search).has('expired'));
     setFeedback('');
   }, [path]);
-  const registering=path==='/signup';
   const reset = path === '/forgot-password',
     complete = path === '/reset-password';
   return (
     <main className="auth-layout">
-      <section className="auth-story" aria-label="Rental">
+      <section className="auth-story" aria-label="Ndaru Rentals">
         <Link className="brand" href="/login">
           <BrandLogo />
         </Link>
         <div className="auth-illustration">
           <Image
             src={loginIllustration}
-            alt="A person using a laptop beside a sign-in screen"
+            alt="Ndaru Rentals property management sign-in"
             className="auth-illustration-image"
             sizes="(max-width: 760px) 1px, 50vw"
             preload
           />
         </div>
       </section>
-      <section className="auth-form-panel" aria-label={registering ? 'Create landlord account' : reset || complete ? 'Password recovery' : 'Sign in'}>
+      <section className="auth-form-panel" aria-label={reset || complete ? 'Password recovery' : 'Sign in'}>
         <div className="auth-form-inner">
           <div className="auth-mobile-brand"><BrandLogo /></div>
           {reset || complete ? (
             <>
               <Link className="back-link" href="/login"><ArrowLeft size={15} />Back to sign in</Link>
               <h1 className="auth-heading">{reset ? 'Reset your password' : 'Choose a new password'}</h1>
-              <p className="muted">{reset ? 'Enter the email linked to your account.' : 'Create a strong password for your account.'}</p>
+              <p className="muted">{reset ? 'Enter the email linked to your Ndaru Rentals account.' : 'Create a strong password for your account.'}</p>
               <Form
                 onCancel={() => router.push('/login')}
                 submit={reset ? 'Request reset link' : 'Save new password'}
@@ -622,7 +618,7 @@ function Auth() {
                 }}
               >
                 {reset ? (
-                  <Field label="Email address"><Input name="email" type="email" autoComplete="email" required placeholder="you@example.com" /></Field>
+                  <Field label="Email address"><Input name="email" type="email" autoComplete="email" required placeholder="you@ndarurentals.example" /></Field>
                 ) : (
                   <>
                     <Field label="New password"><Input name="password" type="password" autoComplete="new-password" minLength={12} required /></Field>
@@ -631,39 +627,10 @@ function Auth() {
                 )}
               </Form>
             </>
-          ) : registering ? (
-            <>
-              <h1 className="auth-heading">Start your free trial</h1>
-              <p className="muted">{signupCatalog?`Try your chosen plan free for ${signupCatalog.trialDays} days. Every plan includes all features; no payment is collected automatically.`:trialError?'Current trial settings are unavailable.':'Loading current trial settings…'}</p>
-              {trialError&&<Alert tone="error">{trialError}</Alert>}
-              {signupCatalog&&<Form onCancel={()=>router.push('/login')} submit="Start free trial" onSubmit={async f=>{
-                const input={name:String(f.get('name')),email:String(f.get('email')),phone:String(f.get('phone')),password:String(f.get('password')),planId:selectedPlan||signupCatalog.plans[0]?.id,billingInterval:selectedInterval};
-                const signature=JSON.stringify(input);
-                if(signupRequest.current.input!==signature)signupRequest.current={input:signature,key:crypto.randomUUID()};
-                await foundationClient.signup(input,signupRequest.current.key);
-                signupRequest.current={input:'',key:''};router.push('/connected');
-              }}>
-                <Field label="Plan">
-                  <Select name="planId" value={selectedPlan} onChange={e=>setSelectedPlan(e.target.value)}>
-                    {signupCatalog.plans.map(plan=><option key={plan.id} value={plan.id}>{plan.name}{plan.unitLimit!==null?` — Up to ${plan.unitLimit} ${plan.unitLimit === 1 ? 'room' : 'rooms'}`:' — Unlimited rooms'}</option>)}
-                  </Select>
-                </Field>
-                <Field label="Billing preference" hint="Used after your free trial when an administrator activates your plan.">
-                  <Select name="billingInterval" value={selectedInterval} onChange={e=>setSelectedInterval(e.target.value as 'monthly'|'yearly')}>
-                    <option value="monthly">Monthly</option>
-                    <option value="yearly">Yearly (2 months free)</option>
-                  </Select>
-                </Field>
-                <Field label="Full name"><Input name="name" autoComplete="name" required maxLength={200} /></Field>
-                <Field label="Email address"><Input name="email" type="email" autoComplete="email" required maxLength={254} /></Field>
-                <Field label="Phone number" hint="Include your country code, for example +256."><Input name="phone" type="tel" autoComplete="tel" required minLength={7} maxLength={40} pattern={String.raw`\+?[0-9\s\(\)\-]+`} /></Field>
-                <Field label="Password" hint="Use at least 12 characters."><Input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>
-              </Form>}
-              <p className="muted">Already have an account? <Link className="text-link" href="/login">Sign in</Link></p>
-            </>
           ) : (
             <>
-              <h1 className="auth-heading">Sign in</h1>
+              <h1 className="auth-heading">Sign in to Ndaru Rentals</h1>
+              <p className="muted">Private property management workspace for Ndaru Rentals.</p>
               {expired && <Alert>Your session has ended. Sign in to continue.</Alert>}
               <Form
                 onCancel={() => router.push('/login')}
@@ -674,15 +641,14 @@ function Auth() {
                   router.push(invitation ? '/invitation#token=' + encodeURIComponent(invitation) : '/connected');
                 }}
               >
-                <Field label="Email address"><Input name="email" type="email" autoComplete="username" required placeholder="you@example.com" /></Field>
+                <Field label="Email address"><Input name="email" type="email" autoComplete="username" required placeholder="you@ndarurentals.example" /></Field>
                 <Field label="Password"><Input name="password" type="password" autoComplete="current-password" required /></Field>
                 <Link className="text-link forgot-link" href="/forgot-password">Forgot password?</Link>
               </Form>
-              <p className="muted">New to the platform? <Link className="text-link" href="/signup">Get started free</Link></p>
+              <p className="muted">Need an account? Ask a Ndaru Rentals Super Admin to send you an invitation.</p>
             </>
           )}
           {feedback && <SideAlert onClose={() => setFeedback('')}>{feedback}</SideAlert>}
-          <a className="back-link" href={process.env.NEXT_PUBLIC_LANDING_URL??'http://127.0.0.1:3001'}>Back to the website</a>
         </div>
       </section>
     </main>

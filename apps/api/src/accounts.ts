@@ -237,7 +237,7 @@ export class AccountsService {
       const dates=(await tx.query(
         `SELECT CASE WHEN $1='active' AND $2>UTC_TIMESTAMP(6) THEN $2 ELSE UTC_TIMESTAMP(6) END AS period_start,
                 DATE_ADD(CASE WHEN $1='active' AND $2>UTC_TIMESTAMP(6) THEN $2 ELSE UTC_TIMESTAMP(6) END, INTERVAL 1 ${unitSql}) AS period_end`,
-        [current.status, current.endsAt.replace('T',' ').replace('Z','')]
+        [current.status, (current.endsAt ?? new Date().toISOString()).replace('T',' ').replace('Z','')]
       )).rows[0];
       await tx.query(
         `INSERT INTO subscription_payment_references(account_id,plan_id,actor_user_id,payment_reference,request_id,amount,currency,period_start,period_end)
@@ -444,15 +444,14 @@ export class AccountsService {
     const a = await this.root(tx, ctx, true);
     if (
       ctx.contextType !== 'membership' ||
-      ctx.role !== 'landlord' ||
-      a.principal_user_id !== ctx.userId
+      (!ctx.isSuperAdmin && (ctx.role !== 'landlord' || a.principal_user_id !== ctx.userId))
     )
       throw denied();
     return a;
   }
   private async partiesAllowed(tx: SqlClient, ctx: Context, write = false) {
     const a = await this.root(tx, ctx, write);
-    if (ctx.role === 'landlord' && a.principal_user_id === ctx.userId) return a;
+    if (ctx.isSuperAdmin || (ctx.role === 'landlord' && a.principal_user_id === ctx.userId)) return a;
     if (
       ctx.contextType !== 'membership' ||
       !(await tx
@@ -821,7 +820,7 @@ export class AccountsService {
   async capabilities(ctx: Context) {
     return this.db.tx(async (tx) => {
       const a = await this.root(tx, ctx);
-      const owner = ctx.role === 'landlord' && a.principal_user_id === ctx.userId;
+      const owner = Boolean(ctx.isSuperAdmin) || (ctx.role === 'landlord' && a.principal_user_id === ctx.userId);
       const grants = (
         await tx.query(
           'SELECT permission_code AS permission,resource_id AS "resourceId" FROM membership_grants WHERE account_id=$1 AND membership_id=$2',
@@ -1317,8 +1316,20 @@ export class AccountsService {
       ).rows[0];
       if (!member || member.role_code !== i.role_code)
         throw conflict('The invitation has been superseded.');
-      await this.validateGrants(tx, account, i.role_code, i.grants, member.ownership_party_id);
-      await this.installGrants(tx, account, member.id, i.grants);
+      const hasNdaruScope =
+        Boolean(member.is_super_admin) ||
+        Boolean(
+          (
+            await tx.query(
+              'SELECT 1 FROM membership_building_assignments WHERE account_id=$1 AND membership_id=$2 LIMIT 1',
+              [account, member.id],
+            )
+          ).rowCount,
+        );
+      if (!hasNdaruScope) {
+        await this.validateGrants(tx, account, i.role_code, i.grants, member.ownership_party_id);
+        await this.installGrants(tx, account, member.id, i.grants);
+      }
       await tx.query(
         "UPDATE memberships SET state='active',grant_version=grant_version+1 WHERE account_id=$1 AND id=$2",
         [account, member.id],

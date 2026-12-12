@@ -41,7 +41,6 @@ import {
   Badge,
   Button,
   Card,
-  CopyReference,
   DataTable,
   DateInput,
   Drawer,
@@ -1012,21 +1011,6 @@ export function LeaseWorkspace({
         </AlertDialog>
       )}
 
-      {selected && mode === 'technical' && (
-        <Drawer title="Other details" description="Lease reference and billing calendar." onClose={() => setMode(null)}>
-          <dl className="invoice-calc-dl technical">
-            <div><dt>Calendar / timezone</dt><dd>{selected.timezone}</dd></div>
-            <div>
-              <dt>Month-end rule</dt>
-              <dd>{selected.terms.billingCycle === 'weekly'
-                ? 'Due at period start (offset 0)'
-                : 'Day ' + selected.terms.dueDay + ', clamped to the last day of shorter months'}</dd>
-            </div>
-            <div><dt>Lease reference</dt><dd><CopyReference value={selected.id} buttonLabel="Copy lease ID" /></dd></div>
-          </dl>
-        </Drawer>
-      )}
-
       {mode === 'moveout' && selected && (
         <Drawer
           title="Record move-out review"
@@ -1235,7 +1219,7 @@ export function LeaseForm({
                   <Input name="building" value={lockedRoom.propertyName} readOnly disabled />
                 </Field>
                 <Field label="Room">
-                  <Input name="unit" value={`${lockedRoom.unitName} · ${lockedRoom.currency}`} readOnly disabled />
+                  <Input name="unit" value={lockedRoom.unitName} readOnly disabled />
                 </Field>
               </div>
             ) : (
@@ -1271,7 +1255,7 @@ export function LeaseForm({
                     </option>
                     {buildingUnits.map((u) => (
                       <option key={u.id} value={u.id}>
-                        {u.name} · {u.currency}
+                        {u.name}
                       </option>
                     ))}
                   </Select>

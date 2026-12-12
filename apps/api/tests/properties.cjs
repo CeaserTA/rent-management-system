@@ -720,7 +720,7 @@ test('PROP-009 PROP-011 LP-16/17: concurrent reservations cannot overlap; derive
         p.version,
       )
     ).status,
-    409,
+    410,
   );
   const u = units.find((u) => u.id === unit.id);
   assert.equal(
@@ -731,7 +731,7 @@ test('PROP-009 PROP-011 LP-16/17: concurrent reservations cannot overlap; derive
         u.version,
       )
     ).status,
-    409,
+    410,
   );
   const r = await request(prop() + '?occupancy=reserved', { token: principal.token });
   assert(r.data.items.some((p) => p.id === primary.id));
@@ -848,8 +848,16 @@ test('PROP-004 PROP-008 LP-16: USD amounts and archived asset restrictions prese
         latest.version,
       )
     ).status,
-    200,
+    410,
   );
+  assert.equal((await detail(p.id)).state, latest.state);
+  // Simulate a historical archive left by an earlier application version.
+  await admin.query("UPDATE properties SET state='archived' WHERE account_id=$1 AND id=$2", [
+    account, p.id,
+  ]);
+  await admin.query("UPDATE protected_resources SET state='archived' WHERE account_id=$1 AND id=$2", [
+    account, p.id,
+  ]);
   assert.equal(
     (await request(prop() + '?includeArchived=true', { token: principal.token })).data.items.find(
       (x) => x.id === p.id,

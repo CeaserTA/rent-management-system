@@ -567,6 +567,14 @@ test('BILL-010 BILL-011 LP-27: invoice display helpers format currency, dates, s
   assert.deepEqual(
     deriveInvoiceStatus({
       documentState: 'issued',
+      paymentState: 'unpaid',
+      delinquency: 'none',
+    }),
+    { primaryLabel: 'Unpaid', primaryTone: 'red', documentLabel: 'Issued', documentTone: 'neutral' },
+  );
+  assert.deepEqual(
+    deriveInvoiceStatus({
+      documentState: 'issued',
       paymentState: 'part_paid',
       delinquency: 'overdue',
     }),

@@ -80,6 +80,7 @@ const schema = z.object({
   S3_BUCKET: z.string().default('rental-private'),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
+  NDARU_ORGANIZATION_ID: z.uuid().optional(),
 });
 export type Config = z.infer<typeof schema>;
 export function config(env: NodeJS.ProcessEnv = process.env): Config {
