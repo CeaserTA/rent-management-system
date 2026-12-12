@@ -53,7 +53,6 @@ test('LEASE-001 LP-21 LP-22: lease sheet layout, deep link and draft actions', a
 
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/connected?source=layout#leases');
-  await page.getByRole('button', { name: 'Dismiss trial banner' }).click();
   await expect(page.getByRole('button', { name: 'Dismiss trial banner' })).toHaveCount(0);
   const list = page.getByRole('region', { name: 'Leases workspace' });
   const open = list.getByRole('button', { name: 'Open lease' });

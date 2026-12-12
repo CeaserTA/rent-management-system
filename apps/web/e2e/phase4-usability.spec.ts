@@ -352,7 +352,7 @@ test('LP-11: sidebar lists the requested groups, opens Rooms and finds previous 
   await expect(workspace.getByRole('link')).toHaveText(['Dashboard', 'Buildings', 'Rooms', 'Tenants', 'Leases']);
   await expect(property.getByRole('link')).toHaveText(['Buildings', 'Rooms']);
   await expect(finances.getByRole('link')).toHaveText(['Invoices', 'Cash records', 'Deposits', 'Expenses']);
-  await expect(management.getByRole('link')).toHaveText(['Reports', 'Notifications', 'Support', 'Team & access', 'Activity & audit', 'Settings']);
+  await expect(management.getByRole('link')).toHaveText(['Reports', 'Notifications', 'Users', 'Team & access', 'Activity & audit', 'Settings']);
   await expect(nav.getByRole('link', { name: 'Move-outs' })).toHaveCount(0);
 
   await property.getByRole('link', { name: 'Rooms' }).click();
@@ -434,12 +434,12 @@ test('4C: #move-outs deep link redirects to Leases and Lease details Move-out ta
   expect(posts.some((p) => p.path.endsWith('/move-out/complete') || p.path.includes('/move-outs/'))).toBe(true);
 });
 
-test('4A: clean labels on Reports, configurable trial banner, New lease drawer, and distinct SMS outcomes', async ({ page }) => {
+test('4A: clean labels on Reports, retired trial banner (CR-012), New lease drawer, and distinct SMS outcomes', async ({ page }) => {
   await setupFixture(page, 'reports', {
     trialBannerContact: 'Call +256 700 111 222 to continue your plan.',
     smsStatus: 'queued',
   });
-  await expect(page.getByText(/Your Starter free trial ends on .*Call \+256 700 111 222 to continue your plan\./)).toBeVisible();
+  await expect(page.locator('.lease-trial-banner')).toHaveCount(0);
   await expect(page.getByText('2 buildings · 6 rooms')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Ownership-share attribution' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText(/R-0[468]/);
