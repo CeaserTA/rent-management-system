@@ -12,6 +12,24 @@ source "$root/shared/deploy.env"
 [[ -n "${MARIADB_MIGRATION_URL:-}" && -n "${VERPEX_DATABASE:-}" ]]
 node -e 'const u=new URL(process.env.MARIADB_MIGRATION_URL); if(decodeURIComponent(u.pathname.slice(1))!==process.env.VERPEX_DATABASE) process.exit(1)'
 mkdir -p "$root/backups"
+# Prune old releases (keep only the currently active release and this new release) and npm cache before installing to prevent disk quota exhaustion (EDQUOT -122).
+active_release=""
+if [[ -L "$root/current" || -d "$root/current" ]]; then
+  active_release="$(realpath "$root/current" 2>/dev/null || true)"
+fi
+for dir in "$root/releases"/*; do
+  [[ -d "$dir" ]] || continue
+  dir_real="$(realpath "$dir" 2>/dev/null || continue)"
+  if [[ "$dir_real" != "$release" && "$dir_real" != "$active_release" ]]; then
+    rm -rf "$dir"
+  fi
+done
+rm -rf "$HOME/.npm/_cacache" "$HOME/.npm/_logs" 2>/dev/null || true
+# Keep the 10 most recent database backups
+mapfile -t old_backups < <(ls -1t "$root/backups"/*.sql.gz 2>/dev/null | tail -n +11 || true)
+if [[ "${#old_backups[@]}" -gt 0 ]]; then
+  rm -f "${old_backups[@]}"
+fi
 test -r "$root/shared/backup.cnf"
 mysqldump --defaults-extra-file="$root/shared/backup.cnf" --single-transaction --routines --triggers \
   --databases "$VERPEX_DATABASE" | gzip > "$root/backups/$(basename "$release").sql.gz"
