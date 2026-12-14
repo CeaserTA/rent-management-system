@@ -457,8 +457,12 @@ test('4A: clean labels on Reports, retired trial banner (CR-012), New lease draw
     smsStatus: 'queued',
   });
   await expect(page.locator('.lease-trial-banner')).toHaveCount(0);
-  await expect(page.getByText('2 buildings · 6 rooms')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Ownership-share attribution' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Accounting overview' })).toBeVisible();
+  const cashSummary = page.getByRole('region', { name: 'Portfolio and cash summary' });
+  await expect(cashSummary.getByText('6', { exact: true })).toBeVisible();
+  await expect(cashSummary.getByText('4 with active leases, 2 vacant')).toBeVisible();
+  const ownership = page.getByRole('region', { name: 'Ownership summary' });
+  await expect(ownership.getByText(/Grace Landlord/)).toBeVisible();
   await expect(page.locator('body')).not.toContainText(/R-0[468]/);
 
   await page.goto('/connected#notifications');
