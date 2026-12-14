@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { businessDate } from './property-contracts.js';
 
 const isoDate = z
   .string()
@@ -96,19 +97,40 @@ export const issuedReportListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional().default(50),
 });
 
+export const essentialReportTypes = [
+  'rent_roll',
+  'receivables_aging',
+  'profit_and_loss',
+  'deposit_liability',
+  'tax_summary',
+  'ownership_share_summary',
+  'occupancy_utilization',
+  'vacancy_turnover',
+  'lease_expiration',
+  'maintenance_cost_roi',
+] as const;
+
+export const essentialReportQuery = z.object({
+  reportType: z.enum(essentialReportTypes),
+  periodStart: businessDate.optional(),
+  periodEnd: businessDate.optional(),
+  propertyId: z.uuid().optional(),
+}).strict();
+
+export type EssentialReportQuery = z.infer<typeof essentialReportQuery>;
+
 export const exportReportQuery = z.object({
   reportType: z.enum([
     'monthly_landlord_summary',
-    'ownership_share_summary',
-    'tax_summary',
+    ...essentialReportTypes,
     'property_performance',
     'expenses',
     'overdue_invoices',
     'audit_history',
   ]),
   format: z.enum(['csv', 'pdf']),
-  periodStart: isoDate.optional(),
-  periodEnd: isoDate.optional(),
+  periodStart: businessDate.optional(),
+  periodEnd: businessDate.optional(),
   propertyId: z.string().uuid().optional(),
   partyId: z.string().uuid().optional(),
   currency: z.string().trim().length(3).optional(),

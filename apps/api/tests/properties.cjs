@@ -696,12 +696,22 @@ test('OWN-008 ACC-008 FILE-003 PROP-012 LP-16/17: explicit co-owner property rea
   );
   assert.equal((await request(prop(), { token: coowner.token })).data.items.length, 1);
 });
+const reservationTenantId = crypto.randomUUID();
 test('PROP-009 PROP-011 LP-16/17: concurrent reservations cannot overlap; derived vacancy cannot be overridden', async () => {
+  await admin.query(
+    "INSERT INTO protected_resources(id,account_id,parent_kind,display_name,access_class) VALUES($1,$2,'tenant','Reservation tenant','staff')",
+    [reservationTenantId, account],
+  );
+  await admin.query(
+    "INSERT INTO tenants(id,account_id,resource_id,full_name,email,preferred_channel,language) VALUES($1,$2,$1,'Reservation tenant','hold@example.invalid','email','en')",
+    [reservationTenantId, account],
+  );
   const body = {
     startOn: when(),
     endExclusive: when(5),
     expiresAt: new Date(Date.now() + 3600000).toISOString(),
     reason: 'Synthetic occupancy hold',
+    tenantId: reservationTenantId,
   };
   const results = await Promise.all([
     command(prop() + '/' + primary.id + '/units/' + unit.id + '/reservations', body),
@@ -788,6 +798,7 @@ test('PROP-009 PROP-011 AUD-004 LP-17: real expiry projects vacancy and is swept
     endExclusive: when(2),
     expiresAt: new Date(Date.now() + 1800).toISOString(),
     reason: 'Synthetic short hold',
+    tenantId: reservationTenantId,
   };
   const made = await command(path, body);
   assert.equal(made.status, 201, JSON.stringify(made));

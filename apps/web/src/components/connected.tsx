@@ -27,6 +27,7 @@ import type { Lease } from '@/lib/leases-client';
 import { formatDate } from '@/lib/display';
 import { NotificationsWorkspace } from './notifications-workspace';
 import { AccountingReportsWorkspace } from './reports-workspace';
+import { EssentialReportsWorkspace } from './essential-reports-workspace';
 import {
   Building2,
   FileText,
@@ -44,8 +45,8 @@ import {
   type ConnectedFile,
   type ConnectedUser,
 } from '@/lib/foundation-client';
-import { Alert, Badge, Button, Card, DataTable, Field, FileUploadBox, KV, LogoutConfirmDialog, PageHeading, Select } from './ui';
-import { formatDateTime, formatEnumLabel } from '@/lib/display';
+import { Alert, Badge, Button, Card, DataTable, Field, FileUploadBox, LogoutConfirmDialog, PageHeading, Select } from './ui';
+import { formatEnumLabel } from '@/lib/display';
 type Foundation = Awaited<ReturnType<typeof foundationClient.foundation>>;
 export function ConnectedWorkspace() {
   const router = useRouter(),
@@ -123,7 +124,6 @@ export function ConnectedWorkspace() {
       }[]
     >([]),
     [files, setFiles] = useState<ConnectedFile[]>([]),
-    [sessions, setSessions] = useState<Awaited<ReturnType<typeof foundationClient.sessions>>>([]),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(''),
     [parent, setParent] = useState(''),
@@ -156,9 +156,19 @@ export function ConnectedWorkspace() {
           } else throw e;
         }
         if (!current) return;
+        if (!data.contexts.length) {
+          setSigningOut(true);
+          try {
+            await foundationClient.signOut();
+          } catch {
+            // Clear the local session even if the logout request fails.
+          } finally {
+            if (current) router.replace('/login?access=required');
+          }
+          return;
+        }
         setUser(data.user);
         setContexts(data.contexts);
-        setSessions(await foundationClient.sessions());
         if (data.activeContext) {
           const selected = data.contexts.find((c) => c.contextId === data.activeContext!.contextId);
           if (selected) await select(selected);
@@ -329,7 +339,7 @@ export function ConnectedWorkspace() {
       return true;
     }
     if (sec === 'overview' || sec === 'settings') return true;
-    if (sec === 'users' || sec === 'team' || sec === 'audit') return false;
+    if (sec === 'users' || sec === 'audit') return false;
     if (sec === 'properties' || sec === 'rooms') {
       return activePermissions.has('properties.read') || activePermissions.has('properties.manage');
     }
@@ -413,7 +423,7 @@ export function ConnectedWorkspace() {
     />
   );
   const content = (<>
-        {!isLandlord && <>
+        {!isLandlord && (active?.contextType === 'tenant' || contexts.some((context) => context.contextType === 'tenant')) && <>
         <PageHeading
           eyebrow="NDARU RENTALS"
           title={user ? 'Welcome, ' + user.displayName + '.' : 'Your account'}
@@ -437,7 +447,7 @@ export function ConnectedWorkspace() {
           <>
 
             {isLandlord && busy && <p role="status">Opening your account…</p>}
-            {isLandlord && !active && !busy && <Alert>Choose an authorized landlord account from the sidebar.</Alert>}
+            {isLandlord && !active && !busy && <Alert>Your workspace could not be opened. Reload the page to try again.</Alert>}
             {isLandlord && active && section !== 'overview' && <PageHeading
               title={landlordNavigation.find((item) => item.id === section)?.label ?? 'Workspace'}
               description={active.accountName} />}
@@ -507,70 +517,29 @@ export function ConnectedWorkspace() {
               Review pending expense requests here. Invoice correction requests are available in{' '}
               <a className="text-link" href="/connected#invoices" onClick={(event) => { event.preventDefault(); navigate('invoices'); }}>Invoices</a>.
             </Alert>}
-            {!isLandlord && <Card className="connected-context">
-              <Field label="Authorized landlord account">
-                <Select
-                  disabled={busy}
-                  value={active?.contextId ?? ''}
-                  onChange={(e) => {
-                    const c = contexts.find((x) => x.contextId === e.target.value);
-                    if (c) void select(c);
-                  }}
-                >
-                  <option value="">Choose an account</option>
-                  {contexts.map((c) => (
-                    <option key={c.contextId} value={c.contextId}>
-                      {c.accountName} · {c.role}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              {!contexts.length && (
-                <p className="muted">
-                  This sign-in has no landlord or tenant access yet. Platform administration does
-                  not automatically give access to a landlord’s records.
-                </p>
-              )}
-            </Card>}
+            {!isLandlord && contexts.filter((context) => context.contextType === 'tenant').length > 1 && (
+              <Card>
+                <Field label="Tenancy">
+                  <Select
+                    disabled={busy}
+                    value={active?.contextId ?? ''}
+                    onChange={(event) => {
+                      const context = contexts.find((item) => item.contextId === event.target.value);
+                      if (context?.contextType === 'tenant') void select(context);
+                    }}
+                  >
+                    <option value="">Choose a tenancy</option>
+                    {contexts.filter((context) => context.contextType === 'tenant').map((context) => (
+                      <option key={context.contextId} value={context.contextId}>
+                        {context.accountName} ? {context.contextId.slice(0, 8)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </Card>
+            )}
             {active && details && !active.tenantId && visible(['settings']) && (
               <>
-                {!isLandlord && <div className="two-columns">
-                  <Card title={details.account.name} subtitle="Verified account context">
-                    <KV
-                      items={[
-                        ['Account ID', details.account.id],
-                        ['Role', details.role],
-                        ['Default currency', details.account.currency],
-                        ['Timezone', details.account.timezone],
-                      ]}
-                    />
-                  </Card>
-                  <Card title="Connection status">
-                    <KV
-                      items={[
-                        ['Database', <Badge key="db">Connected</Badge>],
-                        [
-                          'Queue',
-                          <Badge key="queue" tone={details.services.queue ? 'green' : 'amber'}>
-                            {details.services.queue ? 'Connected' : 'Configuration pending'}
-                          </Badge>,
-                        ],
-                        [
-                          'Private storage',
-                          details.services.storageDriver === 'local'
-                            ? 'Local development storage'
-                            : 'S3-compatible storage',
-                        ],
-                        [
-                          'Recovery delivery',
-                          details.services.recoveryTransport === 'dev-spool'
-                            ? 'Local development mailbox'
-                            : 'Configured SMTP',
-                        ],
-                      ]}
-                    />
-                  </Card>
-                </div>}
                 <Card
                   title="Private files"
                   subtitle="Files remain unavailable for download until verification and scanning succeed."
@@ -832,6 +801,15 @@ export function ConnectedWorkspace() {
                 tenantView={active.contextType === 'tenant'}
               />
             )}
+            {active?.contextType === 'membership' && visible(['reports']) && (
+              <EssentialReportsWorkspace
+                key={active.contextId + ':reports:' + selectedBuildingId}
+                accountId={active.accountId}
+                initialPropertyId={selectedBuildingId}
+                properties={resources.filter((resource) => resource.propertyRecord)
+                  .map((resource) => ({ id: resource.id, name: resource.name }))}
+              />
+            )}
             {active?.contextType === 'membership' && visible(['expenses', 'reports', 'approvals']) && (
               <AccountingReportsWorkspace
                 key={'reports:' + active.contextId + ':' + selectedBuildingId + (isLandlord ? section : '')}
@@ -844,14 +822,11 @@ export function ConnectedWorkspace() {
                 refreshVersion={propertyRefreshVersion}
               />
             )}
-            {!active?.tenantId && visible(['team', 'settings']) && (
+            {active?.contextType === 'membership' && visible(['settings']) && (
               <AccountAdministration
-                key={(active?.contextId ?? 'platform') + (isLandlord ? section : '')}
-                view={isLandlord ? section === 'settings' ? 'profile' : 'team' : 'all'}
+                key={active.contextId + section}
                 accountId={active?.accountId}
                 role={isSuperAdmin ? 'landlord' : active?.role}
-                platformPermissions={[]}
-                resources={resources}
                 onProfileChanged={() => {
                   const account = active?.accountId;
                   const contextKey = active
@@ -871,52 +846,6 @@ export function ConnectedWorkspace() {
                 }}
               />
             )}
-            {visible(['settings']) && <Card title="Your sessions">
-              <DataTable
-                search={false}
-                rows={sessions}
-                columns={[
-                  {
-                    label: 'Session',
-                    render: (s) => (
-                      <span>
-                        <strong>{s.current ? 'Current session' : 'Other session'}</strong>
-                        <small>{formatDateTime(s.createdAt)}</small>
-                      </span>
-                    ),
-                  },
-                  {
-                    label: 'Status',
-                    render: (s) => <Badge>{formatEnumLabel(s.revokedAt ? 'revoked' : 'active')}</Badge>,
-                  },
-                  {
-                    label: 'Action',
-                    render: (s) =>
-                      !s.revokedAt ? (
-                        <Button
-                          variant="danger"
-                          onClick={async () => {
-                            try {
-                              await foundationClient.revoke(s.id);
-                              if (s.current) {
-                                await signOut();
-                                return;
-                              }
-                              setSessions(await foundationClient.sessions());
-                            } catch (e) {
-                              setError((e as Error).message);
-                            }
-                          }}
-                        >
-                          Revoke
-                        </Button>
-                      ) : (
-                        'Recorded'
-                      ),
-                  },
-                ]}
-              />
-            </Card>}
           </>
         )}
   </>);
@@ -940,16 +869,6 @@ export function ConnectedWorkspace() {
     }}
     onChangePassword={async (currentPassword, newPassword) => {
       await foundationClient.changeMyPassword(currentPassword, newPassword);
-      setSessions(await foundationClient.sessions());
-    }}
-    sessions={sessions}
-    onRevokeSession={async (id, current) => {
-      await foundationClient.revoke(id);
-      if (current) {
-        await signOut();
-        return;
-      }
-      setSessions(await foundationClient.sessions());
     }}
   >
     {!allowed(section) ? (

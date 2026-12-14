@@ -1,4 +1,5 @@
 'use client';
+import { ReservationDrawer } from './reservation-drawer';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { ApiFailure, type CapacityUpgrade } from '@/lib/foundation-client';
@@ -533,6 +534,7 @@ export function PropertyWorkspace({
                                   <Button
                                     onClick={() => {
                                       setEditingUnit(u);
+                                      setEditingReservation(null);
                                       setMode('reserve');
                                     }}
                                   >
@@ -587,6 +589,7 @@ export function PropertyWorkspace({
                           empty={`No reservations for ${reservationUnit.name}.`}
                           emptyDescription="Use Reserve room above to hold this room for a prospective tenant."
                           columns={[
+                            { label: 'Reserved for', render: (r) => r.tenantName ?? 'Tenant not recorded' },
                             {
                               label: 'Dates',
                               render: (r) => (
@@ -612,6 +615,14 @@ export function PropertyWorkspace({
                               className: 'numeric',
                               render: (r) =>
                                 r.state === 'active' && selected.manage && !readOnly && selected.state !== 'archived' ? (
+                                  <div className="inline-actions">
+                                    {!r.tenantId && selected.state === 'active' && (
+                                      <Button variant="secondary" onClick={() => {
+                                        setEditingReservation(r);
+                                        setEditingUnit(reservationUnit);
+                                        setMode('reserve');
+                                      }}>Link tenant</Button>
+                                    )}
                                   <Button
                                     variant="danger"
                                     onClick={() => {
@@ -622,6 +633,7 @@ export function PropertyWorkspace({
                                   >
                                     Cancel reservation
                                   </Button>
+                                  </div>
                                 ) : (
                                   <span className="muted">Recorded</span>
                                 ),
@@ -1041,47 +1053,16 @@ export function PropertyWorkspace({
         />
       )}
       {mode === 'reserve' && selected && editingUnit && (
-        <Drawer
-          title="Reserve room"
-          description={`Place a temporary hold on ${editingUnit.name}.`}
+        <ReservationDrawer
+          accountId={accountId}
+          propertyId={selected.id}
+          unitId={editingUnit.id}
+          roomName={editingUnit.name}
+          startDate={today(selected.timezone)}
+          activeReservation={editingReservation}
           onClose={() => setMode(null)}
-        >
-          <Form
-            submit="Create reservation"
-            onCancel={() => setMode(null)}
-            onSubmit={async (f) => {
-              const note = String(f.get('reason') ?? '').trim();
-              await propertiesClient.reserve(accountId, selected.id, editingUnit.id, {
-                startOn: String(f.get('start')),
-                endExclusive: String(f.get('end')),
-                expiresAt: new Date(String(f.get('expiry'))).toISOString(),
-                reason: note || `Room ${editingUnit.name} reserved`,
-              });
-              await done(`Reservation created for ${editingUnit.name}.`);
-            }}
-          >
-            <div className="form-grid">
-              <DateInput
-                label="Reservation starts"
-                name="start"
-                required
-                defaultValue={today(selected.timezone)}
-              />
-              <DateInput
-                label="Reservation ends (exclusive)"
-                name="end"
-                required
-                placeholder="Select end date"
-              />
-            </div>
-            <Field label="Hold expires (your device time)">
-              <Input name="expiry" type="datetime-local" required />
-            </Field>
-            <Field label="Notes (optional)">
-              <Input name="reason" maxLength={500} placeholder="Optional hold details" />
-            </Field>
-          </Form>
-        </Drawer>
+          onSaved={done}
+        />
       )}
     </section>
   );

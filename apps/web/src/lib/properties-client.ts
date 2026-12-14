@@ -88,6 +88,8 @@ export type Draft = Pick<Arrangement, 'effectiveFrom' | 'effectiveTo' | 'shares'
 export type Reservation = {
   id: string;
   unitId: string;
+  tenantId: string | null;
+  tenantName: string | null;
   startOn: string;
   endExclusive: string;
   expiresAt: string;
@@ -98,7 +100,7 @@ export type Reservation = {
 export type ReservationInput = Pick<
   Reservation,
   'startOn' | 'endExclusive' | 'expiresAt' | 'reason'
->;
+> & { tenantId: string };
 export type Options = {
   landlordPartyId: string | null;
   parties: { id: string; legalName: string }[];
@@ -173,6 +175,8 @@ export const propertiesClient = {
     foundationClient.request<Reservation[]>(root(a) + '/' + p + '/units/' + u + '/reservations'),
   reserve: (a: string, p: string, u: string, input: ReservationInput) =>
     command(root(a) + '/' + p + '/units/' + u + '/reservations', input),
+  linkReservationTenant: (a: string, p: string, u: string, r: Reservation, tenantId: string) =>
+    command(root(a) + '/' + p + '/units/' + u + '/reservations/' + r.id + '/tenant', { tenantId }, r.version),
   cancel: (a: string, p: string, u: string, r: Reservation, reason: string) =>
     command(
       root(a) + '/' + p + '/units/' + u + '/reservations/' + r.id + '/cancel',

@@ -112,7 +112,7 @@ export const activationInput = z
 export const reasonInput = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
 export const reservationInput = reasonInput
   .extend({
-    tenantId: z.uuid().nullable().optional(),
+    tenantId: z.uuid(),
     startOn: businessDate,
     endExclusive: businessDate,
     expiresAt: z.iso.datetime({ offset: true }),

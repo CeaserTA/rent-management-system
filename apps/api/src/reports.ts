@@ -7,8 +7,10 @@ import { Commands } from './commands.js';
 import { bad, conflict, denied, missing } from './errors.js';
 import { accountPlan } from './plan-features.js';
 import { addDays } from './lease-schedule.js';
+import { propertyReport, receivablesAging, type ReportTable } from './essential-reports.js';
 import type { z } from 'zod';
 import type {
+  EssentialReportQuery,
   ExportReportQuery,
   IssuedReportListQuery,
   IssueReportInput,
@@ -1523,6 +1525,58 @@ export class ReportsService {
    * Authorized CSV and PDF 1.4 exports with identical account/property scope as on-screen reports.
    * Logs every export in report_exports + audit_events.
    */
+  async essentialReport(ctx: Context, query: EssentialReportQuery) {
+    const period = defaultPeriod(query);
+    return this.db.tx(async (tx) => {
+      const { propertyIds } = await this.allowedPropertyIds(tx, ctx, 'reports.read');
+      this.checkPropertyScope(propertyIds, query.propertyId);
+      return this.buildEssentialTx(tx, ctx.accountId!, propertyIds, { ...query, ...period });
+    }, ctx.accountId);
+  }
+
+  private async buildEssentialTx(
+    tx: SqlClient,
+    accountId: string,
+    propertyIds: string[] | null,
+    query: EssentialReportQuery & { periodStart: string; periodEnd: string; currency?: string; partyId?: string },
+  ): Promise<ReportTable> {
+    if (query.reportType === 'receivables_aging') {
+      const data = await this.buildOverdueTx(tx, accountId, propertyIds, query.propertyId);
+      return receivablesAging(data.items);
+    }
+    if (query.reportType === 'tax_summary') {
+      const data = await this.buildTaxSummaryTx(tx, accountId, propertyIds, query);
+      return {
+        title: 'Rental Accounting and Tax Summary',
+        description: TAX_SUMMARY_DISCLAIMER,
+        headers: [
+          'Building', 'Currency', 'Gross recognized rental income', 'Deductible authorized expenses',
+          'Non-deductible authorized expenses', 'Net rental income before tax', 'Excluded deposits held',
+        ],
+        rows: data.byProperty.map((row) => [
+          row.propertyName, row.currency, row.grossRecognizedRentalIncome, row.deductibleAuthorizedExpenses,
+          row.nonDeductibleAuthorizedExpenses, row.netRentalIncomeBeforeTax, row.excludedSecurityDepositsHeld,
+        ]),
+      };
+    }
+    if (query.reportType === 'ownership_share_summary') {
+      const data = await this.buildOwnershipShareTx(tx, accountId, propertyIds, query);
+      return {
+        title: 'Owner Statements',
+        description: 'Income and expenses attributed by effective ownership share. The attributed net is informational. Owner disbursements are not recorded.',
+        headers: [
+          'Building', 'Ownership mode', 'Effective from', 'Currency', 'Owner', 'Share (%)',
+          'Attributed income', 'Attributed expenses', 'Attributed net',
+        ],
+        rows: data.breakdowns.flatMap((building) => building.partyShares.map((share) => [
+          building.propertyName, building.ownershipMode, building.effectiveFrom, building.currency,
+          share.partyName, share.percentage, share.attributedIncome, share.attributedAuthorizedExpenses, share.attributedNetMeasure,
+        ])),
+      };
+    }
+    return propertyReport(tx, { accountId, propertyIds, ...query }, query.reportType);
+  }
+
   async exportReport(ctx: Context, query: ExportReportQuery, requestId: string = randomUUID()) {
     const { periodStart, periodEnd } = defaultPeriod(query);
     return this.db.tx(async (tx) => {
@@ -1567,65 +1621,17 @@ export class ReportsService {
           p.authorizedExpenses,
           p.collectedLessAuthorizedExpenses,
         ]);
-      } else if (query.reportType === 'ownership_share_summary') {
-        title = 'Building Ownership-Share Summary';
-        const data = await this.buildOwnershipShareTx(tx, ctx.accountId!, allowed, {
-          ...query,
-          periodStart,
-          periodEnd,
+      } else if (
+        query.reportType === 'ownership_share_summary' || query.reportType === 'tax_summary' ||
+        query.reportType === 'rent_roll' || query.reportType === 'receivables_aging' ||
+        query.reportType === 'profit_and_loss' || query.reportType === 'deposit_liability' ||
+        query.reportType === 'occupancy_utilization' || query.reportType === 'vacancy_turnover' ||
+        query.reportType === 'lease_expiration' || query.reportType === 'maintenance_cost_roi'
+      ) {
+        const report = await this.buildEssentialTx(tx, ctx.accountId!, allowed, {
+          ...query, reportType: query.reportType, periodStart, periodEnd,
         });
-        headers = [
-          'Building',
-          'Mode',
-          'Effective From',
-          'Currency',
-          'Owner Party',
-          'Share %',
-          'Attributed Income',
-          'Attributed Auth Expenses',
-          'Attributed Net Measure',
-        ];
-        for (const b of data.breakdowns) {
-          for (const s of b.partyShares) {
-            rows.push([
-              b.propertyName,
-              b.ownershipMode,
-              b.effectiveFrom,
-              b.currency,
-              s.partyName,
-              s.percentage,
-              s.attributedIncome,
-              s.attributedAuthorizedExpenses,
-              s.attributedNetMeasure,
-            ]);
-          }
-        }
-      } else if (query.reportType === 'tax_summary') {
-        title = 'Rental Accounting & Tax Summary';
-        disclaimer = TAX_SUMMARY_DISCLAIMER;
-        const data = await this.buildTaxSummaryTx(tx, ctx.accountId!, allowed, {
-          ...query,
-          periodStart,
-          periodEnd,
-        });
-        headers = [
-          'Building',
-          'Currency',
-          'Gross Recognized Rental Income',
-          'Deductible Authorized Expenses',
-          'Non-Deductible Auth Expenses',
-          'Net Rental Income Before Tax',
-          'Excluded Deposits Held',
-        ];
-        rows = data.byProperty.map((p) => [
-          p.propertyName,
-          p.currency,
-          p.grossRecognizedRentalIncome,
-          p.deductibleAuthorizedExpenses,
-          p.nonDeductibleAuthorizedExpenses,
-          p.netRentalIncomeBeforeTax,
-          p.excludedSecurityDepositsHeld,
-        ]);
+        ({ title, headers, rows, description: disclaimer } = report);
       } else if (query.reportType === 'property_performance') {
         title = 'Building Performance & Occupancy Report';
         const data = await this.buildPerformanceTx(tx, ctx.accountId!, allowed, {

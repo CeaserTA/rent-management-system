@@ -1346,7 +1346,7 @@ export function LeaseForm({
   );
 }
 
-function NewLeaseTenant({ onCancel, onSave }: { onCancel: () => void; onSave: (input: TenantInput) => Promise<void> }) {
+export function NewLeaseTenant({ onCancel, onSave }: { onCancel: () => void; onSave: (input: TenantInput) => Promise<void> }) {
   return (
     <Drawer title="Add new tenant" description="Enter the tenant’s full name and at least one contact (phone number or email)." onClose={onCancel}>
       <Form

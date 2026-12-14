@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Provider } from '@/components/store';
 import './globals.css';
 export const metadata: Metadata = {
   title: 'Ndaru Rentals',
@@ -10,7 +9,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
-        <Provider>{children}</Provider>
+        {children}
       </body>
     </html>
   );

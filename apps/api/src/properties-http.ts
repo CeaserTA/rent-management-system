@@ -229,6 +229,18 @@ export class PropertiesController {
       r.requestId,
     );
   }
+  @Post(':propertyId/units/:unitId/reservations/:reservationId/tenant') @HttpCode(200) linkReservationTenant(
+    @Req() r: R,
+    @Param('propertyId') p: string,
+    @Param('unitId') u: string,
+    @Param('reservationId') v: string,
+    @Body() input: unknown,
+  ) {
+    const { tenantId } = parse(z.object({ tenantId: z.uuid() }).strict(), input);
+    return this.svc.properties.linkReservationTenant(
+      r.context, id(p), id(u), id(v), tenantId, version(r), key(r), r.requestId,
+    );
+  }
   @Post(':propertyId/units/:unitId/reservations/:reservationId/cancel') @HttpCode(200) cancel(
     @Req() r: R,
     @Param('propertyId') p: string,

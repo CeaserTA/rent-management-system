@@ -5958,20 +5958,6 @@ tr.row-selected td:first-child {
 .field-has-error textarea {
   border-color: #d92d20;
 }
-.report-advanced-panel {
-  border: 1px solid var(--line, #dbe5e7);
-  border-radius: 10px;
-  padding: 12px 16px;
-  background: #f9fbfb;
-}
-.report-advanced-panel summary {
-  cursor: pointer;
-  font-weight: 600;
-  color: #365057;
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-}
 /* Round 2 Part 3: Rooms table sorting and responsive layout */
 .rooms-sort-btn {
   display: inline-flex;
@@ -6318,3 +6304,28 @@ tr.row-selected td:first-child {
   border-color: #a7dfd0;
   color: #0b6b53;
 }
+
+.accounting-summary-body {
+  display: grid;
+  gap: 24px;
+  padding: 22px clamp(14px, 2vw, 24px) 24px;
+}
+.accounting-summary-section { min-width: 0; }
+.accounting-summary-section h4 { margin: 0 0 6px; font-size: 1rem; }
+.accounting-summary-section > p { margin: 0 0 14px; color: var(--muted); }
+.accounting-summary-section .table-scroll { border: 1px solid var(--line); border-radius: 10px; }
+.accounting-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+.accounting-metrics > div {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f6f9f9;
+}
+.accounting-metrics dt,
+.accounting-metrics small { color: var(--muted); font-size: .8rem; }
+.accounting-metrics dd { margin: 3px 0; font-size: 1.25rem; font-weight: 650; }

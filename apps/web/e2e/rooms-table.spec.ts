@@ -141,7 +141,9 @@ async function setupRooms(
       [root + '/foundation']: { account, role: 'landlord', services: {} },
       [root + '/foundation/resources']: [],
       [root + '/files']: [],
-      [root + '/leases/capabilities']: { readLeases: true, createLease: true },
+      [root + '/leases/options']: { units: [], tenants: [{ id: 'tenant-1', fullName: 'Amina Tenant' }], nextUnit: null, nextTenant: null },
+    [root + '/tenants/capabilities']: { createTenant: true },
+    [root + '/leases/capabilities']: { readLeases: true, createLease: true },
       [root + '/leases']: { items: [], nextAfter: null },
     };
     return reply(responses[path] ?? null);
@@ -246,4 +248,30 @@ test('Part 3: room menu offers Continue lease, Assign tenant, Unassign tenant, C
 
   await page.getByRole('button', { name: 'Actions for Shop 1' }).click();
   await expect(page.getByRole('menuitem', { name: /^Unassign tenant/ })).toBeVisible();
+});
+
+test('room reservations require a tenant and older active holds can be linked', async ({ page }) => {
+  const { createdPayloads } = await setupRooms(page);
+  await page.getByRole('button', { name: 'Actions for A-101' }).click();
+  await page.getByRole('menuitem', { name: /^Reserve room/ }).click();
+  const createDialog = page.getByRole('dialog', { name: 'Reserve room' });
+  await createDialog.getByLabel('Find a tenant').fill('Amina');
+  const tenant = createDialog.getByLabel('Reserved for');
+  await expect(tenant).toHaveValue('');
+  await expect(tenant).toHaveAttribute('required', '');
+  await tenant.selectOption('tenant-1');
+  await createDialog.locator('input[name="start"]').fill('2027-12-10');
+  await createDialog.locator('input[name="end"]').fill('2027-12-20');
+  await createDialog.locator('input[name="expiry"]').fill('2027-12-09T12:00');
+  await createDialog.getByRole('button', { name: 'Create reservation' }).click();
+  await expect.poll(() => createdPayloads.find(({ path }) => path.endsWith('/r-1/reservations'))?.body.tenantId).toBe('tenant-1');
+
+  await page.getByRole('button', { name: 'Actions for A-101' }).click();
+  await page.getByRole('menuitem', { name: /^View reservations/ }).click();
+  await expect(page.getByText('Tenant not recorded')).toBeVisible();
+  await page.getByRole('button', { name: 'Link tenant', exact: true }).click();
+  const linkDialog = page.getByRole('dialog', { name: 'Link reservation tenant' });
+  await linkDialog.getByLabel('Reserved for').selectOption('tenant-1');
+  await linkDialog.getByRole('button', { name: 'Link tenant', exact: true }).click();
+  await expect.poll(() => createdPayloads.find(({ path }) => path.endsWith('/res-1/tenant'))?.body.tenantId).toBe('tenant-1');
 });

@@ -644,47 +644,19 @@ test('REP-001 REP-003 REP-004 REP-005 REP-006 LP-39: dashboard, performance, ove
   assert(tb.data.items.length >= 2);
 });
 
-test('R-06 LP-38: issued reports are immutable and corrections append linked revisions', async () => {
-  const today = new Date();
-  const y = today.getUTCFullYear();
-  const m = String(today.getUTCMonth() + 1).padStart(2, '0');
-  const lastDay = new Date(Date.UTC(y, today.getUTCMonth() + 1, 0)).getUTCDate();
-  const periodStart = `${y}-${m}-01`;
-  const periodEnd = `${y}-${m}-${String(lastDay).padStart(2, '0')}`;
-
-  const v1 = await cmd('/accounts/' + account + '/reports/issued', {
+test('LP-38: saving new locked report copies is retired', async () => {
+  const endpoint = '/accounts/' + account + '/reports/issued';
+  const before = await request(endpoint, { token: owner.token });
+  assert.equal(before.status, 200);
+  const result = await cmd(endpoint, {
     reportType: 'ownership_share_summary',
-    periodStart,
-    periodEnd,
+    periodStart: '2026-01-01',
+    periodEnd: '2026-01-31',
     propertyId: jointProperty.id,
   });
-  assert.equal(v1.status, 201, JSON.stringify(v1));
-  assert.equal(v1.data.revisionNumber, 1);
-  assert.equal(v1.data.revisionOfId, null);
-  assert.equal(v1.data.snapshotSha256.length, 64);
-
-  // Verify DB-level immutability trigger rejects UPDATE on issued_reports
-  await assert.rejects(
-    admin.query("UPDATE issued_reports SET disclaimer='tampered' WHERE id=$1", [v1.data.id]),
-  );
-
-  // Create linked revision v2
-  const v2 = await cmd('/accounts/' + account + '/reports/issued', {
-    reportType: 'ownership_share_summary',
-    periodStart,
-    periodEnd,
-    propertyId: jointProperty.id,
-    revisionOfId: v1.data.id,
-    supersedesReason: 'Re-issued after late expense confirmation',
-  });
-  assert.equal(v2.status, 201, JSON.stringify(v2));
-  assert.equal(v2.data.revisionNumber, 2);
-  assert.equal(v2.data.revisionOfId, v1.data.id);
-
-  // Original v1 remains preserved
-  const fetchV1 = await request('/accounts/' + account + '/reports/issued/' + v1.data.id, { token: owner.token });
-  assert.equal(fetchV1.status, 200);
-  assert.equal(fetchV1.data.revisionNumber, 1);
+  assert.equal(result.status, 410, JSON.stringify(result));
+  const after = await request(endpoint, { token: owner.token });
+  assert.deepEqual(after.data, before.data);
 });
 
 test('REP-010 REP-011 R-03 R-10 LP-39: CSV and PDF exports work, log audit/history, and enforce co-owner property scope', async () => {

@@ -16,14 +16,15 @@ import type { Request, Response } from 'express';
 import type { Context } from './auth.js';
 import type { Services } from './http.js';
 import { parse, uuid } from './contracts.js';
+import { gone } from './errors.js';
 import {
   createExpenseInput,
   expenseDecisionInput,
   expenseListQuery,
   expenseReverseInput,
   exportReportQuery,
+  essentialReportQuery,
   issuedReportListQuery,
-  issueReportInput,
   reportPeriodQuery,
   dashboardTasksQuery,
 } from './reports-contracts.js';
@@ -126,6 +127,12 @@ export class ExpensesController {
 export class ReportsController {
   constructor(@Inject('FOUNDATION') readonly svc: Services) {}
 
+  @Get('essential')
+  essential(@Param('accountId') accountId: string, @Req() req: HttpRequest, @Query() query: unknown) {
+    uuid(accountId);
+    return this.svc.reports.essentialReport(req.context, parse(essentialReportQuery, query));
+  }
+
   @Get('dashboard')
   dashboard(
     @Param('accountId') accountId: string,
@@ -203,20 +210,8 @@ export class ReportsController {
   }
 
   @Post('issued')
-  @HttpCode(201)
-  issueReport(
-    @Param('accountId') accountId: string,
-    @Req() req: HttpRequest,
-    @Body() body: unknown,
-    @Headers('idempotency-key') key: string,
-  ) {
-    uuid(accountId);
-    return this.svc.reports.issueReport(
-      req.context,
-      parse(issueReportInput, body),
-      key ?? '',
-      req.requestId,
-    );
+  issueReport() {
+    throw gone('Saving locked report copies has been retired.');
   }
 
   @Get('issued')

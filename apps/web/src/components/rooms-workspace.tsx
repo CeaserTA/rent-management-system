@@ -14,6 +14,7 @@ import {
 import { leasesClient, type LeaseDetail, type LeaseInput, type LeaseOptions } from '@/lib/leases-client';
 import { tenantsClient } from '@/lib/tenants-client';
 import { LeaseForm } from './lease-workspace';
+import { ReservationDrawer } from './reservation-drawer';
 import { UnassignTenantDrawer } from './unassign-tenant-flow';
 import {
   formatDate,
@@ -30,7 +31,6 @@ import {
   Button,
   Card,
   DataTable,
-  DateInput,
   Drawer,
   Empty,
   Field,
@@ -139,6 +139,7 @@ export function RoomsWorkspace({
     | 'details'
     | 'reserve'
     | 'reservations'
+    | 'link-reservation-tenant'
     | 'delete'
     | 'cancel-reservation'
     | 'assign'
@@ -251,6 +252,12 @@ export function RoomsWorkspace({
       setSortDir('asc');
     }
     setPage(1);
+  }
+
+  function openReservationEditor(room: RoomRecord, reservation?: Reservation) {
+    setActiveRoom(room);
+    setActiveReservation(reservation ?? null);
+    setMode(reservation ? 'link-reservation-tenant' : 'reserve');
   }
 
   async function openReservations(room: RoomRecord) {
@@ -442,10 +449,7 @@ export function RoomsWorkspace({
       items.push({
         label: 'Reserve room',
         description: 'Place a temporary hold on this room',
-        onSelect: () => {
-          setActiveRoom(room);
-          setMode('reserve');
-        },
+        onSelect: () => void openReservationEditor(room),
       });
     }
 
@@ -1048,48 +1052,17 @@ export function RoomsWorkspace({
         />
       )}
 
-      {mode === 'reserve' && activeRoom && (
-        <Drawer
-          title="Reserve room"
-          description={`Place a temporary hold on ${activeRoom.name} (${activeRoom.propertyName}).`}
+      {(mode === 'reserve' || mode === 'link-reservation-tenant') && activeRoom && (
+        <ReservationDrawer
+          accountId={accountId}
+          propertyId={activeRoom.propertyId}
+          unitId={activeRoom.id}
+          roomName={activeRoom.name}
+          startDate={todayInTimezone(activeRoom.propertyTimezone)}
+          activeReservation={activeReservation}
           onClose={() => setMode(null)}
-        >
-          <Form
-            submit="Create reservation"
-            onCancel={() => setMode(null)}
-            onSubmit={async (f) => {
-              const note = String(f.get('reason') ?? '').trim();
-              await propertiesClient.reserve(accountId, activeRoom.propertyId, activeRoom.id, {
-                startOn: String(f.get('start')),
-                endExclusive: String(f.get('end')),
-                expiresAt: new Date(String(f.get('expiry'))).toISOString(),
-                reason: note || `Room ${activeRoom.name} reserved`,
-              });
-              await afterMutation(`Reservation created for ${activeRoom.name}.`);
-            }}
-          >
-            <div className="form-grid">
-              <DateInput
-                label="Reservation starts"
-                name="start"
-                required
-                defaultValue={todayInTimezone(activeRoom.propertyTimezone)}
-              />
-              <DateInput
-                label="Reservation ends (exclusive)"
-                name="end"
-                required
-                placeholder="Select end date"
-              />
-            </div>
-            <Field label="Hold expires (your device time)">
-              <Input name="expiry" type="datetime-local" required />
-            </Field>
-            <Field label="Notes (optional)">
-              <Input name="reason" maxLength={500} placeholder="Optional hold details" />
-            </Field>
-          </Form>
-        </Drawer>
+          onSaved={afterMutation}
+        />
       )}
 
       {mode === 'reservations' && activeRoom && (
@@ -1105,6 +1078,7 @@ export function RoomsWorkspace({
             empty={`No reservations for ${activeRoom.name}.`}
             emptyDescription="Use Reserve room from the room menu to hold this room for a prospective tenant."
             columns={[
+              { label: 'Reserved for', render: (r) => r.tenantName ?? 'Tenant not recorded' },
               {
                 label: 'Dates',
                 render: (r) => (
@@ -1122,6 +1096,12 @@ export function RoomsWorkspace({
                 className: 'numeric',
                 render: (r) =>
                   r.state === 'active' && activeRoom.manage && !readOnly ? (
+                    <div className="inline-actions">
+                      {!r.tenantId && (
+                        <Button variant="secondary" onClick={() => void openReservationEditor(activeRoom, r)}>
+                          Link tenant
+                        </Button>
+                      )}
                     <Button
                       variant="danger"
                       onClick={() => {
@@ -1131,6 +1111,7 @@ export function RoomsWorkspace({
                     >
                       Cancel reservation
                     </Button>
+                    </div>
                   ) : null,
               },
             ]}

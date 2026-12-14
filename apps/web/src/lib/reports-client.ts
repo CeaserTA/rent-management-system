@@ -102,18 +102,6 @@ export interface TaxSummaryReport {
   }>;
 }
 
-export interface IssuedReportItem {
-  id: string;
-  reportType: string;
-  periodStart: string;
-  periodEnd: string;
-  currency: string;
-  revisionNumber: number;
-  revisionOfId: string | null;
-  snapshotSha256: string;
-  issuedAt: string;
-}
-
 function buildQuery(params: Record<string, string | undefined>) {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
@@ -123,7 +111,16 @@ function buildQuery(params: Record<string, string | undefined>) {
   return s ? '?' + s : '';
 }
 
+export type ReportTable = {
+  title: string;
+  description: string;
+  headers: string[];
+  rows: (string | number | null)[][];
+};
+
 export const reportsClient = {
+  essential: (accountId: string, filters: { reportType: string; propertyId?: string; periodStart?: string; periodEnd?: string }) =>
+    foundationClient.request<ReportTable>(`/accounts/${accountId}/reports/essential${buildQuery(filters)}`),
   rentalSummary: (accountId: string, periodStart: string, periodEnd: string) =>
     foundationClient.request<RentalSummary>(`/accounts/${accountId}/reports/rental-summary${buildQuery({ periodStart, periodEnd })}`),
   async listExpenses(accountId: string, filters: { propertyId?: string; status?: string } = {}) {
@@ -199,31 +196,6 @@ export const reportsClient = {
     return foundationClient.request<TaxSummaryReport>(
       `/accounts/${accountId}/reports/tax-summary${buildQuery({ periodStart, periodEnd, propertyId })}`,
     );
-  },
-
-  async listIssued(accountId: string) {
-    const res = await foundationClient.request<{ items: IssuedReportItem[] }>(
-      `/accounts/${accountId}/reports/issued`,
-    );
-    return res.items ?? [];
-  },
-
-  async issueReport(
-    accountId: string,
-    payload: {
-      reportType: 'monthly_landlord_summary' | 'ownership_share_summary' | 'tax_summary' | 'property_performance';
-      periodStart: string;
-      periodEnd: string;
-      propertyId?: string | null;
-      revisionOfId?: string | null;
-      supersedesReason?: string | null;
-    },
-  ) {
-    return foundationClient.request<IssuedReportItem>(`/accounts/${accountId}/reports/issued`, {
-      method: 'POST',
-      headers: { 'Idempotency-Key': crypto.randomUUID() },
-      body: JSON.stringify(payload),
-    });
   },
 
   async exportFile(

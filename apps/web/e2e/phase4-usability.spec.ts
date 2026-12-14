@@ -369,7 +369,7 @@ test('LP-11: sidebar lists the requested groups, opens Rooms and finds previous 
   await expect(workspace.getByRole('link')).toHaveText(['Dashboard', 'Buildings', 'Rooms', 'Tenants', 'Leases']);
   await expect(property.getByRole('link')).toHaveText(['Buildings', 'Rooms']);
   await expect(finances.getByRole('link')).toHaveText(['Invoices', 'Cash records', 'Deposits', 'Expenses']);
-  await expect(management.getByRole('link')).toHaveText(['Reports', 'Notifications', 'Users', 'Team & access', 'Activity & audit', 'Settings']);
+  await expect(management.getByRole('link')).toHaveText(['Reports', 'Notifications', 'Users', 'Activity & audit', 'Settings']);
   await expect(nav.getByRole('link', { name: 'Move-outs' })).toHaveCount(0);
 
   await property.getByRole('link', { name: 'Rooms' }).click();

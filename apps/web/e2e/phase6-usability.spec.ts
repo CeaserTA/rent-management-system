@@ -196,7 +196,7 @@ test('6: Lease ends on converts inclusive date to exclusive on submit and displa
   expect((leasePost?.body as { endExclusive?: string }).endExclusive).toBe('2027-01-01');
 });
 
-test('6: Plain-language labels on Invoices, Deposits, Move-out, Reports Advanced, and Private files', async ({ page }) => {
+test('6: Plain-language labels on Invoices, Deposits, Move-out, Accounting overview, and Private files', async ({ page }) => {
   await setupPhase6(page, 'invoices');
   await expect(page.getByRole('columnheader', { name: 'Amount due' })).toBeVisible();
   await expect(page.locator('table').getByText('Nothing to pay')).toBeVisible();
@@ -205,11 +205,9 @@ test('6: Plain-language labels on Invoices, Deposits, Move-out, Reports Advanced
   await expect(page.getByLabel('Deposit entry').locator('option[value="deduction"]')).toHaveText('Deduct from deposit');
 
   await page.goto('/connected#reports');
-  // Snapshot button and checksum are inside Advanced (collapsed initially)
-  await expect(page.getByRole('button', { name: 'Save a locked copy of this report' })).toBeHidden();
-  await page.locator('details.report-advanced-panel summary').click();
-  await expect(page.getByRole('button', { name: 'Save a locked copy of this report' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Copy checksum' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Accounting overview' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download summaries' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save a locked copy of this report' })).toHaveCount(0);
 
   await page.goto('/connected#settings');
   await expect(page.getByText('Blocked: virus found')).toBeVisible();

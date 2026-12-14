@@ -31,7 +31,9 @@ const unitColumns =
 const arrangementColumns =
   'id,effective_from::text AS "effectiveFrom",effective_to::text AS "effectiveTo",state,version,activated_at AS "activatedAt"';
 const reserveColumns =
-  'id,unit_id AS "unitId",start_on::text AS "startOn",end_exclusive::text AS "endExclusive",expires_at AS "expiresAt",CASE WHEN state=\'active\' AND expires_at<=now() THEN \'expired\' ELSE state END AS state,reason,version';
+  `r.id,r.unit_id AS "unitId",r.tenant_id AS "tenantId",t.full_name AS "tenantName",
+   r.start_on::text AS "startOn",r.end_exclusive::text AS "endExclusive",r.expires_at AS "expiresAt",
+   CASE WHEN r.state='active' AND r.expires_at<=now() THEN 'expired' ELSE r.state END AS state,r.reason,r.version`;
 const readCodes = ['properties.read', 'properties.manage', 'ownership.activate'];
 
 function propertyRecordCheck(account: string, property: string) {
@@ -1242,7 +1244,8 @@ export class PropertiesService {
         await tx.query(
           'SELECT ' +
             reserveColumns +
-            ' FROM unit_reservations WHERE account_id=$1 AND property_id=$2 AND unit_id=$3 ORDER BY start_on,id',
+            ` FROM unit_reservations r LEFT JOIN tenants t ON t.account_id=r.account_id AND t.id=r.tenant_id
+               WHERE r.account_id=$1 AND r.property_id=$2 AND r.unit_id=$3 ORDER BY r.start_on,r.id`,
           [ctx.accountId, propertyId, unitId],
         )
       ).rows;
@@ -1324,49 +1327,9 @@ export class PropertiesService {
             ).rowCount
           )
             throw bad('Ownership must cover the reservation start date.');
-          if (input.tenantId) {
-            if (
-              !(
-                await tx.query(
-                  'SELECT id FROM tenants WHERE account_id=$1 AND id=$2 AND archived_at IS NULL',
-                  [ctx.accountId, input.tenantId],
-                )
-              ).rowCount
-            )
-              throw missing();
-            await this.allow(
-              tx,
-              ctx,
-              [
-                'tenants.read',
-                'tenants.manage',
-                'tenants.identity',
-                'tenants.verify',
-                'tenants.invite',
-              ],
-              input.tenantId,
-            );
-          }
+          await this.reservationTenant(tx, ctx, input.tenantId);
           await this.expire(tx, ctx, unitId, requestId);
-          const id = randomUUID();
-          await tx.query(
-            'INSERT INTO unit_reservations(id,account_id,property_id,unit_id,start_on,end_exclusive,expires_at,reason,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-            [
-              id,
-              ctx.accountId,
-              propertyId,
-              unitId,
-              input.startOn,
-              input.endExclusive,
-              expiresAt,
-              input.reason,
-              input.tenantId ?? null,
-            ],
-          );
-          await tx.query(
-            'INSERT INTO occupancy_blocks(account_id,unit_id,reservation_id,start_on,end_exclusive) VALUES($1,$2,$3,$4,$5)',
-            [ctx.accountId, unitId, id, input.startOn, input.endExclusive],
-          );
+          const id = await this.insertReservation(tx, ctx, propertyId, unitId, input);
           return {
             data: { id, state: 'active', version: 1 },
             action: 'reservation.created',
@@ -1374,6 +1337,7 @@ export class PropertiesService {
             targetId: id,
             safeChange: {
               unitId,
+              tenantId: input.tenantId,
               startOn: input.startOn,
               endExclusive: input.endExclusive,
               expiresAt: input.expiresAt,
@@ -1385,6 +1349,74 @@ export class PropertiesService {
       ),
     );
   }
+  private async reservationTenant(tx: SqlClient, ctx: Context, tenantId: string) {
+    await this.allow(tx, ctx, ['tenants.read', 'tenants.manage', 'tenants.identity', 'tenants.verify', 'tenants.invite'], tenantId);
+    const tenant = await tx.query(
+      "SELECT id FROM tenants WHERE account_id=$1 AND id=$2 AND archived_at IS NULL AND state<>'blacklisted' FOR UPDATE",
+      [ctx.accountId, tenantId],
+    );
+    if (!tenant.rowCount) throw missing();
+  }
+
+  private async insertReservation(tx: SqlClient, ctx: Context, propertyId: string, unitId: string, input: ReservationInput) {
+    const id = randomUUID();
+    await tx.query(
+      'INSERT INTO unit_reservations(id,account_id,property_id,unit_id,start_on,end_exclusive,expires_at,reason,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [id, ctx.accountId, propertyId, unitId, input.startOn, input.endExclusive, new Date(input.expiresAt), input.reason, input.tenantId],
+    );
+    await tx.query(
+      'INSERT INTO occupancy_blocks(account_id,unit_id,reservation_id,start_on,end_exclusive) VALUES($1,$2,$3,$4,$5)',
+      [ctx.accountId, unitId, id, input.startOn, input.endExclusive],
+    );
+    return id;
+  }
+
+  async linkReservationTenant(ctx: Context, propertyId: string, unitId: string, id: string, tenantId: string, version: number, key: string, requestId: string) {
+    return this.checked(this.commands.run(
+      ctx,
+      requestId,
+      'reservations.link-tenant:' + id,
+      key,
+      { tenantId, version },
+      async (tx) => {
+        await this.scope(tx, ctx, true);
+        await this.allow(tx, ctx, ['properties.manage'], propertyId);
+      },
+      async (tx) => {
+        const property = await this.property(tx, ctx, propertyId, true);
+        if (property.state !== 'active') throw conflict('The building must be active.');
+        const row = (await tx.query(
+          `SELECT tenant_id,version,start_on::text AS "startOn",end_exclusive::text AS "endExclusive",expires_at,reason
+           FROM unit_reservations WHERE account_id=$1 AND property_id=$2 AND unit_id=$3 AND id=$4
+             AND state='active' AND expires_at>now() FOR UPDATE`,
+          [ctx.accountId, propertyId, unitId, id],
+        )).rows[0];
+        if (!row || row.tenant_id) throw conflict('Choose an active reservation without a tenant.');
+        this.version(row.version, version);
+        await this.reservationTenant(tx, ctx, tenantId);
+        await tx.query(
+          "UPDATE unit_reservations SET state='cancelled',version=version+1 WHERE account_id=$1 AND id=$2",
+          [ctx.accountId, id],
+        );
+        await tx.query(
+          "UPDATE occupancy_blocks SET block_state='cancelled' WHERE account_id=$1 AND reservation_id=$2",
+          [ctx.accountId, id],
+        );
+        const replacementId = await this.insertReservation(tx, ctx, propertyId, unitId, {
+          tenantId, startOn: row.startOn, endExclusive: row.endExclusive,
+          expiresAt: isoString(row.expires_at), reason: row.reason,
+        });
+        return {
+          data: { id: replacementId, state: 'active', version: 1 },
+          action: 'reservation.tenant_linked',
+          targetType: 'unit_reservation',
+          targetId: replacementId,
+          safeChange: { previousReservationId: id, unitId, tenantId },
+        };
+      },
+    ));
+  }
+
   async cancel(
     ctx: Context,
     propertyId: string,

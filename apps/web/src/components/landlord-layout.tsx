@@ -8,7 +8,7 @@ import {
   Search, Settings, UserRound, Users, Wallet, X,
 } from 'lucide-react';
 import type { AuthorizedContext, BuildingAssignmentScope, ConnectedUser } from '@/lib/foundation-client';
-import { Alert, Badge, Button, Drawer, Field, Input, LogoutConfirmDialog, Select } from './ui';
+import { Alert, Button, Drawer, Field, Input, LogoutConfirmDialog, Select } from './ui';
 
 export const landlordNavigation = [
   { id: 'overview', label: 'Dashboard', icon: Home, group: 'Workspace', keywords: 'home summary metrics' },
@@ -25,9 +25,8 @@ export const landlordNavigation = [
   { id: 'reports', label: 'Reports', icon: BarChart3, group: 'Management', keywords: 'accounting tax ownership exports snapshots' },
   { id: 'notifications', label: 'Notifications', icon: Bell, group: 'Management', keywords: 'more sms reminders alerts messages' },
   { id: 'users', label: 'Users', icon: Users, group: 'Management', keywords: 'more staff manager accountant super admin invite roles buildings' },
-  { id: 'team', label: 'Team & access', icon: Users, group: 'Management', keywords: 'more staff accountant assistant co-owner permissions ownership parties' },
   { id: 'audit', label: 'Activity & audit', icon: Activity, group: 'Management', keywords: 'more history log events' },
-  { id: 'settings', label: 'Settings', icon: Settings, group: 'Management', keywords: 'more profile sessions files' },
+  { id: 'settings', label: 'Settings', icon: Settings, group: 'Management', keywords: 'more profile files' },
 ] as const;
 
 export type LandlordSection = (typeof landlordNavigation)[number]['id'];
@@ -49,8 +48,6 @@ export function LandlordLayout({
   onSignOut,
   onUpdateProfile,
   onChangePassword,
-  sessions,
-  onRevokeSession,
   allowedSections,
   children,
 }: {
@@ -67,8 +64,6 @@ export function LandlordLayout({
   onSignOut: () => Promise<void>;
   onUpdateProfile?: (displayName: string) => Promise<void>;
   onChangePassword?: (currentPassword: string, newPassword: string) => Promise<void>;
-  sessions?: { id: string; createdAt: string; expiresAt: string; revokedAt: string | null; current: boolean }[];
-  onRevokeSession?: (id: string, current: boolean) => Promise<void>;
   allowedSections?: readonly LandlordSection[];
   children: ReactNode;
 }) {
@@ -417,7 +412,7 @@ export function LandlordLayout({
       {profileDrawerOpen && (
         <Drawer
           title="My profile"
-          description="Update your display name, change your password, or review your active sessions."
+          description="Update your display name or change your password."
           onClose={() => setProfileDrawerOpen(false)}
         >
           {profileError && <Alert tone="error">{profileError}</Alert>}
@@ -525,42 +520,6 @@ export function LandlordLayout({
                 Update password
               </Button>
             </form>
-          )}
-
-          {sessions && sessions.length > 0 && onRevokeSession && (
-            <div
-              className="stack"
-              style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid var(--border, #e2e8f0)' }}
-            >
-              <strong>Active sessions</strong>
-              {sessions
-                .filter((s) => !s.revokedAt)
-                .map((s) => (
-                  <div
-                    key={s.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                    }}
-                  >
-                    <span>
-                      <Badge tone={s.current ? 'green' : 'slate'}>
-                        {s.current ? 'Current session' : 'Other session'}
-                      </Badge>
-                    </span>
-                    <Button
-                      type="button"
-                      variant="danger"
-                      disabled={profileBusy}
-                      onClick={() => void onRevokeSession(s.id, s.current)}
-                    >
-                      Revoke
-                    </Button>
-                  </div>
-                ))}
-            </div>
           )}
         </Drawer>
       )}

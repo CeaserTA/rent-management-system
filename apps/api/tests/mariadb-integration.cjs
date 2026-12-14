@@ -11,6 +11,7 @@ const { AuthService } = require('../dist/src/auth.js');
 const { BillingService } = require('../dist/src/billing.js');
 const { PropertiesService } = require('../dist/src/properties.js');
 const { ReportsService } = require('../dist/src/reports.js');
+const { ExpensesService } = require('../dist/src/expenses.js');
 const { PaymentsService } = require('../dist/src/payments.js');
 const { LeasesService } = require('../dist/src/leases.js');
 const { TenantsService } = require('../dist/src/tenants.js');
@@ -131,6 +132,31 @@ mariaTest('PROP-004 OWN-009 LP-16/17: sole building setup is atomic, audited, an
     const hold = (await tx.query('SELECT tenant_id,expires_at FROM unit_reservations WHERE id=$1', [reservation.id])).rows[0];
     assert.equal(hold.tenant_id, tenantId);
     assert.equal(new Date(String(hold.expires_at).replace(' ', 'T') + 'Z').toISOString(), expiresAt);
+
+    const [visibleReservation] = await service.reservations(ctx, saved.id, unitId);
+    assert.equal(visibleReservation.tenantId, tenantId);
+    assert.equal(visibleReservation.tenantName, 'Reservation tenant');
+    await service.cancel(ctx, saved.id, unitId, reservation.id, 1, 'Replace with legacy fixture', randomUUID(), randomUUID());
+
+    const legacyId = randomUUID();
+    await tx.query(
+      'INSERT INTO unit_reservations(id,account_id,property_id,unit_id,start_on,end_exclusive,expires_at,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+      [legacyId, account.accountId, saved.id, unitId, visibleReservation.startOn, visibleReservation.endExclusive, new Date(expiresAt), 'Legacy hold'],
+    );
+    await tx.query(
+      'INSERT INTO occupancy_blocks(account_id,unit_id,reservation_id,start_on,end_exclusive) VALUES($1,$2,$3,$4,$5)',
+      [account.accountId, unitId, legacyId, visibleReservation.startOn, visibleReservation.endExclusive],
+    );
+    const linkKey = randomUUID();
+    const linked = await service.linkReservationTenant(ctx, saved.id, unitId, legacyId, tenantId, 1, linkKey, randomUUID());
+    assert.equal((await service.linkReservationTenant(ctx, saved.id, unitId, legacyId, tenantId, 1, linkKey, randomUUID())).id, linked.id);
+    const holds = await service.reservations(ctx, saved.id, unitId);
+    assert.equal(holds.find((row) => row.id === legacyId).state, 'cancelled');
+    const replacement = holds.find((row) => row.id === linked.id);
+    assert.equal(replacement.tenantId, tenantId);
+    assert.equal(replacement.startOn, visibleReservation.startOn);
+    assert.equal(replacement.endExclusive, visibleReservation.endExclusive);
+    assert.equal(replacement.state, 'active');
 
     const manual = await service.create(ctx, { ...input, name: 'Review first', autoActivateSoleOwner: false }, randomUUID(), randomUUID());
     assert.equal(manual.state, 'draft');
@@ -899,6 +925,57 @@ mariaTest('Guarded lease lifecycle, invoice/payment projections, move-out closur
       assert.equal(Number(invProj.net_allocated), 500000);
       assert.equal(Number(invProj.balance), 300000);
       assert.equal(Number(invProj.unpaid_rent), 300000);
+      const expenses = new ExpensesService({ tx: (run) => run(tx) });
+      await expenses.create(dashboardContext, {
+        propertyId, unitId, amount: 20000, expenseDate: '2026-12-01', category: 'repairs_general',
+        taxDeductible: true, vendorName: 'Fixture Repairs', description: 'Replace room latch', confirmed: true,
+      }, randomUUID(), randomUUID());
+      await expenses.create(dashboardContext, {
+        propertyId, amount: 5000, expenseDate: '2026-12-01', category: 'cleaning',
+        taxDeductible: true, vendorName: '', description: 'Common areas', confirmed: true,
+      }, randomUUID(), randomUUID());
+      const report = (reportType) => reports.essentialReport(dashboardContext, {
+        reportType, propertyId, periodStart: '2026-12-01', periodEnd: '2026-12-31',
+      });
+      const profit = await report('profit_and_loss');
+      assert.deepEqual(profit.rows[0], ['Tower 1', 'Building total', 'UGX', '500000', '25000', '475000']);
+      assert.ok(profit.rows.some((row) => row[1] === 'Unit 101' && row[4] === '20000' && row[5] === '480000'));
+      assert.ok(profit.rows.some((row) => row[1] === 'Building-level expenses' && row[4] === '5000'));
+      const maintenance = await report('maintenance_cost_roi');
+      assert.deepEqual(maintenance.rows[0], ['Tower 1', 'Building total', 'UGX', null, null, null, '500000', '20000', '480000', 4]);
+      assert.ok(maintenance.rows.some((row) => row[4] === 'Fixture Repairs' && row[5] === 'Replace room latch'));
+      const rentRoll = await report('rent_roll');
+      assert.equal(rentRoll.rows.length, 1);
+      if (localDate('Africa/Kampala') >= '2026-12-01') {
+        assert.equal(rentRoll.rows[0][3], 'Tenant One');
+        assert.equal(Number(rentRoll.rows[0][8]), localDate('Africa/Kampala') < '2027-01-01' ? 800000 : 850000);
+        assert.equal(Number(rentRoll.rows[0][9]), 300000);
+      }
+      const aging = await report('receivables_aging');
+      if (localDate('Africa/Kampala') > '2026-12-01') {
+        assert.equal(aging.rows[0][1], 'Subtotal');
+        assert.equal(aging.rows[1][4], 'INV-000001');
+        assert.equal(Number(aging.rows[1][8]), 300000);
+      }
+      const occupancy = (await report('occupancy_utilization')).rows[0];
+      assert.equal(occupancy[2], Number(occupancy[3]) + Number(occupancy[4]));
+      for (const kind of ['deposit_liability', 'lease_expiration', 'vacancy_turnover', 'tax_summary', 'ownership_share_summary']) {
+        const result = await report(kind);
+        assert.ok(result.headers.length);
+        assert.ok(result.rows.every((row) => row.length === result.headers.length));
+      }
+      const otherAccount = await createAccountFixture(tx, 'reports-isolation');
+      const otherReport = await reports.essentialReport({
+        ...otherAccount, contextId: otherAccount.membershipId, contextType: 'membership', role: 'landlord', grantVersion: 1,
+      }, { reportType: 'rent_roll', propertyId });
+      assert.deepEqual(otherReport.rows, []);
+      const csv = await reports.exportReport(dashboardContext, {
+        reportType: 'profit_and_loss', format: 'csv', propertyId, periodStart: '2026-12-01', periodEnd: '2026-12-31',
+      });
+      assert.match(csv.buffer.toString('utf8'), /Tower 1,Unit 101,UGX,500000,20000,480000/);
+      const pdf = await reports.exportReport(dashboardContext, { reportType: 'rent_roll', format: 'pdf', propertyId });
+      assert.match(pdf.buffer.toString('latin1'), /^%PDF-1.4/);
+      assert.match(pdf.buffer.toString('latin1'), /Unit 101/);
       const taskData = await dashboard();
       assert.deepEqual(taskData.setup, { buildingId: propertyId, unitAdded: true, tenantAdded: true, leaseId, paymentAdded: true });
       assert.equal(taskData.overdue.rows.length, 1);

@@ -4,14 +4,12 @@ import {
   reportsClient,
   type ConnectedExpense,
   type DashboardReport,
-  type IssuedReportItem,
   type OwnershipShareReport,
   type TaxSummaryReport,
 } from '@/lib/reports-client';
 import { Download } from 'lucide-react';
 import {
   formatDate,
-  formatDateTime,
   formatEnumLabel,
   formatMoney,
   formatPercent,
@@ -22,14 +20,12 @@ import {
   Badge,
   Button,
   Card,
-  CopyReference,
   DataTable,
   DateInput,
   DateRangeField,
   DisabledActionHint,
   Field,
   Input,
-  KV,
   Select,
 } from './ui';
 
@@ -88,7 +84,6 @@ export function AccountingReportsWorkspace({
   const [dashboard, setDashboard] = useState<DashboardReport | null>(null);
   const [shares, setShares] = useState<OwnershipShareReport | null>(null);
   const [tax, setTax] = useState<TaxSummaryReport | null>(null);
-  const [issued, setIssued] = useState<IssuedReportItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -102,16 +97,14 @@ export function AccountingReportsWorkspace({
     try {
       const propArg = filterPropertyId || undefined;
       if (includes('reports')&&(view === 'all' || view === 'reports')) {
-        const [d, sh, tx, iss] = await Promise.all([
+        const [d, sh, tx] = await Promise.all([
           reportsClient.dashboard(accountId, periodStart, periodEnd, propArg),
           includes('ownership_reports')?reportsClient.ownershipShares(accountId, periodStart, periodEnd, propArg):Promise.resolve(null),
           includes('accounting_tax')?reportsClient.taxSummary(accountId, periodStart, periodEnd, propArg):Promise.resolve(null),
-          includes('report_snapshots')?reportsClient.listIssued(accountId):Promise.resolve([]),
         ]);
         setDashboard(d);
         setShares(sh);
         setTax(tx);
-        setIssued(iss);
       }
       if (includes('expenses')&&view !== 'reports' && role !== 'coowner') {
         const expList = await reportsClient.listExpenses(accountId, { propertyId: propArg, ...(view === 'approvals' ? { status: 'pending_approval' } : {}) });
@@ -172,28 +165,6 @@ export function AccountingReportsWorkspace({
       await loadAll();
     } catch (err) {
       setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleIssueSnapshot(
-    reportType: 'monthly_landlord_summary' | 'ownership_share_summary' | 'tax_summary' | 'property_performance',
-  ) {
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      const snap = await reportsClient.issueReport(accountId, {
-        reportType,
-        periodStart,
-        periodEnd,
-        propertyId: filterPropertyId || null,
-      });
-      setMessage(`Locked report copy saved (revision ${snap.revisionNumber}).`);
-      await loadAll();
-    } catch (e) {
-      setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -366,8 +337,8 @@ export function AccountingReportsWorkspace({
       )}
 
       {includes('reports')&&(view === 'all' || view === 'reports') && <Card
-        title={view === 'all' ? 'Accounting, Tax, Ownership Shares & Exports (Live)' : 'Accounting, tax & ownership reports'}
-        subtitle="Review account summaries, issue report snapshots and download CSV or PDF reports."
+        title="Accounting overview"
+        subtitle="See rent applied to invoices, approved expenses, and how income and expenses are attributed to owners."
       >
         <div className="app-inline-form-grid">
           <DateRangeField
@@ -396,25 +367,22 @@ export function AccountingReportsWorkspace({
           </Field>
           <div className="app-inline-form-actions">
             <ActionMenu
-              label={includes('exports')?'Export':'Exports not included in plan'}
+              label="Download summaries"
               icon={<Download size={16} aria-hidden="true" />}
               disabled={busy||!includes('exports')}
               items={[
                 {
-                  label: 'Export Summary CSV',
-                  description: 'Monthly landlord summary',
+                  label: 'Financial summary (CSV)',
                   onSelect: () => void handleExport('monthly_landlord_summary', 'csv'),
                 },
                 {
-                  label: 'Export Tax PDF',
+                  label: 'Tax summary (PDF)',
                   disabled:!includes('accounting_tax'),
-                  description: includes('accounting_tax')?'Accounting and tax summary':'Not included in this plan',
                   onSelect: () => void handleExport('tax_summary', 'pdf'),
                 },
                 {
-                  label: 'Export Shares CSV',
+                  label: 'Ownership summary (CSV)',
                   disabled:!includes('ownership_reports'),
-                  description: includes('ownership_reports')?'Ownership share summary':'Not included in this plan',
                   onSelect: () => void handleExport('ownership_share_summary', 'csv'),
                 },
               ]}
@@ -422,31 +390,37 @@ export function AccountingReportsWorkspace({
           </div>
         </div>
 
+        <div className="accounting-summary-body">
         {dashboard && (
-          <div style={{ marginTop: 14 }}>
-            <h4>Portfolio & Financial Overview</h4>
-            <KV
-              items={[
-                ['Buildings / Rooms', `${dashboard.portfolio.propertiesCount} ${dashboard.portfolio.propertiesCount === 1 ? 'building' : 'buildings'} · ${dashboard.portfolio.totalUnits} rooms (${dashboard.portfolio.occupiedUnits} occupied, ${dashboard.portfolio.vacantUnits} vacant)`],
-                ['Occupancy rate', formatPercent(dashboard.portfolio.occupancyRatePercent)],
-                ['Overdue invoices', `${dashboard.overdueSummary.overdueInvoicesCount}`],
-                ...dashboard.financialByCurrency.map(
-                  (f): [string, string] => [
-                    `Totals (${f.currency})`,
-                    `Allocated ${formatMoney(f.totalAllocated, f.currency)} · Authorized expenses ${formatMoney(f.authorizedExpenses, f.currency)} · Net ${formatMoney(f.collectedLessAuthorizedExpenses, f.currency)} · Deposits held ${formatMoney(f.securityDepositsHeld, f.currency)} · Credit ${formatMoney(f.unappliedOrdinaryCredit, f.currency)}`,
-                  ],
-                ),
+          <section className="accounting-summary-section" aria-label="Portfolio and cash summary">
+            <h4>Portfolio and cash summary</h4>
+            <p>Rent and expenses use the selected period. Room counts, overdue invoices, deposits, and credit show current balances or status.</p>
+            <dl className="accounting-metrics">
+              <div><dt>Rooms</dt><dd>{dashboard.portfolio.totalUnits}</dd>
+                <small>{dashboard.portfolio.occupiedUnits} with active leases, {dashboard.portfolio.vacantUnits} vacant</small></div>
+              <div><dt>Active lease rate</dt><dd>{formatPercent(dashboard.portfolio.occupancyRatePercent)}</dd></div>
+              <div><dt>Overdue invoices now</dt><dd>{dashboard.overdueSummary.overdueInvoicesCount}</dd></div>
+            </dl>
+            <DataTable
+              search={false}
+              rows={dashboard.financialByCurrency.map((row) => ({ ...row, id: row.currency }))}
+              columns={[
+                { label: 'Currency', render: (row) => row.currency },
+                { label: 'Applied to invoices', className: 'numeric', render: (row) => formatMoney(row.totalAllocated, row.currency) },
+                { label: 'Approved expenses', className: 'numeric', render: (row) => formatMoney(row.authorizedExpenses, row.currency) },
+                { label: 'Net after expenses', className: 'numeric', render: (row) => <strong>{formatMoney(row.collectedLessAuthorizedExpenses, row.currency)}</strong> },
+                { label: 'Deposits held now', className: 'numeric', render: (row) => formatMoney(row.securityDepositsHeld, row.currency) },
+                { label: 'Unused credit now', className: 'numeric', render: (row) => formatMoney(row.unappliedOrdinaryCredit, row.currency) },
               ]}
+              empty="No financial activity for this selection"
             />
-          </div>
+          </section>
         )}
 
-        {shares && shares.breakdowns.length > 0 && (
-          <div style={{ marginTop: 16 }}>
-            <h4>Ownership-share attribution</h4>
-            <p className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
-              {shares.disclaimer}
-            </p>
+        {shares && (
+          <section className="accounting-summary-section" aria-label="Ownership summary">
+            <h4>Ownership summary</h4>
+            <p>Shows each owner's share of recognized income and approved expenses. The net is the amount attributed to the owner for this period.</p>
             <DataTable
               search={false}
               rows={shares.breakdowns.flatMap((b) =>
@@ -464,21 +438,20 @@ export function AccountingReportsWorkspace({
               )}
               columns={[
                 { label: 'Building', render: (r) => `${r.propertyName} (${formatEnumLabel(r.mode)})` },
-                { label: 'Owner party', render: (r) => `${r.partyName} (${formatPercent(r.percentage)})` },
-                { label: 'Attributed income', className: 'numeric', render: (r) => formatMoney(r.income, r.currency) },
-                { label: 'Attributed authorized expenses', className: 'numeric', render: (r) => formatMoney(r.expenses, r.currency) },
-                { label: 'Attributed net measure', className: 'numeric', render: (r) => <strong>{formatMoney(r.net, r.currency)}</strong> },
+                { label: 'Owner', render: (r) => `${r.partyName} (${formatPercent(r.percentage)})` },
+                { label: 'Share of income', className: 'numeric', render: (r) => formatMoney(r.income, r.currency) },
+                { label: 'Share of expenses', className: 'numeric', render: (r) => formatMoney(r.expenses, r.currency) },
+                { label: 'Owner net share', className: 'numeric', render: (r) => <strong>{formatMoney(r.net, r.currency)}</strong> },
               ]}
+              empty="No income or expenses allocated to owners for this selection"
             />
-          </div>
+          </section>
         )}
 
-        {tax && tax.byProperty.length > 0 && (
-          <div style={{ marginTop: 16 }}>
-            <h4>Accounting & Tax Summary</h4>
-            <p className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
-              {tax.disclaimer}
-            </p>
+        {tax && (
+          <section className="accounting-summary-section" aria-label="Tax preparation summary">
+            <h4>Tax preparation summary</h4>
+            <p>Shows recognized rental income, approved expenses marked deductible, and net rental income before tax.</p>
             <DataTable
               search={false}
               rows={tax.byProperty.map((p) => ({ id: `${p.propertyId}:${p.currency}`, ...p }))}
@@ -489,59 +462,11 @@ export function AccountingReportsWorkspace({
                 { label: 'Net before tax', className: 'numeric', render: (p) => <strong>{formatMoney(p.netRentalIncomeBeforeTax, p.currency)}</strong> },
                 { label: 'Excluded deposits', className: 'numeric', render: (p) => formatMoney(p.excludedSecurityDepositsHeld, p.currency) },
               ]}
+              empty="No tax summary records for this selection"
             />
-          </div>
+          </section>
         )}
-
-        {((role !== 'coowner' && includes('report_snapshots') && includes('ownership_reports')) || issued.length > 0) && (
-          <details className="report-advanced-panel" style={{ marginTop: 18 }}>
-            <summary>Advanced</summary>
-            <div style={{ paddingTop: 12 }}>
-              {role !== 'coowner' && includes('report_snapshots') && includes('ownership_reports') && (
-                <div className="between" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
-                  <div>
-                    <strong>Save a locked copy of this report</strong>
-                    <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>
-                      Creates a permanent, read-only copy of the current ownership-share report with a SHA-256 checksum for verification.
-                    </p>
-                  </div>
-                  <Button variant="secondary" onClick={() => handleIssueSnapshot('ownership_share_summary')} disabled={busy}>
-                    Save a locked copy of this report
-                  </Button>
-                </div>
-              )}
-              {issued.length > 0 && (
-                <div>
-                  <h4>Saved locked report copies</h4>
-                  <DataTable
-                    search={false}
-                    rows={issued}
-                    columns={[
-                      {
-                        label: 'Report',
-                        render: (r) => (
-                          <span>
-                            <strong>{formatEnumLabel(r.reportType)}</strong>
-                            <small>
-                              {formatDate(r.periodStart)} to {formatDate(r.periodEnd)} · revision {r.revisionNumber}
-                            </small>
-                          </span>
-                        ),
-                      },
-                      {
-                        label: 'SHA-256 checksum',
-                        render: (r) => (
-                          <CopyReference value={r.snapshotSha256} buttonLabel="Copy checksum" revealLabel={r.snapshotSha256.slice(0, 12) + '…'} />
-                        ),
-                      },
-                      { label: 'Saved on', render: (r) => formatDateTime(r.issuedAt) },
-                    ]}
-                  />
-                </div>
-              )}
-            </div>
-          </details>
-        )}
+        </div>
       </Card>}
     </>
   );
