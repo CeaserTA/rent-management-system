@@ -542,7 +542,7 @@ class PaymentsService
             [$ctx->accountId, $lid]
         );
         if (!$proj) {
-            return ['depositAccount' => null, 'entries' => []];
+            return ['summary' => null, 'depositAccount' => null, 'entries' => []];
         }
         $entries = DB::select(
             'SELECT id, type, amount, direction, effective_at AS effectiveAt, receipt_method AS receiptMethod, reference, reason
@@ -550,18 +550,24 @@ class PaymentsService
             [$ctx->accountId, $proj->deposit_account_id]
         );
 
+        $accountSummary = [
+            'id' => $proj->deposit_account_id,
+            'depositAccountId' => $proj->deposit_account_id,
+            'leaseId' => $proj->lease_id,
+            'currency' => $proj->currency,
+            'initialExpectedAmount' => (string) $proj->initial_expected_amount,
+            'netReceived' => number_format((float) ($proj->net_received ?? 0), 4, '.', ''),
+            'netDeducted' => number_format((float) ($proj->net_deducted ?? 0), 4, '.', ''),
+            'netRefunded' => number_format((float) ($proj->net_refunded ?? 0), 4, '.', ''),
+            'netTransferredIn' => number_format((float) ($proj->net_transferred_in ?? 0), 4, '.', ''),
+            'netTransferredOut' => number_format((float) ($proj->net_transferred_out ?? 0), 4, '.', ''),
+            'heldBalance' => number_format((float) ($proj->held_balance ?? 0), 4, '.', ''),
+            'expectedOutstanding' => number_format((float) ($proj->expected_outstanding ?? 0), 4, '.', ''),
+        ];
+
         return [
-            'depositAccount' => [
-                'id' => $proj->deposit_account_id,
-                'leaseId' => $proj->lease_id,
-                'currency' => $proj->currency,
-                'initialExpectedAmount' => (string) $proj->initial_expected_amount,
-                'netReceived' => number_format((float) ($proj->net_received ?? 0), 4, '.', ''),
-                'netDeducted' => number_format((float) ($proj->net_deducted ?? 0), 4, '.', ''),
-                'netRefunded' => number_format((float) ($proj->net_refunded ?? 0), 4, '.', ''),
-                'heldBalance' => number_format((float) ($proj->held_balance ?? 0), 4, '.', ''),
-                'expectedOutstanding' => number_format((float) ($proj->expected_outstanding ?? 0), 4, '.', ''),
-            ],
+            'summary' => $accountSummary,
+            'depositAccount' => $accountSummary,
             'entries' => array_map(fn ($e) => [
                 'id' => $e->id,
                 'type' => $e->type,

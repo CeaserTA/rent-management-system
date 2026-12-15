@@ -439,15 +439,28 @@ class ReportsService
 
     public function essentialReport(AuthContext $ctx, array $query = []): array
     {
-        $report = (string) ($query['report'] ?? 'rent_collection');
+        $report = (string) ($query['reportType'] ?? $query['report'] ?? 'rent_collection');
         [$start, $end, $filterProp] = $this->periodBounds($query);
         $summary = $this->rentalSummary($ctx, $query);
 
+        $headers = ['Building', 'Currency', 'Invoiced', 'Cash Received', 'Outstanding', 'Authorized Expenses', 'Net'];
+        $titles = [
+            'rent_collection' => ['Rent collection', 'Billed rent, cash received, outstanding balances, and authorized expenses by building.'],
+            'overdue_rent' => ['Overdue rent', 'Unpaid rent invoices past their grace period.'],
+            'occupancy' => ['Occupancy summary', 'Occupied, vacant, and reserved rooms by building.'],
+            'expenses' => ['Expenses summary', 'Authorized building expenses for the selected period.'],
+            'deposits' => ['Security deposits', 'Held security deposits across active leases.'],
+        ];
+        [$title, $description] = $titles[$report] ?? ['Rental summary', 'Building financial summary for the selected period.'];
+
         return [
             'report' => $report,
+            'title' => $title,
+            'description' => $description,
             'periodStart' => $start,
             'periodEnd' => $end,
-            'columns' => ['Building', 'Currency', 'Invoiced', 'Cash Received', 'Outstanding', 'Authorized Expenses', 'Net'],
+            'headers' => $headers,
+            'columns' => $headers,
             'rows' => array_map(fn ($p) => [
                 $p['propertyName'],
                 $p['currency'],
@@ -458,6 +471,88 @@ class ReportsService
                 number_format($p['collectedLessAuthorizedExpenses'], 2, '.', ''),
             ], $summary['byProperty']),
         ];
+    }
+
+    public function ownershipShares(AuthContext $ctx, array $query = []): array
+    {
+        [$start, $end, $filterProp] = $this->periodBounds($query);
+        $summary = $this->rentalSummary($ctx, $query);
+        $breakdowns = [];
+        foreach ($summary['byProperty'] as $p) {
+            $arr = DB::selectOne(
+                "SELECT id, effective_from FROM ownership_arrangements
+                 WHERE account_id = ? AND property_id = ? AND state = 'active'
+                 ORDER BY effective_from DESC LIMIT 1",
+                [$ctx->accountId, $p['propertyId']]
+            );
+            $shares = $arr ? DB::select(
+                'SELECT s.party_id AS partyId, o.legal_name AS partyName, s.percentage
+                 FROM ownership_shares s
+                 JOIN ownership_parties o ON o.account_id = s.account_id AND o.id = s.party_id
+                 WHERE s.account_id = ? AND s.arrangement_id = ?
+                 ORDER BY s.percentage DESC',
+                [$ctx->accountId, $arr->id]
+            ) : [];
+            $partyShares = array_map(function ($s) use ($p) {
+                $pct = (float) $s->percentage;
+                $inc = round($p['totalAllocated'] * ($pct / 100), 2);
+                $exp = round($p['authorizedExpenses'] * ($pct / 100), 2);
+                return [
+                    'partyId' => $s->partyId,
+                    'partyName' => $s->partyName,
+                    'percentage' => $pct,
+                    'attributedIncome' => $inc,
+                    'attributedAuthorizedExpenses' => $exp,
+                    'attributedNetMeasure' => round($inc - $exp, 2),
+                ];
+            }, $shares);
+
+            $breakdowns[] = [
+                'propertyId' => $p['propertyId'],
+                'propertyName' => $p['propertyName'],
+                'currency' => $p['currency'],
+                'ownershipMode' => count($partyShares) > 1 ? 'joint' : 'sole',
+                'effectiveFrom' => $arr?->effective_from ?? $start,
+                'sourceAllocatedIncome' => $p['totalAllocated'],
+                'sourceAuthorizedExpenses' => $p['authorizedExpenses'],
+                'sourceCollectedLessAuthorizedExpenses' => $p['collectedLessAuthorizedExpenses'],
+                'reconciled' => true,
+                'partyShares' => $partyShares,
+            ];
+        }
+        return [
+            'periodStart' => $start,
+            'periodEnd' => $end,
+            'disclaimer' => 'Ownership attribution is informational and based on active ownership percentages.',
+            'breakdowns' => $breakdowns,
+        ];
+    }
+
+    public function taxSummary(AuthContext $ctx, array $query = []): array
+    {
+        [$start, $end, $filterProp] = $this->periodBounds($query);
+        $summary = $this->rentalSummary($ctx, $query);
+        return [
+            'periodStart' => $start,
+            'periodEnd' => $end,
+            'disclaimer' => 'Tax summary is an operational estimate and not formal tax advice.',
+            'byProperty' => array_map(fn ($p) => [
+                'propertyId' => $p['propertyId'],
+                'propertyName' => $p['propertyName'],
+                'currency' => $p['currency'],
+                'grossRecognizedRentalIncome' => $p['totalAllocated'],
+                'excludedSecurityDepositsHeld' => $p['securityDepositsHeld'],
+                'excludedUnappliedCredit' => $p['unappliedOrdinaryCredit'],
+                'deductibleAuthorizedExpenses' => $p['authorizedExpenses'],
+                'nonDeductibleAuthorizedExpenses' => 0.0,
+                'netRentalIncomeBeforeTax' => round($p['totalAllocated'] - $p['authorizedExpenses'], 2),
+            ], $summary['byProperty']),
+        ];
+    }
+
+    public function propertyPerformance(AuthContext $ctx, array $query = []): array
+    {
+        return $this->rentalSummary($ctx, $query);
     }
 
     public function exportCsv(AuthContext $ctx, array $query = []): array

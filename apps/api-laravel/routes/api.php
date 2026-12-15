@@ -189,6 +189,9 @@ Route::prefix('v1')->group(function () use ($retired) {
         Route::get('/accounts/{accountId}/reports/dashboard', [ReportsController::class, 'dashboard']);
         Route::get('/accounts/{accountId}/reports/essential', [ReportsController::class, 'essential']);
         Route::get('/accounts/{accountId}/reports/rental-summary', [ReportsController::class, 'rentalSummary']);
+        Route::get('/accounts/{accountId}/reports/ownership-shares', [ReportsController::class, 'ownershipShares']);
+        Route::get('/accounts/{accountId}/reports/tax-summary', [ReportsController::class, 'taxSummary']);
+        Route::get('/accounts/{accountId}/reports/performance', [ReportsController::class, 'performance']);
         Route::get('/accounts/{accountId}/reports/overdue-invoices', [ReportsController::class, 'overdueInvoices']);
         Route::get('/accounts/{accountId}/reports/tenant-balances', [ReportsController::class, 'tenantBalances']);
         Route::get('/accounts/{accountId}/reports/issued', [ReportsController::class, 'listIssued']);

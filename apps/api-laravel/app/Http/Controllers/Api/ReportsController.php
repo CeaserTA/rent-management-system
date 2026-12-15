@@ -49,6 +49,21 @@ class ReportsController extends Controller
         return ApiResponse::ok($request, $this->reports->essentialReport($this->ctx($request), $request->query()));
     }
 
+    public function ownershipShares(Request $request): JsonResponse
+    {
+        return ApiResponse::ok($request, $this->reports->ownershipShares($this->ctx($request), $request->query()));
+    }
+
+    public function taxSummary(Request $request): JsonResponse
+    {
+        return ApiResponse::ok($request, $this->reports->taxSummary($this->ctx($request), $request->query()));
+    }
+
+    public function performance(Request $request): JsonResponse
+    {
+        return ApiResponse::ok($request, $this->reports->propertyPerformance($this->ctx($request), $request->query()));
+    }
+
     public function listIssued(Request $request): JsonResponse
     {
         return ApiResponse::ok($request, $this->reports->listIssued($this->ctx($request)));
