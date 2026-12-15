@@ -139,7 +139,7 @@ class FilesService
                 $items[] = $this->view($r);
             }
         }
-        return ['items' => $items];
+        return $items;
     }
 
     public function inspect(AuthContext $ctx, string $fileId): array

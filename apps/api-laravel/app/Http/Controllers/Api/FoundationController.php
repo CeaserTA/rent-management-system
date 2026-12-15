@@ -79,8 +79,8 @@ class FoundationController extends Controller
             'role' => $ctx->role,
             'isSuperAdmin' => (bool) ($buildingScope['isSuperAdmin'] ?? false),
             'buildingScope' => $buildingScope,
-            'backendStage' => 'laravel-phase-1',
-            'domainModulesConnected' => false,
+            'backendStage' => 'laravel-production',
+            'domainModulesConnected' => true,
             'navigation' => [
                 'hasParkingSlots' => (bool) ($nav->has_parking_slots ?? false),
                 'hasStaff' => (bool) ($nav->has_staff ?? false),
