@@ -82,8 +82,9 @@ class NdaruPhase5Test extends TestCase
         $tenantId = $this->postJson("/api/v1/accounts/{$acct}/tenants", [
             'fullName' => 'Grace Akello',
             'phone' => '+256772888999',
+            'email' => 'grace.akello@ndaru.test',
             'contactPersonName' => 'John Akello',
-            'contactPersonPhone' => '+256772000111',
+            'contactPersonEmail' => 'john.contact@ndaru.test',
         ], $this->apiHeaders($token))->assertStatus(201)->json('data.id');
 
         $leaseId = $this->postJson("/api/v1/accounts/{$acct}/leases", [
@@ -158,28 +159,41 @@ class NdaruPhase5Test extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'reversed');
 
-        // 3. Notifications: manual SMS (tenant only, never contact person) + deduplicated reminders + Artisan cron
-        $sms = $this->postJson("/api/v1/accounts/{$acct}/notifications/manual", [
+        // 3. Notifications: Email-only (tenant email, never contact person) + deduplicated reminders + auto payment receipt + Artisan cron
+        $emailNotice = $this->postJson("/api/v1/accounts/{$acct}/notifications/manual", [
             'tenantId' => $tenantId,
             'messageBody' => 'Hello Grace, welcome to Naguru Court!',
         ], $this->apiHeaders($token));
-        $sms->assertStatus(201)
-            ->assertJsonPath('data.recipientPhone', '+256772888999')
+        $emailNotice->assertStatus(201)
+            ->assertJsonPath('data.channel', 'email')
+            ->assertJsonPath('data.recipientEmail', 'grace.akello@ndaru.test')
             ->assertJsonPath('data.status', 'sent');
 
-        // Evaluate reminders -> queues 1 due-soon reminder for invoice due 2026-12-16
+        // Evaluate reminders -> queues 1 upcoming_rent_reminder email for invoice due 2026-12-16
         $eval1 = $this->postJson("/api/v1/accounts/{$acct}/notifications/evaluate-reminders", [
             'asOfDate' => '2026-12-15',
         ], $this->apiHeaders($token));
-        $eval1->assertStatus(200)->assertJsonPath('data.queued', 1);
+        $eval1->assertStatus(200)->assertJsonPath('data.sent', 1);
 
-        // Re-running same day deduplicates via schedule_key (queued = 0, skipped = 1)
+        // Re-running same day deduplicates via schedule_key (sent = 0, skipped = 1)
         $eval2 = $this->postJson("/api/v1/accounts/{$acct}/notifications/evaluate-reminders", [
             'asOfDate' => '2026-12-15',
         ], $this->apiHeaders($token));
         $eval2->assertStatus(200)
-            ->assertJsonPath('data.queued', 0)
+            ->assertJsonPath('data.sent', 0)
             ->assertJsonPath('data.skipped', 1);
+
+        // Recording a payment automatically sends a payment_receipt email to tenant
+        $this->postJson("/api/v1/accounts/{$acct}/payments/cash", [
+            'leaseId' => $leaseId,
+            'amount' => '1000000',
+            'method' => 'cash',
+            'receivedAt' => '2026-12-15T12:00:00Z',
+        ], $this->apiHeaders($token))->assertStatus(201);
+
+        $notifList = $this->getJson("/api/v1/accounts/{$acct}/notifications", $this->apiHeaders($token))->assertStatus(200);
+        $eventTypes = collect($notifList->json('data.items'))->pluck('eventType')->all();
+        $this->assertContains('payment_receipt', $eventTypes);
 
         // Artisan cron command runs cleanly
         $buf = new \Symfony\Component\Console\Output\BufferedOutput();

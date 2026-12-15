@@ -78,7 +78,7 @@ export function NotificationsWorkspace({
         automaticRemindersEnabled: Boolean(updated.isActive && updated.providerDriver !== 'disabled'),
         lastReminderRunAt: config?.lastReminderRunAt ?? null,
       });
-      setMessage('SMS settings saved.');
+      setMessage('Email notification settings saved.');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -180,38 +180,38 @@ export function NotificationsWorkspace({
               </span>
             </div>
           </div>
-          {driver === 'mock' && (
+          {driver === 'test' && (
             <Alert>
-              <strong>Test mode:</strong> Messages are only sent to numbers listed in{' '}
-              <strong>Approved test numbers</strong>. Messages to any other number are skipped so you
-              can verify reminders without texting tenants.
+              <strong>Test mode:</strong> Emails are only sent to addresses listed in{' '}
+              <strong>Approved test emails</strong>. Emails to any other address are skipped so you
+              can verify reminders without emailing tenants.
             </Alert>
           )}
           <div className="connected-upload">
-          <Field label="SMS Provider Driver">
+          <Field label="Email delivery mode">
             <Select value={driver} onChange={(e) => setDriver(e.target.value)} disabled={busy}>
-              <option value="mock">Test mode (approved numbers only)</option>
-              <option value="generic_http">Web service connection</option>
+              <option value="smtp">Active (SMTP email — free)</option>
+              <option value="test">Test mode (approved emails only)</option>
               <option value="disabled">Disabled</option>
             </Select>
           </Field>
-          <Field label="Sender ID">
+          <Field label="Sender name">
             <Input
               value={senderId}
               onChange={(e) => setSenderId(e.target.value)}
-              placeholder="e.g. ESTATE"
+              placeholder="e.g. Ndaru Rentals"
               disabled={busy}
             />
           </Field>
-          <Field label="Approved test numbers" hint="Separate numbers with commas.">
+          <Field label="Approved test emails" hint="Only used in Test mode. Separate emails with commas.">
             <Input
               value={allowlistText}
               onChange={(e) => setAllowlistText(e.target.value)}
-              placeholder="+256700000001"
+              placeholder="test@ndaruluxurysuites.com"
               disabled={busy}
             />
           </Field>
-          <Field label="Status">
+          <Field label="Automatic reminders">
             <Select
               value={isActive ? 'active' : 'inactive'}
               onChange={(e) => setIsActive(e.target.value === 'active')}
@@ -222,7 +222,7 @@ export function NotificationsWorkspace({
             </Select>
           </Field>
           <Button onClick={saveConfig} disabled={busy}>
-            Save SMS config
+            Save email settings
           </Button>
           <Button variant="secondary" onClick={evaluateReminders} disabled={busy}>
             Run due reminders now
@@ -233,15 +233,16 @@ export function NotificationsWorkspace({
 
       {!tenantView && (
         <div className="connected-upload" style={{ marginTop: 12 }}>
-          <Field label="Recipient phone">
+          <Field label="Recipient email">
             <Input
+              type="email"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="+256700000001"
+              placeholder="tenant@example.com"
               disabled={busy}
             />
           </Field>
-          <Field label="Manual SMS message">
+          <Field label="Manual email notice">
             <Input
               value={body}
               onChange={(e) => setBody(e.target.value)}
@@ -251,14 +252,14 @@ export function NotificationsWorkspace({
           </Field>
           <DisabledActionHint
             disabled={busy || !phone || !body}
-            reason={!phone ? 'Enter a recipient phone number.' : !body ? 'Write a message to send.' : undefined}
+            reason={!phone ? 'Enter a recipient email address.' : !body ? 'Write a message to send.' : undefined}
           >
             <Button
               onClick={sendManual}
               disabled={busy || !phone || !body}
-              disabledReason={!phone ? 'Enter a recipient phone number.' : !body ? 'Write a message to send.' : undefined}
+              disabledReason={!phone ? 'Enter a recipient email address.' : !body ? 'Write a message to send.' : undefined}
             >
-              Send manual SMS
+              Send email notice
             </Button>
           </DisabledActionHint>
         </div>
@@ -268,7 +269,7 @@ export function NotificationsWorkspace({
         rows={items}
         searchOnlyWhenPaginated
         searchLabel="Search messages"
-        placeholder="Search phone or message…"
+        placeholder="Search email or message…"
         empty="No messages sent yet"
         emptyDescription={
           tenantView

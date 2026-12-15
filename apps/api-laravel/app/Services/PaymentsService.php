@@ -16,6 +16,7 @@ class PaymentsService
     public function __construct(
         private readonly PropertiesService $properties,
         private readonly BillingService $billing,
+        private readonly NotificationsService $notifications,
     ) {}
 
     private function localDate(string $timezone): string
@@ -319,6 +320,19 @@ class PaymentsService
                 'INSERT INTO audit_events(account_id, actor_user_id, action_code, target_type, target_id, request_id, reason)
                  VALUES(?, ?, ?, ?, ?, ?, ?)',
                 [$ctx->accountId, $ctx->userId, 'payment.recorded', 'payment', $paymentId, $ctx->requestId, "Receipt {$receiptNumber} recorded"]
+            );
+
+            // Auto-send free payment receipt email to tenant if email is on file
+            $this->notifications->sendPaymentReceiptEmail(
+                $ctx->accountId,
+                $paymentId,
+                $lease->id,
+                $lease->tenant_id,
+                $receiptNumber,
+                number_format((float) $amount, 0),
+                $lease->currency,
+                $lease->property_name,
+                $lease->unit_name
             );
 
             return [

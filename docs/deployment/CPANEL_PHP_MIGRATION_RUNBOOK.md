@@ -53,6 +53,7 @@ Keep `app.rent.dsmpride.com` running on Verpex untouched until Step 6 passes.
 2. **Import into `ndaruluxury` cPanel MariaDB:**
    ```bash
    mysql -u ndaruluxury_dbuser -p ndaruluxury_ndarurentals < ndaru_verpex_backup.sql
+   mysql -u ndaruluxury_dbuser -p ndaruluxury_ndarurentals < apps/api/migrations-mariadb/0029_email_notifications.sql
    ```
    *(Note: If the dump contains `DEFINER=...` clauses from Verpex, strip them before import with `sed -E 's/DEFINER=`[^`]+`@`[^`]+`//g' ndaru_verpex_backup.sql > ndaru_clean.sql`.)*
 3. **Copy Private Uploaded Files (if any exist on Verpex):**
