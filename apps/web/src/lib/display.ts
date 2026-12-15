@@ -517,11 +517,15 @@ export function formatMoveOutCheck(code: string): string {
 
 export function formatNotificationEvent(eventType: string): string {
   const map: Record<string, string> = {
-    manual_notice: 'Manual SMS notice',
+    manual_notice: 'Manual email notice',
     upcoming_due_reminder: 'Upcoming rent reminder',
+    upcoming_rent_reminder: 'Upcoming rent reminder',
     due_today_reminder: 'Rent due today reminder',
+    due_date_reminder: 'Rent due today reminder',
+    grace_period_notice: 'Grace period reminder',
     overdue_reminder: 'Overdue rent reminder',
-    payment_receipt: 'Payment receipt notice',
+    overdue_notice: 'Overdue rent notice',
+    payment_receipt: 'Payment receipt',
   };
   return map[eventType] ?? formatEnumLabel(eventType);
 }

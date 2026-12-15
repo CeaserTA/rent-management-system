@@ -448,7 +448,7 @@ export function ConnectedWorkspace() {
 
             {isLandlord && busy && <p role="status">Opening your account…</p>}
             {isLandlord && !active && !busy && <Alert>Your workspace could not be opened. Reload the page to try again.</Alert>}
-            {isLandlord && active && section !== 'overview' && <PageHeading
+            {isLandlord && active && section !== 'overview' && section !== 'notifications' && <PageHeading
               title={landlordNavigation.find((item) => item.id === section)?.label ?? 'Workspace'}
               description={active.accountName} />}
             {isLandlord && active && tenantsLeasesSections.includes(section) && (
@@ -797,6 +797,7 @@ export function ConnectedWorkspace() {
               <NotificationsWorkspace
                 key={'notifications:' + active.contextId}
                 accountId={active.accountId}
+                accountName={active.accountName}
                 role={active.role}
                 tenantView={active.contextType === 'tenant'}
               />

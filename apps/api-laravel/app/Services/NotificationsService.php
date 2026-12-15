@@ -42,7 +42,7 @@ class NotificationsService
         );
 
         $driver = $cfg->provider_driver ?? 'smtp';
-        if ($driver === 'mock') {
+        if ($driver === 'mock' || $driver === 'test') {
             $driver = 'smtp';
         }
         $isActive = $cfg ? (bool) $cfg->is_active : true;
@@ -66,7 +66,7 @@ class NotificationsService
             throw ApiProblem::denied();
         }
         $rawDriver = (string) ($input['providerDriver'] ?? 'smtp');
-        $driver = in_array($rawDriver, ['smtp', 'test', 'disabled'], true) ? $rawDriver : 'smtp';
+        $driver = $rawDriver === 'disabled' ? 'disabled' : 'smtp';
         $senderId = isset($input['senderId']) ? trim((string) $input['senderId']) : 'Ndaru Rentals';
         $endpoint = isset($input['apiEndpoint']) && trim((string) $input['apiEndpoint']) !== '' ? trim((string) $input['apiEndpoint']) : null;
         $allowlist = is_array($input['testAllowlist'] ?? null)
@@ -132,10 +132,6 @@ class NotificationsService
         $driver = $cfg->provider_driver ?? 'smtp';
         if ($driver === 'disabled' || ($cfg && !$cfg->is_active)) {
             return ['status' => 'suppressed', 'suppressReason' => 'Email notifications are disabled in settings.'];
-        }
-        $allowlist = $cfg && $cfg->test_allowlist ? json_decode($cfg->test_allowlist, true) : [];
-        if ($driver === 'test' && count($allowlist) > 0 && !in_array(strtolower($toEmail), array_map('strtolower', $allowlist), true)) {
-            return ['status' => 'suppressed', 'suppressReason' => 'Recipient email is not in Test mode allowlist.'];
         }
 
         try {

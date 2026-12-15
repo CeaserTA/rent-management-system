@@ -18,6 +18,7 @@ export interface ConnectedNotification {
   id: string;
   channel: string;
   eventType: string;
+  recipientEmail?: string;
   recipientPhone: string;
   messageBody: string;
   status: string;
