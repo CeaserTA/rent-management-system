@@ -22,7 +22,19 @@ __pycache__/
 !**/.env.accounts.example
 
 !**/.env.identity.example
+!**/.env.cpanel.example
 apps/web/.next-*/
+apps/api-laravel/public/_next/
+apps/api-laravel/public/*.html
+apps/api-laravel/public/connected/
+apps/api-laravel/public/login/
+apps/api-laravel/public/accept-invitation/
+apps/api-laravel/public/reset-password/
+apps/api-laravel/public/tenant/
+apps/api-laravel/public/admin/
+apps/api-laravel/storage/app/private-ndaru/
+debug.log
+apps/web/debug.log
 Old_Versions/
 
 # Machine-specific live design-tool state

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing"/>
+        <env name="APP_KEY" value="base64:bmRhcnUtbGFyYXZlbC1sb2NhbC1kZXYta2V5LTMydjE="/>
+        <env name="DB_CONNECTION" value="mariadb"/>
+        <env name="DB_HOST" value="127.0.0.1"/>
+        <env name="DB_PORT" value="3307"/>
+        <env name="DB_DATABASE" value="rental_test"/>
+        <env name="DB_USERNAME" value="root"/>
+        <env name="DB_PASSWORD" value=""/>
+        <env name="DB_COLLATION" value="utf8mb4_unicode_ci"/>
+        <env name="CACHE_STORE" value="array"/>
+        <env name="SESSION_DRIVER" value="array"/>
+        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="WEB_ORIGIN" value="http://127.0.0.1:8000"/>
+        <env name="AUTH_JWT_SECRET" value="ndaru-laravel-test-jwt-secret-minimum-32-chars-1111"/>
+        <env name="AUTH_TOKEN_PEPPER" value="ndaru-laravel-test-pepper-secret-minimum-32-chars-2222"/>
+        <env name="INVITATION_TRANSPORT" value="dev-spool"/>
+        <env name="RECOVERY_TRANSPORT" value="dev-spool"/>
+        <env name="COOKIE_SECURE" value="false"/>
+    </php>
+</phpunit>
