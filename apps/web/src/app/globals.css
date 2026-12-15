@@ -6516,8 +6516,8 @@ tr.row-selected td:first-child {
   pointer-events: none;
 }
 
-.notif-input-icon input {
-  padding-left: 38px;
+.notif-input-icon input:not([type='checkbox']):not([type='file']) {
+  padding-left: 40px;
 }
 
 .notif-textarea {
